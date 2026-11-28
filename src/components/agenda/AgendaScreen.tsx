@@ -237,6 +237,7 @@ export function AgendaScreen() {
   const locale = settings.language === 'en' ? enUS : fr;
   const selectedDateObj = parseISO(selectedDate);
   const dayAndMonth = format(selectedDateObj, 'd MMMM', { locale });
+  const weekday = format(selectedDateObj, 'EEEE', { locale });
   const year = format(selectedDateObj, 'yyyy');
 
   const allDayOrUnscheduled = dayTasks.filter(t => t.startTime === null || t.isAllDay);
@@ -303,14 +304,19 @@ export function AgendaScreen() {
               setPickerMonth(parseISO(selectedDate));
               setMonthPickerOpen(true);
             }}
-            className="flex items-baseline gap-2 text-left min-h-[44px]"
+            className="flex min-w-0 flex-col items-start text-left min-h-[44px]"
+            aria-label="Choisir une date"
           >
-            <span className="text-[28px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-              {dayAndMonth}
+            <span className="text-[13px] font-semibold capitalize" style={{ color: settings.accentColor }}>
+              {isTodaySelected ? "Aujourd'hui · " : ''}{weekday}
             </span>
-            <span className="text-[28px] font-bold tracking-tight flex items-center gap-0.5" style={{ color: settings.accentColor }}>
-              {year}
-              <ChevronRight size={22} strokeWidth={3} />
+            <span className="flex items-center gap-1 whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              {dayAndMonth}
+              {/* L'année n'est utile que si ce n'est pas l'année en cours */}
+              {year !== format(now, 'yyyy') && (
+                <span style={{ color: 'var(--text-secondary)' }}>{year}</span>
+              )}
+              <ChevronRight size={20} strokeWidth={3} style={{ color: settings.accentColor }} />
             </span>
           </button>
 
@@ -399,6 +405,7 @@ export function AgendaScreen() {
                   date={selectedDate}
                   density={settings.displayDensity}
                   onDetailOpen={setSelectedTask}
+                  isPast={selectedDate < todayStr}
                 />
               ))}
             </div>
@@ -433,6 +440,11 @@ export function AgendaScreen() {
                       date={selectedDate}
                       density={settings.displayDensity}
                       onDetailOpen={setSelectedTask}
+                      isPast={
+                        selectedDate < todayStr ||
+                        (isTodaySelected &&
+                          timeToMinutes(item.task.startTime!) + item.task.durationMinutes <= nowMinutes)
+                      }
                     />
                   ) : (
                     <FreeTimeGap

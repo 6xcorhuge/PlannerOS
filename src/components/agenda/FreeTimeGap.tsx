@@ -45,7 +45,8 @@ export function FreeTimeGap({ slot, density, current = false }: FreeTimeGapProps
       {/* Marqueurs horaires intercalaires */}
       <div className="w-11 flex-shrink-0 text-right">
         <span className="text-[11px] tabular-nums opacity-60" style={{ color: 'var(--text-secondary)' }}>
-          {slot.startTime}
+          {/* Le créneau en cours démarre maintenant : la barre affiche déjà l'heure */}
+          {current ? '' : slot.startTime}
         </span>
       </div>
 

@@ -16,6 +16,8 @@ interface TaskCardProps {
   date: string;
   density: 'complete' | 'simplified' | 'minimal';
   onDetailOpen: (task: TaskItem) => void;
+  /** Tâche déjà terminée dans le temps (heure de fin passée) : affichée en retrait */
+  isPast?: boolean;
 }
 
 function getCardHeight(durationMinutes: number, density: 'complete' | 'simplified' | 'minimal'): number {
@@ -25,7 +27,7 @@ function getCardHeight(durationMinutes: number, density: 'complete' | 'simplifie
   return Math.min(240, Math.max(minHeight, durationMinutes * pxPerMinute));
 }
 
-export function TaskCard({ task, date, density, onDetailOpen }: TaskCardProps) {
+export function TaskCard({ task, date, density, onDetailOpen, isPast = false }: TaskCardProps) {
   const { toggleTaskComplete, settings } = useAppStore(
     useShallow(state => ({
       toggleTaskComplete: state.toggleTaskComplete,
@@ -76,7 +78,7 @@ export function TaskCard({ task, date, density, onDetailOpen }: TaskCardProps) {
       ref={setNodeRef}
       layout
       initial={{ opacity: 0, x: -8 }}
-      animate={{ opacity: isCompleted ? 0.58 : 1, x: 0 }}
+      animate={{ opacity: isCompleted ? 0.58 : isPast ? 0.5 : 1, x: 0 }}
       className={`flex items-stretch gap-3 px-3 py-1.5 select-none ${isDragging ? 'opacity-90 scale-[1.02]' : ''}`}
       onClick={() => {
         if (!isDragging) onDetailOpen(task);
