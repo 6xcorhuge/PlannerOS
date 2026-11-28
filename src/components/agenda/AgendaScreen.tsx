@@ -1,0 +1,473 @@
+// Écran principal Agenda – timeline heure par heure avec Drag & Drop et sélecteur mensuel
+import { useState, useRef, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  format, parseISO, startOfMonth, endOfMonth, startOfWeek,
+  endOfWeek, eachDayOfInterval, isSameMonth, addMonths, subMonths
+} from 'date-fns';
+import { fr, enUS } from 'date-fns/locale';
+import {
+  AlignJustify, List, Minus, ChevronRight, ChevronLeft,
+  ArrowUpRight, X
+} from 'lucide-react';
+import {
+  DndContext,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import { useShallow } from 'zustand/react/shallow';
+import { useAppStore } from '@/store/useAppStore';
+import {
+  getTasksForDate, computeFreeSlots, getCyclePhase,
+  timeToMinutes, minutesToTime, toLocalDateStr
+} from '@/lib/dateUtils';
+import { WeekStrip } from './WeekStrip';
+import { TaskCard } from './TaskCard';
+import { FreeTimeGap } from './FreeTimeGap';
+import { TaskDetailSheet } from './TaskDetailSheet';
+import { EnergyMonitor } from './EnergyMonitor';
+import type { TaskItem, DisplayDensity } from '@/types';
+
+// Indicateur de l'heure courante
+function CurrentTimeIndicator({ accentColor }: { accentColor: string }) {
+  const [now, setNow] = useState(new Date());
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const currentStr = format(now, 'HH:mm');
+
+  return (
+    <div className="flex items-center gap-2 px-3 py-1 pointer-events-none opacity-80">
+      <span className="w-11 text-right text-[10px] font-bold tabular-nums" style={{ color: accentColor }}>
+        {currentStr}
+      </span>
+      <div className="w-11 flex justify-center">
+        <div className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: accentColor }} />
+      </div>
+      <div className="flex-1 h-[1.5px]" style={{ backgroundColor: accentColor }} />
+    </div>
+  );
+}
+
+const CYCLE_PHASE_CONFIG = {
+  menstrual: { emoji: '❄️', label: 'Phase menstruelle', color: '#60A5FA' },
+  follicular: { emoji: '🌸', label: 'Phase folliculaire', color: '#34D399' },
+  ovulatory: { emoji: '☀️', label: 'Phase ovulatoire', color: '#F5B731' },
+  luteal: { emoji: '🍂', label: 'Phase lutéale', color: '#FB923C' },
+};
+
+function DensitySelector({
+  density,
+  onChange,
+  accentColor,
+}: {
+  density: DisplayDensity;
+  onChange: (d: DisplayDensity) => void;
+  accentColor: string;
+}) {
+  const options: { value: DisplayDensity; label: string; icon: React.ComponentType<{ size?: number; color?: string }> }[] = [
+    { value: 'complete', label: 'Complet', icon: AlignJustify },
+    { value: 'simplified', label: 'Simplifié', icon: List },
+    { value: 'minimal', label: 'Minimaliste', icon: Minus },
+  ];
+
+  return (
+    <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+      {options.map(({ value, label, icon: Icon }) => {
+        const active = density === value;
+        return (
+          <motion.button
+            key={value}
+            type="button"
+            whileTap={{ scale: 0.88 }}
+            onClick={() => onChange(value)}
+            className="flex h-8 w-8 items-center justify-center rounded-lg"
+            style={{
+              backgroundColor: active ? accentColor : 'transparent',
+            }}
+            aria-label={label}
+            title={label}
+          >
+            <Icon size={14} color={active ? '#FFFFFF' : 'var(--text-secondary)'} />
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function AgendaScreen() {
+  const {
+    tasks, settings, selectedDate, setSelectedDate,
+    updateSettings, updateTask, setRescheduleOpen,
+  } = useAppStore(
+    useShallow(state => ({
+      tasks: state.tasks,
+      settings: state.settings,
+      selectedDate: state.selectedDate,
+      setSelectedDate: state.setSelectedDate,
+      updateSettings: state.updateSettings,
+      updateTask: state.updateTask,
+      setRescheduleOpen: state.setRescheduleOpen,
+    }))
+  );
+
+  const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+  const [pickerMonth, setPickerMonth] = useState(() => parseISO(selectedDate));
+  const [overdueDismissed, setOverdueDismissed] = useState(false);
+  const timelineRef = useRef<HTMLDivElement>(null);
+
+  // Sensors @dnd-kit pour glisser-déposer tactile sans bloquer le scroll
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } })
+  );
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, delta } = event;
+    if (!delta || Math.abs(delta.y) < 12) return;
+
+    const draggedTask = active.data.current?.task as TaskItem | undefined;
+    if (!draggedTask || !draggedTask.startTime) return;
+
+    // Convertir le déplacement vertical (~1px par min, arrondi au quart d'heure)
+    const minuteDelta = Math.round(delta.y / 15) * 15;
+    if (minuteDelta === 0) return;
+
+    const oldMins = timeToMinutes(draggedTask.startTime);
+    const newMins = Math.max(0, Math.min(23 * 60 + 45, oldMins + minuteDelta));
+    await updateTask(draggedTask.id, { startTime: minutesToTime(newMins) });
+  };
+
+  // Tâches passées non terminées pour la bannière Replanifier
+  const todayStr = toLocalDateStr();
+  const overdueCount = useMemo(() => {
+    return tasks.filter(t => {
+      if (t.completed || !t.date) return false;
+      if (!settings.includeRecurringInReschedule && t.recurrence !== 'none') return false;
+      if (!settings.includeAllDayInReschedule && t.isAllDay) return false;
+      return t.date < todayStr;
+    }).length;
+  }, [tasks, todayStr, settings.includeRecurringInReschedule, settings.includeAllDayInReschedule]);
+
+  // Tâches du jour sélectionné
+  const dayTasks = useMemo(
+    () =>
+      getTasksForDate(tasks, selectedDate).sort((a, b) => {
+        if (!a.startTime) return 1;
+        if (!b.startTime) return -1;
+        return a.startTime.localeCompare(b.startTime);
+      }),
+    [tasks, selectedDate]
+  );
+
+  // Créneaux libres entre la première et dernière tâche (ou toute la journée si < 2 tâches)
+  const scheduledTasks = useMemo(
+    () => dayTasks.filter(t => t.startTime !== null && !t.isAllDay),
+    [dayTasks]
+  );
+
+  const freeSlots = useMemo(() => {
+    if (scheduledTasks.length === 0) return [];
+    const firstStart = timeToMinutes(scheduledTasks[0].startTime!);
+    const lastTask = scheduledTasks[scheduledTasks.length - 1];
+    const lastEnd = timeToMinutes(lastTask.startTime!) + lastTask.durationMinutes;
+    return computeFreeSlots(scheduledTasks, firstStart, Math.max(lastEnd, 22 * 60));
+  }, [scheduledTasks]);
+
+  const timelineItems = useMemo(() => {
+    const items: Array<{ type: 'task'; task: TaskItem } | { type: 'free'; slot: (typeof freeSlots)[0] }> = [];
+    if (scheduledTasks.length === 0) return items;
+
+    let cursor = timeToMinutes(scheduledTasks[0].startTime!);
+    for (const task of scheduledTasks) {
+      const taskStart = timeToMinutes(task.startTime!);
+      const slot = freeSlots.find(s => s.startMinutes === cursor && s.endMinutes === taskStart);
+      if (slot) items.push({ type: 'free', slot });
+      items.push({ type: 'task', task });
+      cursor = Math.max(cursor, taskStart + task.durationMinutes);
+    }
+
+    const trailingSlot = freeSlots.find(s => s.startMinutes === cursor);
+    if (trailingSlot && trailingSlot.durationMinutes >= 15) {
+      items.push({ type: 'free', slot: trailingSlot });
+    }
+
+    return items;
+  }, [scheduledTasks, freeSlots]);
+
+  const cyclePhase =
+    settings.cycleEnabled && settings.cycleLastPeriodStart
+      ? getCyclePhase(selectedDate, settings.cycleLastPeriodStart, settings.cycleLength, settings.periodLength)
+      : null;
+
+  const locale = settings.language === 'en' ? enUS : fr;
+  const selectedDateObj = parseISO(selectedDate);
+  const dayAndMonth = format(selectedDateObj, 'd MMMM', { locale });
+  const year = format(selectedDateObj, 'yyyy');
+
+  const allDayOrUnscheduled = dayTasks.filter(t => t.startTime === null || t.isAllDay);
+  const isTodaySelected = selectedDate === todayStr;
+
+  // Jours du mois pour le sélecteur mensuel dépliable
+  const calendarDays = useMemo(() => {
+    const monthStart = startOfMonth(pickerMonth);
+    const monthEnd = endOfMonth(pickerMonth);
+    const gridStart = startOfWeek(monthStart, { weekStartsOn: settings.firstDayOfWeek === 'monday' ? 1 : 0 });
+    const gridEnd = endOfWeek(monthEnd, { weekStartsOn: settings.firstDayOfWeek === 'monday' ? 1 : 0 });
+    return eachDayOfInterval({ start: gridStart, end: gridEnd });
+  }, [pickerMonth, settings.firstDayOfWeek]);
+
+  return (
+    <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
+      {/* En-tête Calendrier */}
+      <div className="flex-shrink-0 px-4 pt-safe pb-1">
+        <div className="flex items-center justify-between mb-2">
+          <button
+            type="button"
+            onClick={() => {
+              setPickerMonth(parseISO(selectedDate));
+              setMonthPickerOpen(true);
+            }}
+            className="flex items-baseline gap-2 text-left min-h-[44px]"
+          >
+            <span className="text-[28px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              {dayAndMonth}
+            </span>
+            <span className="text-[28px] font-bold tracking-tight flex items-center gap-0.5" style={{ color: settings.accentColor }}>
+              {year}
+              <ChevronRight size={22} strokeWidth={3} />
+            </span>
+          </button>
+
+          <DensitySelector
+            density={settings.displayDensity}
+            onChange={(d) => updateSettings({ displayDensity: d })}
+            accentColor={settings.accentColor}
+          />
+        </div>
+
+        {/* Indicateur Cycle des saisons */}
+        {cyclePhase && (
+          <div className="flex items-center gap-1.5 mb-2">
+            <span className="text-sm">{CYCLE_PHASE_CONFIG[cyclePhase].emoji}</span>
+            <span className="text-xs font-medium" style={{ color: CYCLE_PHASE_CONFIG[cyclePhase].color }}>
+              {CYCLE_PHASE_CONFIG[cyclePhase].label}
+            </span>
+          </div>
+        )}
+
+        {/* Bandeau 7 jours */}
+        <WeekStrip />
+
+        {/* Moniteur d'énergie */}
+        {settings.energyMonitorEnabled && (
+          <EnergyMonitor
+            tasks={dayTasks}
+            budget={settings.dailyEnergyBudget}
+            accentColor={settings.accentColor}
+          />
+        )}
+
+        {/* Bannière Replanifier si tâches passées en attente */}
+        {overdueCount > 0 && !overdueDismissed && (
+          <div
+            className="mx-1 mb-2 flex items-center justify-between rounded-2xl px-3.5 py-2.5"
+            style={{
+              backgroundColor: `${settings.accentColor}18`,
+              border: `1px solid ${settings.accentColor}40`,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setRescheduleOpen(true)}
+              className="flex flex-1 items-center gap-2 text-left"
+            >
+              <ArrowUpRight size={16} style={{ color: settings.accentColor }} />
+              <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {overdueCount} tâche{overdueCount > 1 ? 's' : ''} passée{overdueCount > 1 ? 's' : ''} · Replanifier
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setOverdueDismissed(true)}
+              className="p-1"
+              aria-label="Masquer"
+            >
+              <X size={14} style={{ color: 'var(--text-secondary)' }} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Feuille Timeline arrondie (style Structured) */}
+      <div
+        ref={timelineRef}
+        className="flex-1 overflow-y-auto scroll-touch rounded-t-[28px] pb-32 relative"
+        style={{ backgroundColor: 'var(--bg-card)' }}
+      >
+        {/* Poignée discrète */}
+        <div className="flex justify-center pt-2.5 pb-1">
+          <div className="h-1 w-10 rounded-full opacity-25" style={{ backgroundColor: 'var(--text-secondary)' }} />
+        </div>
+
+        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+          {/* Tâches toute la journée / sans horaire */}
+          {allDayOrUnscheduled.length > 0 && (
+            <div className="px-2 pb-2">
+              <div className="px-4 py-1 text-[11px] font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
+                Toute la journée
+              </div>
+              {allDayOrUnscheduled.map(task => (
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  date={selectedDate}
+                  density={settings.displayDensity}
+                  onDetailOpen={setSelectedTask}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Indicateur temps réel si aujourd'hui */}
+          {isTodaySelected && <CurrentTimeIndicator accentColor={settings.accentColor} />}
+
+          {/* Liste chronologique */}
+          {timelineItems.length === 0 && allDayOrUnscheduled.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 px-8 text-center">
+              <div
+                className="mb-4 h-20 w-20 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: `${settings.accentColor}20` }}
+              >
+                <span className="text-4xl">✨</span>
+              </div>
+              <h3 className="text-lg font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
+                Journée libre !
+              </h3>
+              <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+                Aucune tâche planifiée. Appuie sur + pour organiser ta journée.
+              </p>
+            </div>
+          ) : (
+            <div className="pt-2">
+              {timelineItems.map((item, index) =>
+                item.type === 'task' ? (
+                  <TaskCard
+                    key={item.task.id}
+                    task={item.task}
+                    date={selectedDate}
+                    density={settings.displayDensity}
+                    onDetailOpen={setSelectedTask}
+                  />
+                ) : (
+                  <FreeTimeGap
+                    key={`free-${index}`}
+                    slot={item.slot}
+                    density={settings.displayDensity}
+                  />
+                )
+              )}
+            </div>
+          )}
+        </DndContext>
+      </div>
+
+      {/* Sélecteur mensuel dépliable */}
+      <AnimatePresence>
+        {monthPickerOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-black/60"
+              onClick={() => setMonthPickerOpen(false)}
+            />
+            <motion.div
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="fixed top-safe left-4 right-4 z-50 mx-auto max-w-md rounded-3xl p-5 shadow-2xl"
+              style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}
+            >
+              <div className="flex items-center justify-between mb-4">
+                <button
+                  type="button"
+                  onClick={() => setPickerMonth(m => subMonths(m, 1))}
+                  className="flex h-10 w-10 items-center justify-center rounded-full"
+                  style={{ backgroundColor: 'var(--bg-secondary)' }}
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <span className="text-base font-bold capitalize" style={{ color: 'var(--text-primary)' }}>
+                  {format(pickerMonth, 'MMMM yyyy', { locale })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPickerMonth(m => addMonths(m, 1))}
+                  className="flex h-10 w-10 items-center justify-center rounded-full"
+                  style={{ backgroundColor: 'var(--bg-secondary)' }}
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1 mb-4 text-center">
+                {calendarDays.map((day, idx) => {
+                  const dateStr = toLocalDateStr(day);
+                  const inMonth = isSameMonth(day, pickerMonth);
+                  const isSel = dateStr === selectedDate;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDate(dateStr);
+                        setMonthPickerOpen(false);
+                      }}
+                      className="flex h-10 items-center justify-center rounded-full text-sm font-semibold"
+                      style={{
+                        backgroundColor: isSel ? settings.accentColor : 'transparent',
+                        color: isSel ? '#FFFFFF' : inMonth ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        opacity: inMonth ? 1 : 0.35,
+                      }}
+                    >
+                      {format(day, 'd')}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDate(todayStr);
+                  setMonthPickerOpen(false);
+                }}
+                className="w-full rounded-2xl py-3 font-semibold text-white"
+                style={{ backgroundColor: settings.accentColor }}
+              >
+                Revenir à Aujourd'hui
+              </button>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Fiche détaillée */}
+      <TaskDetailSheet
+        task={selectedTask}
+        date={selectedDate}
+        onClose={() => setSelectedTask(null)}
+      />
+    </div>
+  );
+}

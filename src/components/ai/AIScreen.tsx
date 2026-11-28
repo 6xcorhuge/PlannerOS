@@ -1,0 +1,640 @@
+// Onglet IA – assistant planification multimodal (texte, voix, scanner image) + API cloud optionnelle
+import { useState, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Sparkles, Mic, MicOff, Send, Plus, Image as ImageIcon } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+import { useAppStore } from '@/store/useAppStore';
+import { parseNLPMessage } from '@/lib/nlp';
+import { toLocalDateStr } from '@/lib/dateUtils';
+import { useHaptics } from '@/hooks/useHaptics';
+import { DynamicIcon } from '@/components/common/DynamicIcon';
+import type { NLPResult } from '@/types';
+
+interface SpeechRecognitionResultLike {
+  0?: { transcript?: string };
+}
+
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionInstance;
+
+const QUICK_PROMPTS = [
+  "Créer un programme d'entraînement",
+  'Transformer une liste en planning',
+  'Organiser ma journée de travail avec pauses',
+  'Optimiser mes tâches en retard',
+];
+
+const LOCAL_TEMPLATES: Record<string, NLPResult[]> = {
+  "Créer un programme d'entraînement": [
+    { title: 'Échauffement mobilité', startTime: '08:00', durationMinutes: 15, icon: 'Wind', color: '#34D399' },
+    { title: 'Séance renforcement musculaire', startTime: '08:15', durationMinutes: 45, icon: 'Dumbbell', color: '#34D399' },
+    { title: 'Étirements & récupération', startTime: '09:00', durationMinutes: 15, icon: 'Heart', color: '#60A5FA' },
+  ],
+  'Organiser ma journée de travail avec pauses': [
+    { title: 'Travail profond : priorité #1', startTime: '09:00', durationMinutes: 90, icon: 'Briefcase', color: '#3B82F6' },
+    { title: 'Pause café & marche', startTime: '10:30', durationMinutes: 15, icon: 'Coffee', color: '#F59E0B' },
+    { title: 'Répondre aux e-mails', startTime: '10:45', durationMinutes: 30, icon: 'AtSign', color: '#F27979' },
+    { title: 'Déjeuner loin des écrans', startTime: '12:30', durationMinutes: 60, icon: 'UtensilsCrossed', color: '#F59E0B' },
+    { title: 'Réunions & suivi équipe', startTime: '14:00', durationMinutes: 60, icon: 'Video', color: '#3B82F6' },
+  ],
+};
+
+interface ParsedTask extends NLPResult {
+  _selected: boolean;
+}
+
+export function AIScreen() {
+  const { settings, addTask, selectedDate, setRescheduleOpen } = useAppStore(
+    useShallow(state => ({
+      settings: state.settings,
+      addTask: state.addTask,
+      selectedDate: state.selectedDate,
+      setRescheduleOpen: state.setRescheduleOpen,
+    }))
+  );
+  const { vibrateMedium, vibrateSuccess } = useHaptics();
+
+  const [input, setInput] = useState('');
+  const [parsedTasks, setParsedTasks] = useState<ParsedTask[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [conversation, setConversation] = useState<Array<{
+    role: 'user' | 'assistant';
+    content: string;
+  }>>([]);
+
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const callAIAPI = async (
+    message: string,
+    apiKey: string,
+    provider: 'openai' | 'gemini',
+    imageBase64?: string
+  ): Promise<{ reply: string; tasks: NLPResult[] }> => {
+    const systemPrompt =
+      'Tu es un assistant de planification en français. Réponds en JSON strict: {"reply":"conseil court","tasks":[{"title":"...","startTime":"HH:mm","durationMinutes":30}]}.';
+
+    let rawText = '';
+
+    if (provider === 'openai') {
+      const userContent = imageBase64
+        ? [
+            { type: 'text', text: message || 'Extrais les tâches de cette image et planifie-les.' },
+            { type: 'image_url', image_url: { url: imageBase64 } },
+          ]
+        : message;
+
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userContent },
+          ],
+          max_tokens: 600,
+        }),
+      });
+      if (!response.ok) throw new Error('OpenAI API error');
+      const data = await response.json() as { choices?: Array<{ message: { content: string } }> };
+      rawText = data.choices?.[0]?.message?.content ?? '';
+    } else {
+      const parts: Array<{ text?: string; inline_data?: { mime_type: string; data: string } }> = [
+        { text: `${systemPrompt}\nDemande utilisateur: ${message}` },
+      ];
+      if (imageBase64) {
+        const [meta, b64] = imageBase64.split(',');
+        const mime = meta.match(/data:(.*?);/)?.[1] ?? 'image/jpeg';
+        if (b64) parts.push({ inline_data: { mime_type: mime, data: b64 } });
+      }
+
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts }] }),
+        }
+      );
+      if (!response.ok) throw new Error('Gemini API error');
+      const data = await response.json() as {
+        candidates?: Array<{ content: { parts: Array<{ text: string }> } }>;
+      };
+      rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    }
+
+    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      try {
+        const parsed = JSON.parse(jsonMatch[0]) as { reply?: string; tasks?: NLPResult[] };
+        const enriched = (parsed.tasks ?? []).map(t => {
+          const local = parseNLPMessage(t.title)[0];
+          return {
+            title: t.title,
+            startTime: t.startTime ?? local?.startTime,
+            durationMinutes: t.durationMinutes ?? local?.durationMinutes ?? 45,
+            date: t.date ?? selectedDate,
+            icon: t.icon ?? local?.icon ?? 'CheckCircle2',
+            color: t.color ?? local?.color ?? settings.accentColor,
+            recurrence: t.recurrence ?? 'none',
+          };
+        });
+        return { reply: parsed.reply ?? 'Voici ta proposition de planning :', tasks: enriched };
+      } catch {
+        // Fallback texte brut
+      }
+    }
+
+    return { reply: rawText || 'Réponse reçue.', tasks: parseNLPMessage(message) };
+  };
+
+  const handlePromptClick = async (prompt: string) => {
+    if (prompt === 'Optimiser mes tâches en retard') {
+      setRescheduleOpen(true);
+      return;
+    }
+    if (prompt === 'Transformer une liste en planning') {
+      setInput('Répondre aux e-mails à 9h pendant 30min, sport à 12h30 pendant 45min, courses à 18h');
+      return;
+    }
+    setInput(prompt);
+  };
+
+  const handleSend = async () => {
+    if (!input.trim()) return;
+    vibrateMedium();
+
+    const userMessage = input.trim();
+    setInput('');
+    setConversation(prev => [...prev, { role: 'user', content: userMessage }]);
+    setLoading(true);
+
+    if (settings.apiKey) {
+      try {
+        const { reply, tasks } = await callAIAPI(userMessage, settings.apiKey, settings.apiProvider);
+        setConversation(prev => [...prev, { role: 'assistant', content: reply }]);
+        if (tasks.length > 0) {
+          setParsedTasks(tasks.map(t => ({ ...t, _selected: true })));
+        }
+        setLoading(false);
+        return;
+      } catch {
+        setConversation(prev => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: "Impossible de joindre l'API cloud. Bascule sur l'analyse locale :",
+          },
+        ]);
+      }
+    }
+
+    // Mode local (templates rapides ou parseur NLP)
+    const template = LOCAL_TEMPLATES[userMessage];
+    if (template) {
+      setParsedTasks(template.map(t => ({ ...t, date: selectedDate, _selected: true })));
+      setConversation(prev => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: `Voici un planning structuré de ${template.length} blocs prêt à être ajouté !`,
+        },
+      ]);
+    } else {
+      const tasks = parseNLPMessage(userMessage);
+      if (tasks.length > 0) {
+        setParsedTasks(tasks.map(t => ({ ...t, _selected: true })));
+        setConversation(prev => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: `J'ai détecté ${tasks.length} tâche${tasks.length > 1 ? 's' : ''} dans ton message. Confirme et ajoute-les à ton agenda !`,
+          },
+        ]);
+      } else {
+        setConversation(prev => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: 'Essaie par exemple : "Sport à 8h pendant 45min, puis réunion à 10h30 et courses à 18h".',
+          },
+        ]);
+      }
+    }
+
+    setLoading(false);
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    vibrateMedium();
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const base64 = reader.result as string;
+      setConversation(prev => [...prev, { role: 'user', content: `📷 Image importée : ${file.name}` }]);
+
+      if (!settings.apiKey) {
+        setConversation(prev => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: "Pour analyser une photo (OCR Vision), configure ta clé API Gemini ou OpenAI dans Paramètres > Avancé. En attendant, tu peux coller ou dicter ta liste ci-dessous !",
+          },
+        ]);
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const { reply, tasks } = await callAIAPI(
+          'Extrais toutes les tâches, horaires et durées visibles sur cette image.',
+          settings.apiKey,
+          settings.apiProvider,
+          base64
+        );
+        setConversation(prev => [...prev, { role: 'assistant', content: reply }]);
+        if (tasks.length > 0) {
+          setParsedTasks(tasks.map(t => ({ ...t, _selected: true })));
+        }
+      } catch {
+        setConversation(prev => [
+          ...prev,
+          { role: 'assistant', content: "Erreur lors de l'analyse de l'image via l'API." },
+        ]);
+      }
+      setLoading(false);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleVoice = () => {
+    const win = window as unknown as {
+      webkitSpeechRecognition?: SpeechRecognitionCtor;
+      SpeechRecognition?: SpeechRecognitionCtor;
+    };
+    const SpeechRecognitionClass = win.webkitSpeechRecognition ?? win.SpeechRecognition;
+
+    if (!SpeechRecognitionClass) {
+      setConversation(prev => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: "La dictée vocale Web Speech n'est pas prise en charge sur ce navigateur.",
+        },
+      ]);
+      return;
+    }
+
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const recognition = new SpeechRecognitionClass();
+    recognitionRef.current = recognition;
+    recognition.lang = 'fr-FR';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript ?? '';
+      setInput(transcript);
+      setIsListening(false);
+    };
+    recognition.onerror = () => setIsListening(false);
+    recognition.onend = () => setIsListening(false);
+
+    recognition.start();
+    setIsListening(true);
+  };
+
+  const handleAddAll = async () => {
+    vibrateSuccess();
+    const selected = parsedTasks.filter(t => t._selected);
+
+    for (const task of selected) {
+      await addTask({
+        title: task.title,
+        notes: '',
+        date: task.date ?? selectedDate ?? toLocalDateStr(),
+        startTime: task.startTime ?? null,
+        durationMinutes: task.durationMinutes ?? 45,
+        isAllDay: false,
+        completed: false,
+        completedDates: [],
+        color: task.color ?? settings.accentColor,
+        icon: task.icon ?? 'CheckCircle2',
+        recurrence: task.recurrence ?? 'none',
+        alerts: [],
+        energyLevel: 1,
+        subtasks: [],
+        source: 'ai',
+      });
+    }
+
+    setParsedTasks([]);
+    setConversation(prev => [
+      ...prev,
+      {
+        role: 'assistant',
+        content: `✅ ${selected.length} tâche${selected.length > 1 ? 's ajoutées' : ' ajoutée'} à ton agenda !`,
+      },
+    ]);
+  };
+
+  const toggleTaskSelection = (index: number) => {
+    setParsedTasks(prev =>
+      prev.map((t, i) => (i === index ? { ...t, _selected: !t._selected } : t))
+    );
+  };
+
+  return (
+    <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
+      {/* En-tête */}
+      <div className="flex-shrink-0 px-4 pt-safe pt-4 pb-3">
+        <div className="flex items-center gap-3 mb-1.5">
+          <div
+            className="flex h-10 w-10 items-center justify-center rounded-2xl"
+            style={{ backgroundColor: `${settings.accentColor}22` }}
+          >
+            <Sparkles size={20} style={{ color: settings.accentColor }} />
+          </div>
+          <div>
+            <h1 className="text-[26px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
+              Structured IA
+            </h1>
+            <span className="text-[11px] font-semibold" style={{ color: settings.accentColor }}>
+              ★ PRO DÉBLOQUÉ · {settings.apiKey ? `Cloud (${settings.apiProvider})` : 'NLP Local'}
+            </span>
+          </div>
+        </div>
+        <p className="text-sm mt-2" style={{ color: 'var(--text-secondary)' }}>
+          Salut ! Quel est ton programme aujourd'hui ?
+        </p>
+      </div>
+
+      {/* Zone conversation */}
+      <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-4 space-y-3">
+        {conversation.length === 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex flex-wrap gap-2 pt-2"
+          >
+            {QUICK_PROMPTS.map(prompt => (
+              <motion.button
+                key={prompt}
+                type="button"
+                whileTap={{ scale: 0.94 }}
+                onClick={() => handlePromptClick(prompt)}
+                className="rounded-2xl px-4 py-2.5 text-left min-h-[44px]"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {prompt}
+                </span>
+              </motion.button>
+            ))}
+          </motion.div>
+        )}
+
+        <AnimatePresence>
+          {conversation.map((msg, index) => (
+            <motion.div
+              key={index}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+            >
+              <div
+                className="max-w-[82%] rounded-2xl px-4 py-3"
+                style={{
+                  backgroundColor: msg.role === 'user' ? settings.accentColor : 'var(--bg-card)',
+                  border: msg.role === 'user' ? 'none' : '1px solid var(--border-subtle)',
+                }}
+              >
+                <p
+                  className="text-sm leading-relaxed"
+                  style={{ color: msg.role === 'user' ? '#FFFFFF' : 'var(--text-primary)' }}
+                >
+                  {msg.content}
+                </p>
+              </div>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+
+        {loading && (
+          <div className="flex justify-start">
+            <div
+              className="flex gap-1.5 items-center rounded-2xl px-4 py-3"
+              style={{ backgroundColor: 'var(--bg-card)' }}
+            >
+              {[0, 1, 2].map(i => (
+                <motion.div
+                  key={i}
+                  animate={{ y: [0, -4, 0] }}
+                  transition={{ repeat: Infinity, duration: 0.8, delay: i * 0.15 }}
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: settings.accentColor }}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        <AnimatePresence>
+          {parsedTasks.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="rounded-2xl overflow-hidden"
+              style={{
+                backgroundColor: 'var(--bg-card)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <div className="px-4 pt-3.5 pb-2">
+                <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Planning proposé
+                </h3>
+                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  Sélectionne les blocs à ajouter
+                </p>
+              </div>
+
+              {parsedTasks.map((task, index) => (
+                <motion.button
+                  key={index}
+                  type="button"
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => toggleTaskSelection(index)}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left"
+                  style={{
+                    borderTop: '1px solid var(--border-subtle)',
+                    backgroundColor: task._selected ? `${task.color ?? settings.accentColor}12` : 'transparent',
+                  }}
+                >
+                  <div
+                    className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl"
+                    style={{ backgroundColor: `${task.color ?? settings.accentColor}22` }}
+                  >
+                    <DynamicIcon
+                      name={task.icon ?? 'CheckCircle2'}
+                      size={18}
+                      color={task.color ?? settings.accentColor}
+                    />
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <span className="block text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                      {task.title}
+                    </span>
+                    <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      {task.startTime ?? 'Sans heure'} · {task.durationMinutes ?? 45} min
+                    </span>
+                  </div>
+
+                  <div
+                    className="h-5 w-5 rounded-full border-2 flex items-center justify-center flex-shrink-0"
+                    style={{
+                      borderColor: task._selected ? (task.color ?? settings.accentColor) : 'var(--border-subtle)',
+                      backgroundColor: task._selected ? (task.color ?? settings.accentColor) : 'transparent',
+                    }}
+                  >
+                    {task._selected && (
+                      <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
+                        <path d="M1 4L3.5 6.5L9 1" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </div>
+                </motion.button>
+              ))}
+
+              <div className="p-3.5">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={handleAddAll}
+                  className="flex w-full items-center justify-center gap-2 rounded-full py-3.5 min-h-[48px]"
+                  style={{ backgroundColor: settings.accentColor }}
+                >
+                  <Plus size={18} className="text-white" />
+                  <span className="font-semibold text-white text-sm">
+                    Tout ajouter à l'agenda ({parsedTasks.filter(t => t._selected).length})
+                  </span>
+                </motion.button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Zone de saisie au-dessus de la barre flottante */}
+      <div
+        className="flex-shrink-0 px-4 pb-24 pt-2"
+        style={{ backgroundColor: 'var(--bg-app)' }}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleImageUpload}
+          className="hidden"
+        />
+
+        <div
+          className="flex items-end gap-1.5 rounded-3xl p-2"
+          style={{
+            backgroundColor: 'var(--bg-card)',
+            border: '1px solid var(--border-subtle)',
+          }}
+        >
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.88 }}
+            onClick={() => fileInputRef.current?.click()}
+            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
+            style={{ backgroundColor: 'var(--bg-secondary)' }}
+            aria-label="Scanner une image"
+          >
+            <ImageIcon size={18} style={{ color: 'var(--text-secondary)' }} />
+          </motion.button>
+
+          <textarea
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void handleSend();
+              }
+            }}
+            placeholder="Raconte-moi tes projets..."
+            rows={1}
+            className="flex-1 resize-none bg-transparent outline-none py-2 px-1"
+            style={{ color: 'var(--text-primary)', maxHeight: '100px' }}
+          />
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.88 }}
+            onClick={handleVoice}
+            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
+            style={{
+              backgroundColor: isListening ? `${settings.accentColor}30` : 'var(--bg-secondary)',
+            }}
+            aria-label="Dictée vocale"
+          >
+            {isListening ? (
+              <Mic size={18} style={{ color: settings.accentColor }} />
+            ) : (
+              <MicOff size={18} style={{ color: 'var(--text-secondary)' }} />
+            )}
+          </motion.button>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.88 }}
+            onClick={() => void handleSend()}
+            disabled={!input.trim()}
+            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
+            style={{
+              backgroundColor: input.trim() ? settings.accentColor : 'var(--bg-secondary)',
+            }}
+            aria-label="Envoyer"
+          >
+            <Send size={17} color={input.trim() ? '#fff' : 'var(--text-secondary)'} />
+          </motion.button>
+        </div>
+      </div>
+    </div>
+  );
+}

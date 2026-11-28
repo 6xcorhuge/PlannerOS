@@ -1,0 +1,225 @@
+// Carte de tâche interactive dans la timeline (drag vertical + complétion + détail)
+import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useCallback } from 'react';
+import { Check, Repeat, Calendar as CalendarIcon } from 'lucide-react';
+import { useDraggable } from '@dnd-kit/core';
+import type { TaskItem } from '@/types';
+import { useShallow } from 'zustand/react/shallow';
+import { useAppStore } from '@/store/useAppStore';
+import { useHaptics } from '@/hooks/useHaptics';
+import { playCompletionSound } from '@/lib/audio';
+import { formatDuration } from '@/lib/dateUtils';
+import { DynamicIcon } from '@/components/common/DynamicIcon';
+
+interface TaskCardProps {
+  task: TaskItem;
+  date: string;
+  density: 'complete' | 'simplified' | 'minimal';
+  onDetailOpen: (task: TaskItem) => void;
+}
+
+function getCardHeight(durationMinutes: number, density: 'complete' | 'simplified' | 'minimal'): number {
+  if (density === 'minimal') return 56;
+  const minHeight = 62;
+  const pxPerMinute = 1.05;
+  return Math.min(240, Math.max(minHeight, durationMinutes * pxPerMinute));
+}
+
+export function TaskCard({ task, date, density, onDetailOpen }: TaskCardProps) {
+  const { toggleTaskComplete, settings } = useAppStore(
+    useShallow(state => ({
+      toggleTaskComplete: state.toggleTaskComplete,
+      settings: state.settings,
+    }))
+  );
+
+  const { vibrateSuccess } = useHaptics();
+  const [completing, setCompleting] = useState(false);
+
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: task.id,
+    data: { task },
+    disabled: !task.startTime || task.source === 'calendar_ics',
+  });
+
+  const isCompleted =
+    task.recurrence !== 'none'
+      ? task.completedDates?.includes(date) ?? false
+      : task.completed;
+
+  const handleComplete = useCallback(async (e: React.MouseEvent | React.TouchEvent) => {
+    e.stopPropagation();
+    if (completing) return;
+
+    setCompleting(true);
+    vibrateSuccess();
+
+    if (settings.soundEnabled) {
+      playCompletionSound(settings.soundPreset);
+    }
+
+    await toggleTaskComplete(task.id, date);
+    setTimeout(() => setCompleting(false), 350);
+  }, [task.id, date, completing, toggleTaskComplete, vibrateSuccess, settings.soundEnabled, settings.soundPreset]);
+
+  const cardHeight = getCardHeight(task.durationMinutes, density);
+  const showDuration = density === 'complete';
+  const showNotes = density === 'complete' && Boolean(task.notes) && task.durationMinutes >= 45;
+  const isICS = task.source === 'calendar_ics';
+
+  const dragStyle = transform
+    ? { transform: `translate3d(0, ${transform.y}px, 0)`, zIndex: 30 }
+    : undefined;
+
+  return (
+    <motion.div
+      ref={setNodeRef}
+      layout
+      initial={{ opacity: 0, x: -8 }}
+      animate={{ opacity: isCompleted ? 0.58 : 1, x: 0 }}
+      className={`flex items-stretch gap-3 px-3 py-1.5 select-none ${isDragging ? 'opacity-90 scale-[1.02]' : ''}`}
+      onClick={() => {
+        if (!isDragging) onDetailOpen(task);
+      }}
+      style={{ minHeight: `${cardHeight}px`, ...dragStyle }}
+      {...listeners}
+      {...attributes}
+    >
+      {/* Colonne horaire à gauche (style Structured) */}
+      <div className="w-11 flex-shrink-0 pt-3 text-right">
+        <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+          {task.startTime ?? (task.isAllDay ? 'Jour' : '')}
+        </span>
+      </div>
+
+      {/* Rail vertical + badge circulaire 44px */}
+      <div className="flex flex-col items-center flex-shrink-0 w-11">
+        <div
+          className="flex h-11 w-11 items-center justify-center rounded-full flex-shrink-0 shadow-sm"
+          style={{
+            backgroundColor: `${task.color}25`,
+            border: isICS ? `2px dashed ${task.color}` : `2px solid ${task.color}45`,
+          }}
+        >
+          <DynamicIcon name={task.icon} size={20} color={task.color} />
+        </div>
+
+        <div
+          className="w-0.5 flex-1 mt-1 rounded-full opacity-25"
+          style={{ backgroundColor: task.color, minHeight: '10px' }}
+        />
+      </div>
+
+      {/* Contenu principal de la tâche */}
+      <motion.div
+        className="flex flex-1 items-center gap-2 rounded-2xl px-3.5 py-2.5 cursor-pointer"
+        style={{
+          backgroundColor: isICS ? 'rgba(59, 130, 246, 0.08)' : 'var(--bg-secondary)',
+          border: isICS ? `1px dashed ${task.color}60` : '1px solid var(--border-subtle)',
+        }}
+        whileTap={{ scale: 0.985 }}
+      >
+        <div className="flex flex-1 flex-col gap-0.5 overflow-hidden">
+          {/* Ligne horaire + récurrence + durée + énergie */}
+          {density !== 'minimal' && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {task.startTime && (
+                <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                  {task.startTime}
+                </span>
+              )}
+              {task.recurrence !== 'none' && (
+                <Repeat size={11} style={{ color: 'var(--text-secondary)' }} />
+              )}
+              {isICS && (
+                <CalendarIcon size={11} style={{ color: task.color }} />
+              )}
+              {showDuration && (
+                <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  ({formatDuration(task.durationMinutes)})
+                </span>
+              )}
+              {settings.energyMonitorEnabled && task.energyLevel > 0 && density === 'complete' && (
+                <span className="text-[10px]">
+                  {'🔥'.repeat(task.energyLevel)}
+                </span>
+              )}
+              {settings.energyMonitorEnabled && task.energyLevel === -1 && density === 'complete' && (
+                <span className="text-[10px]">⚡</span>
+              )}
+            </div>
+          )}
+
+          {/* Titre */}
+          <span
+            className="text-[15px] font-semibold leading-snug line-clamp-2"
+            style={{
+              color: isCompleted ? 'var(--text-secondary)' : 'var(--text-primary)',
+              textDecoration: isCompleted ? 'line-through' : 'none',
+            }}
+          >
+            {task.title}
+          </span>
+
+          {/* Notes (mode complet) */}
+          {showNotes && (
+            <span className="text-xs line-clamp-1 opacity-75" style={{ color: 'var(--text-secondary)' }}>
+              {task.notes}
+            </span>
+          )}
+
+          {/* Sous-tâches */}
+          {density === 'complete' && task.subtasks.length > 0 && (
+            <div className="flex items-center gap-1.5 mt-1">
+              <div className="h-1 flex-1 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--border-subtle)' }}>
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${Math.round((task.subtasks.filter(s => s.completed).length / task.subtasks.length) * 100)}%`,
+                    backgroundColor: task.color,
+                  }}
+                />
+              </div>
+              <span className="text-[10px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                {task.subtasks.filter(s => s.completed).length}/{task.subtasks.length}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Cercle de complétion tactile ≥ 44px */}
+        <motion.button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onClick={handleComplete}
+          whileTap={{ scale: 0.85 }}
+          className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full"
+          aria-label={isCompleted ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
+        >
+          <div
+            className="flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors"
+            style={{
+              borderColor: task.color,
+              backgroundColor: isCompleted ? task.color : 'transparent',
+            }}
+          >
+            <AnimatePresence mode="wait">
+              {isCompleted && (
+                <motion.div
+                  key="checked"
+                  initial={{ scale: 0, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0, opacity: 0 }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 25 }}
+                >
+                  <Check size={14} strokeWidth={3} color="#FFFFFF" />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </motion.button>
+      </motion.div>
+    </motion.div>
+  );
+}

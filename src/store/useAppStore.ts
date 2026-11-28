@@ -1,0 +1,381 @@
+// Store global Zustand – gestion d'état de l'application
+import { create } from 'zustand';
+import { subscribeWithSelector } from 'zustand/middleware';
+import type { TaskItem, AppSettings, TabId, TaskDraft } from '@/types';
+import { db, initDemoData, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
+import { generateId, toLocalDateStr } from '@/lib/dateUtils';
+import { guessIcon, guessColor } from '@/lib/nlp';
+
+interface AppState {
+  // Navigation
+  activeTab: TabId;
+  selectedDate: string; // YYYY-MM-DD
+  rescheduleOpen: boolean;
+
+  // Tâches
+  tasks: TaskItem[];
+  tasksLoading: boolean;
+
+  // Paramètres
+  settings: AppSettings;
+  settingsLoading: boolean;
+
+  // Modal de création/édition
+  taskModalOpen: boolean;
+  taskDraft: TaskDraft | null;
+  taskModalStep: 1 | 2;
+
+  // Focus mode
+  focusTaskId: string | null;
+  focusTimerActive: boolean;
+
+  // Actions navigation
+  setActiveTab: (tab: TabId) => void;
+  setSelectedDate: (date: string) => void;
+  setRescheduleOpen: (open: boolean) => void;
+
+  // Actions tâches
+  loadTasks: () => Promise<void>;
+  addTask: (task: Omit<TaskItem, 'id' | 'createdAt'>) => Promise<void>;
+  importTasksBulk: (tasks: TaskItem[]) => Promise<number>;
+  updateTask: (id: string, updates: Partial<TaskItem>) => Promise<void>;
+  deleteTask: (id: string) => Promise<void>;
+  toggleTaskComplete: (id: string, date: string) => Promise<void>;
+  duplicateTask: (id: string) => Promise<void>;
+  moveTaskToInbox: (id: string) => Promise<void>;
+  rescheduleTask: (id: string, date: string, startTime: string | null) => Promise<void>;
+
+  // Actions modal
+  openCreateModal: (prefill?: Partial<TaskDraft>) => void;
+  openEditModal: (task: TaskItem) => void;
+  closeModal: () => void;
+  setTaskDraft: (draft: Partial<TaskDraft>) => void;
+  setModalStep: (step: 1 | 2) => void;
+  saveTaskFromDraft: () => Promise<void>;
+
+  // Actions Focus
+  startFocus: (taskId: string) => void;
+  stopFocus: () => void;
+
+  // Actions paramètres
+  loadSettings: () => Promise<void>;
+  updateSettings: (updates: Partial<AppSettings>) => Promise<void>;
+  exportData: () => void;
+  importData: (json: string) => Promise<void>;
+  resetData: () => Promise<void>;
+
+  // Initialisation
+  initialize: () => Promise<void>;
+}
+
+const defaultDraft = (): TaskDraft => ({
+  title: '',
+  notes: '',
+  date: toLocalDateStr(),
+  startTime: null,
+  durationMinutes: 60,
+  isAllDay: false,
+  color: '#3B82F6',
+  icon: 'CheckCircle2',
+  recurrence: 'none',
+  alerts: [],
+  energyLevel: 1,
+  subtasks: [],
+});
+
+export const useAppStore = create<AppState>()(
+  subscribeWithSelector((set, get) => ({
+    activeTab: 'agenda',
+    selectedDate: toLocalDateStr(),
+    rescheduleOpen: false,
+    tasks: [],
+    tasksLoading: false,
+    settings: DEFAULT_SETTINGS,
+    settingsLoading: false,
+    taskModalOpen: false,
+    taskDraft: null,
+    taskModalStep: 1,
+    focusTaskId: null,
+    focusTimerActive: false,
+
+    setActiveTab: (tab) => set({ activeTab: tab }),
+    setSelectedDate: (date) => set({ selectedDate: date }),
+    setRescheduleOpen: (open) => set({ rescheduleOpen: open }),
+
+    loadTasks: async () => {
+      set({ tasksLoading: true });
+      try {
+        const tasks = await db.tasks.toArray();
+        set({ tasks, tasksLoading: false });
+      } catch {
+        set({ tasksLoading: false });
+      }
+    },
+
+    addTask: async (taskData) => {
+      const newTask: TaskItem = {
+        ...taskData,
+        id: generateId(),
+        createdAt: Date.now(),
+      };
+      await db.tasks.add(newTask);
+      set(state => ({ tasks: [...state.tasks, newTask] }));
+    },
+
+    importTasksBulk: async (newTasks) => {
+      const existingExtIds = new Set(
+        get().tasks.map(t => t.externalId).filter(Boolean)
+      );
+      const toInsert = newTasks.filter(t => !t.externalId || !existingExtIds.has(t.externalId));
+      if (toInsert.length === 0) return 0;
+      await db.tasks.bulkAdd(toInsert);
+      set(state => ({ tasks: [...state.tasks, ...toInsert] }));
+      return toInsert.length;
+    },
+
+    updateTask: async (id, updates) => {
+      const baseId = id.includes('__') ? id.split('__')[0] : id;
+      await db.tasks.update(baseId, updates);
+      set(state => ({
+        tasks: state.tasks.map(t =>
+          t.id === baseId ? { ...t, ...updates } : t
+        ),
+      }));
+    },
+
+    deleteTask: async (id) => {
+      const baseId = id.includes('__') ? id.split('__')[0] : id;
+      await db.tasks.delete(baseId);
+      set(state => ({
+        tasks: state.tasks.filter(t => t.id !== baseId),
+      }));
+    },
+
+    toggleTaskComplete: async (id, date) => {
+      const baseId = id.includes('__') ? id.split('__')[0] : id;
+      const task = get().tasks.find(t => t.id === baseId);
+      if (!task) return;
+
+      let updates: Partial<TaskItem>;
+
+      if (task.recurrence !== 'none') {
+        const completedDates = task.completedDates ?? [];
+        const isCompleted = completedDates.includes(date);
+        updates = {
+          completedDates: isCompleted
+            ? completedDates.filter(d => d !== date)
+            : [...completedDates, date],
+        };
+      } else {
+        updates = { completed: !task.completed };
+      }
+
+      await db.tasks.update(baseId, updates);
+      set(state => ({
+        tasks: state.tasks.map(t =>
+          t.id === baseId ? { ...t, ...updates } : t
+        ),
+      }));
+    },
+
+    duplicateTask: async (id) => {
+      const baseId = id.includes('__') ? id.split('__')[0] : id;
+      const task = get().tasks.find(t => t.id === baseId);
+      if (!task) return;
+
+      const newTask: TaskItem = {
+        ...task,
+        id: generateId(),
+        title: `${task.title} (copie)`,
+        completed: false,
+        completedDates: [],
+        createdAt: Date.now(),
+      };
+
+      await db.tasks.add(newTask);
+      set(state => ({ tasks: [...state.tasks, newTask] }));
+    },
+
+    moveTaskToInbox: async (id) => {
+      const baseId = id.includes('__') ? id.split('__')[0] : id;
+      await db.tasks.update(baseId, { date: null, startTime: null, isAllDay: false, recurrence: 'none' });
+      set(state => ({
+        tasks: state.tasks.map(t =>
+          t.id === baseId ? { ...t, date: null, startTime: null, isAllDay: false, recurrence: 'none' } : t
+        ),
+      }));
+    },
+
+    rescheduleTask: async (id, date, startTime) => {
+      const baseId = id.includes('__') ? id.split('__')[0] : id;
+      await db.tasks.update(baseId, { date, startTime, completed: false });
+      set(state => ({
+        tasks: state.tasks.map(t =>
+          t.id === baseId ? { ...t, date, startTime, completed: false } : t
+        ),
+      }));
+    },
+
+    openCreateModal: (prefill) => {
+      const { settings } = get();
+      const draft: TaskDraft = {
+        ...defaultDraft(),
+        color: settings.accentColor,
+        ...prefill,
+      };
+      set({ taskModalOpen: true, taskDraft: draft, taskModalStep: 1 });
+    },
+
+    openEditModal: (task) => {
+      const baseId = task.id.includes('__') ? task.id.split('__')[0] : task.id;
+      const original = get().tasks.find(t => t.id === baseId) ?? task;
+      const draft: TaskDraft = {
+        id: original.id,
+        title: original.title,
+        notes: original.notes ?? '',
+        date: original.date,
+        startTime: original.startTime,
+        durationMinutes: original.durationMinutes,
+        isAllDay: original.isAllDay,
+        color: original.color,
+        icon: original.icon,
+        recurrence: original.recurrence,
+        alerts: original.alerts,
+        energyLevel: original.energyLevel,
+        subtasks: original.subtasks,
+      };
+      set({ taskModalOpen: true, taskDraft: draft, taskModalStep: 1 });
+    },
+
+    closeModal: () => {
+      set({ taskModalOpen: false, taskDraft: null, taskModalStep: 1 });
+    },
+
+    setTaskDraft: (updates) => {
+      set(state => ({
+        taskDraft: state.taskDraft
+          ? { ...state.taskDraft, ...updates }
+          : null,
+      }));
+    },
+
+    setModalStep: (step) => set({ taskModalStep: step }),
+
+    saveTaskFromDraft: async () => {
+      const { taskDraft, settings } = get();
+      if (!taskDraft) return;
+
+      let icon = taskDraft.icon;
+      let color = taskDraft.color;
+      if (settings.smartIconsEnabled && icon === 'CheckCircle2') {
+        icon = guessIcon(taskDraft.title);
+      }
+      if (settings.smartColorEnabled && color === settings.accentColor) {
+        const guessed = guessColor(taskDraft.title);
+        if (guessed !== '#3B82F6') color = guessed;
+      }
+
+      if (taskDraft.id) {
+        await get().updateTask(taskDraft.id, {
+          title: taskDraft.title,
+          notes: taskDraft.notes,
+          date: taskDraft.date,
+          startTime: taskDraft.isAllDay ? null : taskDraft.startTime,
+          durationMinutes: taskDraft.durationMinutes,
+          isAllDay: taskDraft.isAllDay,
+          color,
+          icon,
+          recurrence: taskDraft.recurrence,
+          alerts: taskDraft.alerts,
+          energyLevel: taskDraft.energyLevel,
+          subtasks: taskDraft.subtasks,
+        });
+      } else {
+        await get().addTask({
+          title: taskDraft.title,
+          notes: taskDraft.notes,
+          date: taskDraft.date,
+          startTime: taskDraft.isAllDay ? null : taskDraft.startTime,
+          durationMinutes: taskDraft.durationMinutes,
+          isAllDay: taskDraft.isAllDay,
+          completed: false,
+          completedDates: [],
+          color,
+          icon,
+          recurrence: taskDraft.recurrence,
+          alerts: taskDraft.alerts,
+          energyLevel: taskDraft.energyLevel,
+          subtasks: taskDraft.subtasks,
+          source: 'user',
+        });
+      }
+
+      get().closeModal();
+    },
+
+    startFocus: (taskId) => set({ focusTaskId: taskId, focusTimerActive: true }),
+    stopFocus: () => set({ focusTaskId: null, focusTimerActive: false }),
+
+    loadSettings: async () => {
+      set({ settingsLoading: true });
+      try {
+        const settings = await getSettings();
+        set({ settings, settingsLoading: false });
+      } catch {
+        set({ settingsLoading: false });
+      }
+    },
+
+    updateSettings: async (updates) => {
+      const newSettings = { ...get().settings, ...updates };
+      set({ settings: newSettings });
+      await saveSettings(newSettings);
+      document.documentElement.style.setProperty('--accent-color', newSettings.accentColor);
+    },
+
+    exportData: () => {
+      const { tasks, settings } = get();
+      const data = { tasks, settings, exportedAt: new Date().toISOString() };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `routine-backup-${toLocalDateStr()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+
+    importData: async (json) => {
+      const data = JSON.parse(json) as { tasks?: TaskItem[]; settings?: AppSettings };
+      if (data.tasks && Array.isArray(data.tasks)) {
+        await db.tasks.clear();
+        await db.tasks.bulkAdd(data.tasks);
+        set({ tasks: data.tasks });
+      }
+      if (data.settings) {
+        const merged = { ...DEFAULT_SETTINGS, ...data.settings };
+        await saveSettings(merged);
+        set({ settings: merged });
+        document.documentElement.style.setProperty('--accent-color', merged.accentColor);
+      }
+    },
+
+    resetData: async () => {
+      await db.tasks.clear();
+      await saveSettings(DEFAULT_SETTINGS);
+      await initDemoData();
+      const tasks = await db.tasks.toArray();
+      set({ tasks, settings: DEFAULT_SETTINGS, selectedDate: toLocalDateStr() });
+      document.documentElement.style.setProperty('--accent-color', DEFAULT_SETTINGS.accentColor);
+    },
+
+    initialize: async () => {
+      await initDemoData();
+      await get().loadTasks();
+      await get().loadSettings();
+
+      const { settings } = get();
+      document.documentElement.style.setProperty('--accent-color', settings.accentColor);
+    },
+  }))
+);

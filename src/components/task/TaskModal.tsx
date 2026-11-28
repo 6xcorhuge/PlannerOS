@@ -1,0 +1,703 @@
+// Modale de création/édition de tâches (bottom sheet 2 étapes, fidèle aux captures Structured)
+import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useEffect, useRef } from 'react';
+import {
+  X, ChevronRight, ChevronLeft, Bell, Repeat, Zap,
+  Plus, Trash2, Calendar, Clock, Sun
+} from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+import { useAppStore } from '@/store/useAppStore';
+import { useHaptics } from '@/hooks/useHaptics';
+import { parseTaskTitle } from '@/lib/nlp';
+import { IconPicker } from './IconPicker';
+import { DynamicIcon } from '@/components/common/DynamicIcon';
+import type { TaskRecurrence, EnergyLevel, SubTask } from '@/types';
+import { generateId, toLocalDateStr, formatDuration, timeToMinutes, minutesToTime } from '@/lib/dateUtils';
+
+const COLOR_PALETTE = [
+  '#F27979', '#F59E0B', '#EAB308', '#65A30D',
+  '#3B82F6', '#10B981', '#A78BFA', '#991B1B',
+];
+
+const DURATION_PRESETS = [
+  { label: '15m', value: 15 },
+  { label: '30m', value: 30 },
+  { label: '45m', value: 45 },
+  { label: '1h', value: 60 },
+  { label: '2h', value: 120 },
+  { label: '3h', value: 180 },
+];
+
+const RECURRENCE_OPTIONS: { label: string; value: TaskRecurrence }[] = [
+  { label: 'Aucune', value: 'none' },
+  { label: 'Tous les jours', value: 'daily' },
+  { label: 'Lun-Ven', value: 'weekdays' },
+  { label: 'Chaque semaine', value: 'weekly' },
+  { label: 'Chaque mois', value: 'monthly' },
+];
+
+const ALERT_PRESETS = [
+  { label: 'Au début', value: 0 },
+  { label: '5 min', value: 5 },
+  { label: '15 min', value: 15 },
+  { label: '1h', value: 60 },
+];
+
+const ENERGY_OPTIONS: { label: string; value: EnergyLevel }[] = [
+  { label: '⚡ Recharge', value: -1 },
+  { label: '— Neutre', value: 0 },
+  { label: '🔥 Faible', value: 1 },
+  { label: '🔥🔥 Modéré', value: 2 },
+  { label: '🔥🔥🔥 Élevé', value: 3 },
+];
+
+const TASK_SUGGESTIONS = [
+  { title: 'Répondre aux e-mails', startTime: '10:00', endTime: '10:15', durationMinutes: 15, icon: 'AtSign', color: '#F27979' },
+  { title: 'Regarder un film', startTime: '20:00', endTime: '21:30', durationMinutes: 90, icon: 'Tv', color: '#60A5FA' },
+  { title: 'Aller courir', startTime: '12:00', endTime: '13:00', durationMinutes: 60, icon: 'Footprints', color: '#F27979' },
+  { title: 'Faire les courses', startTime: '17:00', endTime: '18:00', durationMinutes: 60, icon: 'ShoppingCart', color: '#F27979' },
+];
+
+export function TaskModal() {
+  const {
+    taskModalOpen, taskDraft, taskModalStep,
+    closeModal, setTaskDraft, setModalStep,
+    saveTaskFromDraft, settings,
+  } = useAppStore(
+    useShallow(state => ({
+      taskModalOpen: state.taskModalOpen,
+      taskDraft: state.taskDraft,
+      taskModalStep: state.taskModalStep,
+      closeModal: state.closeModal,
+      setTaskDraft: state.setTaskDraft,
+      setModalStep: state.setModalStep,
+      saveTaskFromDraft: state.saveTaskFromDraft,
+      settings: state.settings,
+    }))
+  );
+
+  const { vibrateMedium } = useHaptics();
+  const titleRef = useRef<HTMLInputElement>(null);
+  const [showIconPicker, setShowIconPicker] = useState(false);
+  const [newSubtask, setNewSubtask] = useState('');
+
+  useEffect(() => {
+    if (taskModalOpen && taskModalStep === 1) {
+      setShowIconPicker(false);
+      setTimeout(() => titleRef.current?.focus(), 250);
+    }
+  }, [taskModalOpen, taskModalStep]);
+
+  const handleTitleChange = (title: string) => {
+    setTaskDraft({ title });
+
+    if (settings.nlpEnabled && title.length > 2) {
+      const parsed = parseTaskTitle(title);
+      const updates: Parameters<typeof setTaskDraft>[0] = {};
+
+      if (parsed.startTime) updates.startTime = parsed.startTime;
+      if (parsed.durationMinutes) updates.durationMinutes = parsed.durationMinutes;
+      if (parsed.date) updates.date = parsed.date;
+      if (parsed.recurrence && parsed.recurrence !== 'none') updates.recurrence = parsed.recurrence;
+      if (parsed.icon && settings.smartIconsEnabled) updates.icon = parsed.icon;
+      if (parsed.color && settings.smartColorEnabled) updates.color = parsed.color;
+
+      if (Object.keys(updates).length > 0) setTaskDraft(updates);
+    }
+  };
+
+  const handleContinue = () => {
+    if (!taskDraft?.title.trim()) return;
+    vibrateMedium();
+    setModalStep(2);
+  };
+
+  const handleSave = async () => {
+    vibrateMedium();
+    await saveTaskFromDraft();
+  };
+
+  const handleAddSubtask = () => {
+    if (!newSubtask.trim()) return;
+    const subtask: SubTask = {
+      id: generateId(),
+      title: newSubtask.trim(),
+      completed: false,
+    };
+    setTaskDraft({ subtasks: [...(taskDraft?.subtasks ?? []), subtask] });
+    setNewSubtask('');
+  };
+
+  const handleRemoveSubtask = (id: string) => {
+    setTaskDraft({ subtasks: taskDraft?.subtasks.filter(s => s.id !== id) ?? [] });
+  };
+
+  const handleToggleAlert = (minutes: number) => {
+    const alerts = taskDraft?.alerts ?? [];
+    if (alerts.includes(minutes)) {
+      setTaskDraft({ alerts: alerts.filter(a => a !== minutes) });
+    } else {
+      setTaskDraft({ alerts: [...alerts, minutes] });
+    }
+  };
+
+  if (!taskDraft) return null;
+
+  const todayStr = toLocalDateStr();
+  const tomorrowDate = new Date();
+  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+  const tomorrowStr = toLocalDateStr(tomorrowDate);
+
+  const endTimeValue = taskDraft.startTime
+    ? minutesToTime(timeToMinutes(taskDraft.startTime) + taskDraft.durationMinutes)
+    : '';
+
+  const getDefaultStartTime = () => {
+    const now = new Date();
+    const rounded = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15;
+    return minutesToTime(rounded);
+  };
+
+  const handleEndTimeChange = (newEnd: string) => {
+    if (!newEnd) return;
+    const endMins = timeToMinutes(newEnd);
+    const startStr = taskDraft.startTime ?? minutesToTime(endMins - taskDraft.durationMinutes);
+    const startMins = timeToMinutes(startStr);
+    let diff = endMins - startMins;
+    if (diff <= 0) diff += 24 * 60;
+    setTaskDraft({
+      startTime: startStr,
+      durationMinutes: Math.max(5, diff),
+    });
+  };
+
+  const handleDurationSelect = (minutes: number) => {
+    const updates: Parameters<typeof setTaskDraft>[0] = { durationMinutes: minutes };
+    if (!taskDraft.startTime && taskDraft.date !== null) {
+      updates.startTime = getDefaultStartTime();
+    }
+    setTaskDraft(updates);
+  };
+
+  return (
+    <AnimatePresence>
+      {taskModalOpen && (
+        <>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/75"
+            onClick={closeModal}
+          />
+
+          <motion.div
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+            className="fixed bottom-0 left-0 right-0 z-50 overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md flex flex-col"
+            style={{ backgroundColor: 'var(--bg-card)', maxHeight: '92vh' }}
+          >
+            {/* En-tête plein couleur (comme la capture 2 de Structured) */}
+            <div
+              className="px-5 pt-4 pb-6 transition-colors duration-200"
+              style={{ backgroundColor: taskDraft.color }}
+            >
+              <div className="flex items-center justify-between mb-4">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.88 }}
+                  onClick={closeModal}
+                  className="flex h-10 w-10 items-center justify-center rounded-full"
+                  style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}
+                  aria-label="Fermer"
+                >
+                  <X size={20} color="#FFFFFF" />
+                </motion.button>
+
+                <span className="text-xs font-semibold uppercase tracking-wider text-white/85">
+                  {taskDraft.id ? 'Modifier' : 'Nouvelle tâche'} · {taskModalStep}/2
+                </span>
+              </div>
+
+              {/* Squircle icône + champ titre souligné */}
+              <div className="flex items-center gap-3.5">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  onClick={() => setShowIconPicker(v => !v)}
+                  className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl border-2 border-white shadow-md"
+                  style={{ backgroundColor: '#3A3A3C' }}
+                  aria-label="Choisir une icône"
+                >
+                  <DynamicIcon name={taskDraft.icon} size={28} color={taskDraft.color} />
+                </motion.button>
+
+                <div className="flex-1 min-w-0">
+                  <input
+                    ref={titleRef}
+                    type="text"
+                    value={taskDraft.title}
+                    onChange={e => handleTitleChange(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && taskModalStep === 1 && taskDraft.title.trim()) {
+                        handleContinue();
+                      }
+                    }}
+                    placeholder="Que veux-tu faire ?"
+                    className="w-full bg-transparent text-xl font-semibold text-white outline-none placeholder-white/60 border-b border-white/50 pb-1.5"
+                  />
+                  {taskDraft.startTime && (
+                    <p className="text-xs text-white/85 mt-1 font-medium">
+                      {taskDraft.startTime} – {endTimeValue} · {formatDuration(taskDraft.durationMinutes)}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Corps scrollable */}
+            <div className="overflow-y-auto scroll-touch px-5 pb-8 flex-1">
+              <AnimatePresence mode="wait">
+                {taskModalStep === 1 && (
+                  <motion.div
+                    key="step1"
+                    initial={{ opacity: 0, x: -16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -16 }}
+                    className="flex flex-col gap-5 pt-4"
+                  >
+                    {/* Sélecteur d'icônes */}
+                    <AnimatePresence>
+                      {showIconPicker && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          className="overflow-hidden"
+                        >
+                          <IconPicker
+                            selectedIcon={taskDraft.icon}
+                            accentColor={taskDraft.color}
+                            onSelect={(icon) => {
+                              setTaskDraft({ icon });
+                              setShowIconPicker(false);
+                            }}
+                          />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    {/* Couleurs rapides */}
+                    <div>
+                      <h4 className="text-xs font-semibold uppercase mb-2.5" style={{ color: 'var(--text-secondary)' }}>
+                        Couleur
+                      </h4>
+                      <div className="flex gap-2.5 flex-wrap">
+                        {[...new Set([...COLOR_PALETTE, ...(settings.customPalette ?? [])])].map(color => (
+                          <motion.button
+                            key={color}
+                            type="button"
+                            whileTap={{ scale: 0.85 }}
+                            onClick={() => setTaskDraft({ color })}
+                            className="h-9 w-9 rounded-full border-2 transition-transform"
+                            style={{
+                              backgroundColor: color,
+                              borderColor: taskDraft.color === color ? '#FFFFFF' : 'transparent',
+                              transform: taskDraft.color === color ? 'scale(1.15)' : 'scale(1)',
+                            }}
+                            aria-label={`Couleur ${color}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Suggestions intelligentes (comme dans la capture 2) */}
+                    {settings.smartSuggestionsEnabled && !taskDraft.title && (
+                      <div>
+                        <h4 className="text-sm font-medium mb-2.5" style={{ color: 'var(--text-secondary)' }}>
+                          Suggestions
+                        </h4>
+                        <div
+                          className="rounded-2xl overflow-hidden"
+                          style={{ backgroundColor: 'var(--bg-secondary)' }}
+                        >
+                          {TASK_SUGGESTIONS.map((s, idx) => (
+                            <motion.button
+                              key={s.title}
+                              type="button"
+                              whileTap={{ scale: 0.98 }}
+                              onClick={() => {
+                                setTaskDraft({
+                                  title: s.title,
+                                  startTime: s.startTime,
+                                  durationMinutes: s.durationMinutes,
+                                  icon: s.icon,
+                                  color: s.color,
+                                });
+                              }}
+                              className="flex w-full items-center gap-3.5 px-4 py-3 text-left"
+                              style={{
+                                borderTop: idx > 0 ? '1px solid var(--border-subtle)' : 'none',
+                              }}
+                            >
+                              <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center">
+                                <DynamicIcon name={s.icon} size={22} color={s.color} />
+                              </div>
+                              <div className="flex-1">
+                                <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                                  {s.startTime}–{s.endTime} ({formatDuration(s.durationMinutes)})
+                                </div>
+                                <div className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                  {s.title}
+                                </div>
+                              </div>
+                            </motion.button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Bouton Continuer */}
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.97 }}
+                      onClick={handleContinue}
+                      disabled={!taskDraft.title.trim()}
+                      className="mt-1 flex w-full items-center justify-center gap-2 rounded-full py-4 min-h-[52px]"
+                      style={{
+                        backgroundColor: taskDraft.title.trim() ? taskDraft.color : 'var(--bg-secondary)',
+                      }}
+                    >
+                      <span className="font-bold text-white text-base">Continuer</span>
+                      <ChevronRight size={18} className="text-white" />
+                    </motion.button>
+                  </motion.div>
+                )}
+
+                {taskModalStep === 2 && (
+                  <motion.div
+                    key="step2"
+                    initial={{ opacity: 0, x: 16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 16 }}
+                    className="flex flex-col gap-4 pt-4"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setModalStep(1)}
+                      className="flex items-center gap-1.5 self-start py-1"
+                    >
+                      <ChevronLeft size={16} style={{ color: 'var(--text-secondary)' }} />
+                      <span className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        Retour
+                      </span>
+                    </button>
+
+                    {/* Date */}
+                    <div>
+                      <h4 className="flex items-center gap-2 text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
+                        <Calendar size={12} /> Date
+                      </h4>
+                      <div className="flex gap-2 flex-wrap mb-2">
+                        {[
+                          { label: "Aujourd'hui", value: todayStr },
+                          { label: 'Demain', value: tomorrowStr },
+                          { label: 'Boîte de réception', value: null },
+                        ].map(({ label, value }) => (
+                          <motion.button
+                            key={label}
+                            type="button"
+                            whileTap={{ scale: 0.94 }}
+                            onClick={() => setTaskDraft({ date: value })}
+                            className="rounded-xl px-3.5 py-2 min-h-[40px]"
+                            style={{
+                              backgroundColor: taskDraft.date === value ? taskDraft.color : 'var(--bg-secondary)',
+                            }}
+                          >
+                            <span
+                              className="text-sm font-medium"
+                              style={{ color: taskDraft.date === value ? '#FFFFFF' : 'var(--text-primary)' }}
+                            >
+                              {label}
+                            </span>
+                          </motion.button>
+                        ))}
+                      </div>
+
+                      <input
+                        type="date"
+                        value={taskDraft.date ?? ''}
+                        onChange={e => setTaskDraft({ date: e.target.value || null })}
+                        className="w-full rounded-xl px-3 py-2.5 outline-none"
+                        style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                      />
+                    </div>
+
+                    {/* Toute la journée */}
+                    <div
+                      className="flex items-center justify-between rounded-xl px-4 py-3"
+                      style={{ backgroundColor: 'var(--bg-secondary)' }}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Sun size={16} style={{ color: 'var(--text-secondary)' }} />
+                        <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                          Toute la journée
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTaskDraft({ isAllDay: !taskDraft.isAllDay })}
+                        className="h-7 w-12 rounded-full p-1 transition-colors"
+                        style={{ backgroundColor: taskDraft.isAllDay ? taskDraft.color : 'var(--border-subtle)' }}
+                      >
+                        <div
+                          className="h-5 w-5 rounded-full bg-white transition-transform"
+                          style={{ transform: taskDraft.isAllDay ? 'translateX(20px)' : 'translateX(0)' }}
+                        />
+                      </button>
+                    </div>
+
+                    {/* Heure de début, Heure de fin & Durée */}
+                    {!taskDraft.isAllDay && (
+                      <>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
+                              <Clock size={12} /> Début
+                            </h4>
+                            <input
+                              type="time"
+                              value={taskDraft.startTime ?? ''}
+                              onChange={e => setTaskDraft({ startTime: e.target.value || null })}
+                              className="w-full rounded-xl px-3 py-2.5 outline-none"
+                              style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                            />
+                          </div>
+
+                          <div>
+                            <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
+                              <Clock size={12} /> Fin
+                            </h4>
+                            <input
+                              type="time"
+                              value={endTimeValue}
+                              onChange={e => handleEndTimeChange(e.target.value)}
+                              className="w-full rounded-xl px-3 py-2.5 outline-none"
+                              style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
+                              Durée
+                            </h4>
+                            <span className="text-xs font-semibold" style={{ color: taskDraft.color }}>
+                              {formatDuration(taskDraft.durationMinutes)}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-6 gap-1.5">
+                            {DURATION_PRESETS.map(preset => (
+                              <motion.button
+                                key={preset.value}
+                                type="button"
+                                whileTap={{ scale: 0.92 }}
+                                onClick={() => handleDurationSelect(preset.value)}
+                                className="rounded-xl py-2.5 min-h-[42px] flex items-center justify-center"
+                                style={{
+                                  backgroundColor:
+                                    taskDraft.durationMinutes === preset.value ? taskDraft.color : 'var(--bg-secondary)',
+                                }}
+                              >
+                                <span
+                                  className="text-xs font-semibold"
+                                  style={{
+                                    color: taskDraft.durationMinutes === preset.value ? '#FFFFFF' : 'var(--text-primary)',
+                                  }}
+                                >
+                                  {preset.label}
+                                </span>
+                              </motion.button>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* Récurrence */}
+                    <div>
+                      <h4 className="flex items-center gap-2 text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
+                        <Repeat size={12} /> Récurrence
+                      </h4>
+                      <div className="flex gap-2 flex-wrap">
+                        {RECURRENCE_OPTIONS.map(opt => (
+                          <motion.button
+                            key={opt.value}
+                            type="button"
+                            whileTap={{ scale: 0.92 }}
+                            onClick={() => setTaskDraft({ recurrence: opt.value })}
+                            className="rounded-xl px-3 py-2 min-h-[40px]"
+                            style={{
+                              backgroundColor:
+                                taskDraft.recurrence === opt.value ? taskDraft.color : 'var(--bg-secondary)',
+                            }}
+                          >
+                            <span
+                              className="text-sm font-medium"
+                              style={{ color: taskDraft.recurrence === opt.value ? '#FFFFFF' : 'var(--text-primary)' }}
+                            >
+                              {opt.label}
+                            </span>
+                          </motion.button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Alertes Multiples PRO */}
+                    <div>
+                      <h4 className="flex items-center gap-2 text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
+                        <Bell size={12} /> Alertes multiples (PRO)
+                      </h4>
+                      <div className="flex gap-2 flex-wrap">
+                        {ALERT_PRESETS.map(preset => {
+                          const active = taskDraft.alerts.includes(preset.value);
+                          return (
+                            <motion.button
+                              key={preset.value}
+                              type="button"
+                              whileTap={{ scale: 0.92 }}
+                              onClick={() => handleToggleAlert(preset.value)}
+                              className="rounded-xl px-3 py-2 min-h-[40px]"
+                              style={{ backgroundColor: active ? taskDraft.color : 'var(--bg-secondary)' }}
+                            >
+                              <span
+                                className="text-sm font-medium"
+                                style={{ color: active ? '#FFFFFF' : 'var(--text-primary)' }}
+                              >
+                                {preset.label}
+                              </span>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Énergie */}
+                    {settings.energyMonitorEnabled && (
+                      <div>
+                        <h4 className="flex items-center gap-2 text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
+                          <Zap size={12} /> Niveau d'énergie
+                        </h4>
+                        <div className="flex gap-2 flex-wrap">
+                          {ENERGY_OPTIONS.map(opt => (
+                            <motion.button
+                              key={opt.value}
+                              type="button"
+                              whileTap={{ scale: 0.92 }}
+                              onClick={() => setTaskDraft({ energyLevel: opt.value })}
+                              className="rounded-xl px-3 py-2 min-h-[40px]"
+                              style={{
+                                backgroundColor:
+                                  taskDraft.energyLevel === opt.value ? taskDraft.color : 'var(--bg-secondary)',
+                              }}
+                            >
+                              <span
+                                className="text-sm font-medium"
+                                style={{ color: taskDraft.energyLevel === opt.value ? '#FFFFFF' : 'var(--text-primary)' }}
+                              >
+                                {opt.label}
+                              </span>
+                            </motion.button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Sous-tâches */}
+                    <div>
+                      <h4 className="text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
+                        Sous-tâches
+                      </h4>
+
+                      {taskDraft.subtasks.map(subtask => (
+                        <div key={subtask.id} className="flex items-center gap-2 mb-2">
+                          <div
+                            className="flex-1 rounded-xl px-3 py-2.5"
+                            style={{ backgroundColor: 'var(--bg-secondary)' }}
+                          >
+                            <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                              {subtask.title}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSubtask(subtask.id)}
+                            className="flex h-11 w-11 items-center justify-center rounded-xl"
+                            style={{ backgroundColor: 'var(--bg-secondary)' }}
+                          >
+                            <Trash2 size={16} color="#F27979" />
+                          </button>
+                        </div>
+                      ))}
+
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={newSubtask}
+                          onChange={e => setNewSubtask(e.target.value)}
+                          onKeyDown={e => e.key === 'Enter' && handleAddSubtask()}
+                          placeholder="Ajouter une sous-tâche…"
+                          className="flex-1 rounded-xl px-3 py-2.5 outline-none"
+                          style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddSubtask}
+                          className="flex h-11 w-11 items-center justify-center rounded-xl"
+                          style={{ backgroundColor: 'var(--bg-secondary)' }}
+                        >
+                          <Plus size={18} style={{ color: 'var(--text-secondary)' }} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Notes */}
+                    <div>
+                      <h4 className="text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
+                        Notes
+                      </h4>
+                      <textarea
+                        value={taskDraft.notes}
+                        onChange={e => setTaskDraft({ notes: e.target.value })}
+                        placeholder="Notes, liens, détails…"
+                        rows={3}
+                        className="w-full rounded-xl px-3 py-2.5 outline-none resize-none"
+                        style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                      />
+                    </div>
+
+                    {/* Bouton Enregistrer */}
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={handleSave}
+                      className="mt-2 w-full rounded-full py-4 min-h-[52px]"
+                      style={{ backgroundColor: taskDraft.color }}
+                    >
+                      <span className="font-bold text-white text-base">
+                        {taskDraft.id ? 'Enregistrer' : "Ajouter à l'agenda"}
+                      </span>
+                    </motion.button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+}

@@ -1,0 +1,130 @@
+// Racine de l'application Routine (clone complet Structured PWA)
+import { useEffect } from 'react';
+import { AnimatePresence } from 'framer-motion';
+import { useShallow } from 'zustand/react/shallow';
+import { useAppStore } from '@/store/useAppStore';
+import { AgendaScreen } from '@/components/agenda/AgendaScreen';
+import { InboxScreen } from '@/components/inbox/InboxScreen';
+import { AIScreen } from '@/components/ai/AIScreen';
+import { SettingsScreen } from '@/components/settings/SettingsScreen';
+import { RescheduleScreen } from '@/components/reschedule/RescheduleScreen';
+import { BottomNav } from '@/components/layout/BottomNav';
+import { TaskModal } from '@/components/task/TaskModal';
+import { FocusTimer } from '@/components/focus/FocusTimer';
+import { toLocalDateStr } from '@/lib/dateUtils';
+import { guessIcon, guessColor } from '@/lib/nlp';
+import { importICSFromURL } from '@/lib/icsParser';
+
+export function App() {
+  const {
+    activeTab, settings, initialize, rescheduleOpen,
+    setRescheduleOpen, addTask, importTasksBulk,
+  } = useAppStore(
+    useShallow(state => ({
+      activeTab: state.activeTab,
+      settings: state.settings,
+      initialize: state.initialize,
+      rescheduleOpen: state.rescheduleOpen,
+      setRescheduleOpen: state.setRescheduleOpen,
+      addTask: state.addTask,
+      importTasksBulk: state.importTasksBulk,
+    }))
+  );
+
+  // Initialisation IndexedDB + pont URL Raccourcis iOS (?add=...&time=...) + sync .ics
+  useEffect(() => {
+    void initialize().then(async () => {
+      const params = new URLSearchParams(window.location.search);
+      const addTitle = params.get('add');
+      if (addTitle) {
+        const time = params.get('time');
+        const dateParam = params.get('date');
+        await addTask({
+          title: addTitle,
+          notes: 'Ajouté via Raccourcis iOS',
+          date: dateParam ?? (time ? toLocalDateStr() : null),
+          startTime: time ?? null,
+          durationMinutes: 30,
+          isAllDay: false,
+          completed: false,
+          completedDates: [],
+          color: guessColor(addTitle),
+          icon: guessIcon(addTitle),
+          recurrence: 'none',
+          alerts: [],
+          energyLevel: 1,
+          subtasks: [],
+          source: 'user',
+        });
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+
+      // Synchronisation silencieuse des abonnements .ics au démarrage
+      const feeds = useAppStore.getState().settings.calendarFeeds ?? [];
+      for (const feed of feeds) {
+        if (!feed.enabled) continue;
+        try {
+          const parsed = await importICSFromURL(feed.url, feed.color);
+          await importTasksBulk(parsed);
+        } catch {
+          // Ignorer silencieusement si hors-ligne
+        }
+      }
+    });
+  }, [initialize, addTask, importTasksBulk]);
+
+  // Application dynamique du thème et de la police sur <html>
+  useEffect(() => {
+    const applyTheme = () => {
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const resolved =
+        settings.themeMode === 'system'
+          ? prefersDark
+            ? 'dark'
+            : 'light'
+          : settings.themeMode;
+      document.documentElement.setAttribute('data-theme', resolved);
+      document.documentElement.setAttribute('data-font', settings.fontFamily);
+      document.documentElement.style.setProperty('--accent-color', settings.accentColor);
+    };
+
+    applyTheme();
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener('change', applyTheme);
+    return () => mq.removeEventListener('change', applyTheme);
+  }, [settings.themeMode, settings.fontFamily, settings.accentColor]);
+
+  return (
+    <div
+      className="h-[100dvh] w-full mx-auto max-w-md overflow-hidden relative flex flex-col"
+      style={{ backgroundColor: 'var(--bg-app)' }}
+    >
+      <main className="flex-1 h-full overflow-hidden">
+        {activeTab === 'inbox' && <InboxScreen />}
+        {activeTab === 'agenda' && <AgendaScreen />}
+        {activeTab === 'ai' && <AIScreen />}
+        {activeTab === 'settings' && <SettingsScreen />}
+      </main>
+
+      {/* Barre de navigation flottante + FAB */}
+      <BottomNav />
+
+      {/* Modale de création / édition */}
+      <TaskModal />
+
+      {/* Replanification par swipe cards */}
+      <AnimatePresence>
+        {rescheduleOpen && (
+          <RescheduleScreen onClose={() => setRescheduleOpen(false)} />
+        )}
+      </AnimatePresence>
+
+      {/* Minuteur Focus plein écran */}
+      <AnimatePresence>
+        <FocusTimer />
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export default App;
