@@ -80,6 +80,17 @@ export function TaskModal() {
   const titleRef = useRef<HTMLInputElement>(null);
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [newSubtask, setNewSubtask] = useState('');
+  // Mémorise si l'utilisateur a choisi lui-même la couleur / l'icône :
+  // la détection automatique ne doit alors plus les écraser.
+  const colorTouchedRef = useRef(false);
+  const iconTouchedRef = useRef(false);
+
+  useEffect(() => {
+    if (taskModalOpen) {
+      colorTouchedRef.current = false;
+      iconTouchedRef.current = false;
+    }
+  }, [taskModalOpen]);
 
   useEffect(() => {
     if (taskModalOpen && taskModalStep === 1) {
@@ -91,7 +102,9 @@ export function TaskModal() {
   const handleTitleChange = (title: string) => {
     setTaskDraft({ title });
 
-    if (settings.nlpEnabled && title.length > 2) {
+    // Analyse automatique uniquement à la création : en modification, on ne
+    // touche pas aux horaires, couleur ou icône déjà enregistrés.
+    if (settings.nlpEnabled && title.length > 2 && !taskDraft?.id) {
       const parsed = parseTaskTitle(title);
       const updates: Parameters<typeof setTaskDraft>[0] = {};
 
@@ -99,8 +112,18 @@ export function TaskModal() {
       if (parsed.durationMinutes) updates.durationMinutes = parsed.durationMinutes;
       if (parsed.date) updates.date = parsed.date;
       if (parsed.recurrence && parsed.recurrence !== 'none') updates.recurrence = parsed.recurrence;
-      if (parsed.icon && settings.smartIconsEnabled) updates.icon = parsed.icon;
-      if (parsed.color && settings.smartColorEnabled) updates.color = parsed.color;
+      if (
+        parsed.icon && parsed.icon !== 'CheckCircle2' &&
+        settings.smartIconsEnabled && !iconTouchedRef.current
+      ) {
+        updates.icon = parsed.icon;
+      }
+      if (
+        parsed.color && parsed.color !== '#3B82F6' &&
+        settings.smartColorEnabled && !colorTouchedRef.current
+      ) {
+        updates.color = parsed.color;
+      }
 
       if (Object.keys(updates).length > 0) setTaskDraft(updates);
     }
@@ -281,6 +304,7 @@ export function TaskModal() {
                             selectedIcon={taskDraft.icon}
                             accentColor={taskDraft.color}
                             onSelect={(icon) => {
+                              iconTouchedRef.current = true;
                               setTaskDraft({ icon });
                               setShowIconPicker(false);
                             }}
@@ -300,7 +324,10 @@ export function TaskModal() {
                             key={color}
                             type="button"
                             whileTap={{ scale: 0.85 }}
-                            onClick={() => setTaskDraft({ color })}
+                            onClick={() => {
+                              colorTouchedRef.current = true;
+                              setTaskDraft({ color });
+                            }}
                             className="h-9 w-9 rounded-full border-2 transition-transform"
                             style={{
                               backgroundColor: color,
@@ -329,6 +356,8 @@ export function TaskModal() {
                               type="button"
                               whileTap={{ scale: 0.98 }}
                               onClick={() => {
+                                colorTouchedRef.current = true;
+                                iconTouchedRef.current = true;
                                 setTaskDraft({
                                   title: s.title,
                                   startTime: s.startTime,

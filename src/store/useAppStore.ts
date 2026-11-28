@@ -47,7 +47,7 @@ interface AppState {
 
   // Actions modal
   openCreateModal: (prefill?: Partial<TaskDraft>) => void;
-  openEditModal: (task: TaskItem) => void;
+  openEditModal: (task: TaskItem, prefill?: Partial<TaskDraft>) => void;
   closeModal: () => void;
   setTaskDraft: (draft: Partial<TaskDraft>) => void;
   setModalStep: (step: 1 | 2) => void;
@@ -226,7 +226,7 @@ export const useAppStore = create<AppState>()(
       set({ taskModalOpen: true, taskDraft: draft, taskModalStep: 1 });
     },
 
-    openEditModal: (task) => {
+    openEditModal: (task, prefill) => {
       const baseId = task.id.includes('__') ? task.id.split('__')[0] : task.id;
       const original = get().tasks.find(t => t.id === baseId) ?? task;
       const draft: TaskDraft = {
@@ -243,8 +243,11 @@ export const useAppStore = create<AppState>()(
         alerts: original.alerts,
         energyLevel: original.energyLevel,
         subtasks: original.subtasks,
+        ...prefill,
       };
-      set({ taskModalOpen: true, taskDraft: draft, taskModalStep: 1 });
+      // Avec un pré-remplissage (ex. « Planifier » depuis la Boîte), on ouvre
+      // directement l'étape date/heure.
+      set({ taskModalOpen: true, taskDraft: draft, taskModalStep: prefill ? 2 : 1 });
     },
 
     closeModal: () => {
@@ -363,7 +366,7 @@ export const useAppStore = create<AppState>()(
     resetData: async () => {
       await db.tasks.clear();
       await saveSettings(DEFAULT_SETTINGS);
-      await initDemoData();
+      await initDemoData(true);
       const tasks = await db.tasks.toArray();
       set({ tasks, settings: DEFAULT_SETTINGS, selectedDate: toLocalDateStr() });
       document.documentElement.style.setProperty('--accent-color', DEFAULT_SETTINGS.accentColor);

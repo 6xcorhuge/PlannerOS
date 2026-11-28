@@ -1,5 +1,5 @@
 // Écran principal Agenda – timeline heure par heure avec Drag & Drop et sélecteur mensuel
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, forwardRef, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   format, parseISO, startOfMonth, endOfMonth, startOfWeek,
@@ -31,19 +31,36 @@ import { TaskDetailSheet } from './TaskDetailSheet';
 import { EnergyMonitor } from './EnergyMonitor';
 import type { TaskItem, DisplayDensity } from '@/types';
 
-// Indicateur de l'heure courante
-function CurrentTimeIndicator({ accentColor }: { accentColor: string }) {
-  const [now, setNow] = useState(new Date());
+// Horloge partagée : se met à jour toutes les 30 s et au retour sur l'app
+// (sur mobile, les minuteurs sont suspendus quand l'écran est verrouillé).
+function useNow(intervalMs = 30000): Date {
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const interval = setInterval(() => setNow(new Date()), 60000);
-    return () => clearInterval(interval);
-  }, []);
+    const tick = () => setNow(new Date());
+    const interval = setInterval(tick, intervalMs);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', tick);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', tick);
+    };
+  }, [intervalMs]);
 
+  return now;
+}
+
+// Indicateur de l'heure courante, placé à sa position réelle dans la timeline
+const CurrentTimeIndicator = forwardRef<HTMLDivElement, { accentColor: string; now: Date }>(
+  function CurrentTimeIndicator({ accentColor, now }, ref) {
   const currentStr = format(now, 'HH:mm');
 
   return (
-    <div className="flex items-center gap-2 px-3 py-1 pointer-events-none opacity-80">
+    <div ref={ref} className="flex items-center gap-2 px-3 py-1 pointer-events-none opacity-80">
       <span className="w-11 text-right text-[10px] font-bold tabular-nums" style={{ color: accentColor }}>
         {currentStr}
       </span>
@@ -53,7 +70,7 @@ function CurrentTimeIndicator({ accentColor }: { accentColor: string }) {
       <div className="flex-1 h-[1.5px]" style={{ backgroundColor: accentColor }} />
     </div>
   );
-}
+});
 
 const CYCLE_PHASE_CONFIG = {
   menstrual: { emoji: '❄️', label: 'Phase menstruelle', color: '#60A5FA' },
@@ -123,6 +140,9 @@ export function AgendaScreen() {
   const [pickerMonth, setPickerMonth] = useState(() => parseISO(selectedDate));
   const [overdueDismissed, setOverdueDismissed] = useState(false);
   const timelineRef = useRef<HTMLDivElement>(null);
+  const nowIndicatorRef = useRef<HTMLDivElement>(null);
+  const now = useNow();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   // Sensors @dnd-kit pour glisser-déposer tactile sans bloquer le scroll
   const sensors = useSensors(
@@ -147,7 +167,8 @@ export function AgendaScreen() {
   };
 
   // Tâches passées non terminées pour la bannière Replanifier
-  const todayStr = toLocalDateStr();
+  // Recalculé avec l'horloge : reste juste si l'app reste ouverte après minuit
+  const todayStr = toLocalDateStr(now);
   const overdueCount = useMemo(() => {
     return tasks.filter(t => {
       if (t.completed || !t.date) return false;
@@ -215,6 +236,27 @@ export function AgendaScreen() {
 
   const allDayOrUnscheduled = dayTasks.filter(t => t.startTime === null || t.isAllDay);
   const isTodaySelected = selectedDate === todayStr;
+
+  // Position de la barre « maintenant » : juste avant le premier élément qui
+  // commence après l'heure actuelle (ou en fin de liste si tout est passé).
+  const nowInsertIndex = useMemo(() => {
+    const idx = timelineItems.findIndex(item => {
+      const start = item.type === 'task'
+        ? timeToMinutes(item.task.startTime!)
+        : item.slot.startMinutes;
+      return start > nowMinutes;
+    });
+    return idx === -1 ? timelineItems.length : idx;
+  }, [timelineItems, nowMinutes]);
+
+  // À l'ouverture d'aujourd'hui, faire défiler jusqu'à l'heure actuelle
+  useEffect(() => {
+    if (!isTodaySelected) return;
+    const id = window.setTimeout(() => {
+      nowIndicatorRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 300);
+    return () => window.clearTimeout(id);
+  }, [isTodaySelected, selectedDate]);
 
   // Jours du mois pour le sélecteur mensuel dépliable
   const calendarDays = useMemo(() => {
@@ -337,9 +379,6 @@ export function AgendaScreen() {
             </div>
           )}
 
-          {/* Indicateur temps réel si aujourd'hui */}
-          {isTodaySelected && <CurrentTimeIndicator accentColor={settings.accentColor} />}
-
           {/* Liste chronologique */}
           {timelineItems.length === 0 && allDayOrUnscheduled.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 px-8 text-center">
@@ -358,22 +397,28 @@ export function AgendaScreen() {
             </div>
           ) : (
             <div className="pt-2">
-              {timelineItems.map((item, index) =>
-                item.type === 'task' ? (
-                  <TaskCard
-                    key={item.task.id}
-                    task={item.task}
-                    date={selectedDate}
-                    density={settings.displayDensity}
-                    onDetailOpen={setSelectedTask}
-                  />
-                ) : (
-                  <FreeTimeGap
-                    key={`free-${index}`}
-                    slot={item.slot}
-                    density={settings.displayDensity}
-                  />
-                )
+              {timelineItems.map((item, index) => (
+                <Fragment key={item.type === 'task' ? item.task.id : `free-${index}`}>
+                  {isTodaySelected && index === nowInsertIndex && (
+                    <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
+                  )}
+                  {item.type === 'task' ? (
+                    <TaskCard
+                      task={item.task}
+                      date={selectedDate}
+                      density={settings.displayDensity}
+                      onDetailOpen={setSelectedTask}
+                    />
+                  ) : (
+                    <FreeTimeGap
+                      slot={item.slot}
+                      density={settings.displayDensity}
+                    />
+                  )}
+                </Fragment>
+              ))}
+              {isTodaySelected && nowInsertIndex === timelineItems.length && (
+                <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
               )}
             </div>
           )}

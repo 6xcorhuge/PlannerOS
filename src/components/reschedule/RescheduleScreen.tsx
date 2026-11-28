@@ -7,8 +7,43 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playSwipeSound } from '@/lib/audio';
 import { computeFreeSlots, getTasksForDate, toLocalDateStr } from '@/lib/dateUtils';
+import { addDays } from 'date-fns';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { TaskItem } from '@/types';
+
+/**
+ * Cherche le prochain créneau libre assez long, à partir de maintenant
+ * (jamais dans le passé), aujourd'hui puis les jours suivants (8h–23h).
+ */
+function findNextSlot(
+  allTasks: TaskItem[],
+  plannedExtra: TaskItem[],
+  durationMinutes: number
+): { date: string; startTime: string } {
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const dayStart = 8 * 60;
+  const dayEnd = 23 * 60;
+
+  for (let offset = 0; offset < 14; offset++) {
+    const date = toLocalDateStr(addDays(now, offset));
+    const start = offset === 0
+      ? Math.max(dayStart, Math.ceil((nowMinutes + 1) / 15) * 15)
+      : dayStart;
+    if (start >= dayEnd) continue;
+
+    const dayTasks = [
+      ...getTasksForDate(allTasks, date),
+      ...plannedExtra.filter(t => t.date === date),
+    ].filter(t => t.startTime !== null && !t.isAllDay);
+
+    const slot = computeFreeSlots(dayTasks, start, dayEnd)
+      .find(s => s.durationMinutes >= Math.min(durationMinutes, dayEnd - dayStart));
+    if (slot) return { date, startTime: slot.startTime };
+  }
+
+  return { date: toLocalDateStr(addDays(now, 1)), startTime: '09:00' };
+}
 
 interface SwipeCardProps {
   task: TaskItem;
@@ -169,48 +204,51 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
     });
   }, [tasks, settings.includeRecurringInReschedule, settings.includeAllDayInReschedule]);
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // Tâches déjà traitées dans cette session. On ne s'appuie pas sur un index :
+  // chaque action retire la tâche de la liste, un index ferait sauter la suivante.
+  const [handledIds, setHandledIds] = useState<Set<string>>(() => new Set());
+  const pendingTasks = useMemo(
+    () => overdueTasks.filter(t => !handledIds.has(t.id)),
+    [overdueTasks, handledIds]
+  );
+  const markHandled = (id: string) =>
+    setHandledIds(prev => new Set(prev).add(id));
 
   const handleSwipeRight = async (task: TaskItem) => {
+    markHandled(task.id);
     await toggleTaskComplete(task.id, task.date ?? selectedDate);
-    setCurrentIndex(i => i + 1);
   };
 
   const handleSwipeLeft = async (task: TaskItem) => {
+    markHandled(task.id);
     await moveTaskToInbox(task.id);
-    setCurrentIndex(i => i + 1);
   };
 
   const handleSwipeUp = async (task: TaskItem) => {
-    const today = toLocalDateStr();
-    const todayTasks = getTasksForDate(tasks, today).filter(t => t.startTime !== null);
-    const freeSlots = computeFreeSlots(todayTasks, 8 * 60, 23 * 60);
-    const nextSlot = freeSlots.find(s => s.durationMinutes >= task.durationMinutes);
-    await rescheduleTask(task.id, today, nextSlot?.startTime ?? '09:00');
-    setCurrentIndex(i => i + 1);
+    markHandled(task.id);
+    const { date, startTime } = findNextSlot(tasks, [], task.durationMinutes);
+    await rescheduleTask(task.id, date, startTime);
   };
 
   const handleSwipeDown = async (task: TaskItem) => {
+    markHandled(task.id);
     await deleteTask(task.id);
-    setCurrentIndex(i => i + 1);
   };
 
   const handleAutoReschedule = async () => {
     vibrateMedium();
-    const today = toLocalDateStr();
-    let simulatedTasks = getTasksForDate(tasks, today).filter(t => t.startTime !== null);
+    const planned: TaskItem[] = [];
 
-    for (const task of overdueTasks.slice(currentIndex)) {
-      const slots = computeFreeSlots(simulatedTasks, 8 * 60, 23 * 60);
-      const slot = slots.find(s => s.durationMinutes >= task.durationMinutes);
-      const startTime = slot?.startTime ?? '09:00';
-      await rescheduleTask(task.id, today, startTime);
-      simulatedTasks = [...simulatedTasks, { ...task, date: today, startTime }];
+    for (const task of pendingTasks) {
+      const { date, startTime } = findNextSlot(tasks, planned, task.durationMinutes);
+      await rescheduleTask(task.id, date, startTime);
+      planned.push({ ...task, date, startTime, recurrence: 'none' });
     }
     onClose();
   };
 
-  const currentTask = overdueTasks[currentIndex];
+  const currentTask = pendingTasks[0];
+  const totalCount = handledIds.size + pendingTasks.length;
 
   return (
     <motion.div
@@ -227,7 +265,7 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
             Replanifier
           </h1>
           <p className="text-sm mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-            {overdueTasks.length} tâche{overdueTasks.length > 1 ? 's' : ''} passée{overdueTasks.length > 1 ? 's' : ''} en attente
+            {pendingTasks.length} tâche{pendingTasks.length > 1 ? 's' : ''} passée{pendingTasks.length > 1 ? 's' : ''} en attente
           </p>
         </div>
 
@@ -244,7 +282,7 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
 
       {/* Zone swipe cards */}
       <div className="flex-1 relative px-4">
-        {overdueTasks.length === 0 || currentIndex >= overdueTasks.length ? (
+        {!currentTask ? (
           <div className="flex h-full flex-col items-center justify-center px-8 text-center">
             <div
               className="mb-4 flex h-20 w-20 items-center justify-center rounded-full"
@@ -270,7 +308,7 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <div className="relative h-64 mt-4">
-              {overdueTasks[currentIndex + 1] && (
+              {pendingTasks[1] && (
                 <div
                   className="absolute inset-0 translate-y-3 scale-95 rounded-3xl opacity-50"
                   style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}
@@ -293,7 +331,7 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
 
             <div className="text-center mt-6">
               <span className="text-sm tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                {currentIndex + 1} / {overdueTasks.length}
+                {handledIds.size + 1} / {totalCount}
               </span>
             </div>
 
@@ -339,7 +377,7 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
       </div>
 
       {/* Planification automatique en un tap */}
-      {overdueTasks.length > 0 && currentIndex < overdueTasks.length && (
+      {currentTask && (
         <div className="flex-shrink-0 px-4 pb-safe pb-8">
           <motion.button
             type="button"

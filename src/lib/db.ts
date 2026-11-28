@@ -51,10 +51,14 @@ class RoutineDB extends Dexie {
 
 export const db = new RoutineDB();
 
-// Initialise les données de démo si la base est vide
-export async function initDemoData(): Promise<void> {
-  const count = await db.tasks.count();
-  if (count > 0) return;
+// Initialise les données de démo au tout premier lancement uniquement.
+// Les paramètres sont créés au premier lancement : s'ils existent, l'utilisateur
+// a déjà utilisé l'app, et une base vide signifie qu'il a tout supprimé.
+export async function initDemoData(force = false): Promise<void> {
+  if (!force) {
+    const [taskCount, settingsCount] = await Promise.all([db.tasks.count(), db.settings.count()]);
+    if (taskCount > 0 || settingsCount > 0) return;
+  }
 
   const today = toLocalDateStr();
 

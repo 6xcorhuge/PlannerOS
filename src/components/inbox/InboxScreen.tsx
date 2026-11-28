@@ -5,7 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
-import { formatDuration } from '@/lib/dateUtils';
+import { formatDuration, minutesToTime, toLocalDateStr } from '@/lib/dateUtils';
 
 export function InboxScreen() {
   const { tasks, settings, openCreateModal, openEditModal, selectedDate } = useAppStore(
@@ -25,7 +25,14 @@ export function InboxScreen() {
     vibrateMedium();
     const task = tasks.find(t => t.id === taskId);
     if (task) {
-      openEditModal({ ...task, date: selectedDate, startTime: '09:00' });
+      // Aujourd'hui : prochain quart d'heure ; autre jour : 9h
+      let startTime = '09:00';
+      if (selectedDate === toLocalDateStr()) {
+        const now = new Date();
+        const next = Math.ceil((now.getHours() * 60 + now.getMinutes() + 1) / 15) * 15;
+        startTime = minutesToTime(Math.min(next, 23 * 60 + 45));
+      }
+      openEditModal(task, { date: selectedDate, startTime });
     }
   };
 
