@@ -122,7 +122,7 @@ function DensitySelector({
 export function AgendaScreen() {
   const {
     tasks, settings, selectedDate, setSelectedDate,
-    updateSettings, updateTask, setRescheduleOpen,
+    updateSettings, updateTask, setRescheduleOpen, detachOccurrence,
   } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
@@ -132,6 +132,7 @@ export function AgendaScreen() {
       updateSettings: state.updateSettings,
       updateTask: state.updateTask,
       setRescheduleOpen: state.setRescheduleOpen,
+      detachOccurrence: state.detachOccurrence,
     }))
   );
 
@@ -163,7 +164,13 @@ export function AgendaScreen() {
 
     const oldMins = timeToMinutes(draggedTask.startTime);
     const newMins = Math.max(0, Math.min(23 * 60 + 45, oldMins + minuteDelta));
-    await updateTask(draggedTask.id, { startTime: minutesToTime(newMins) });
+    const startTime = minutesToTime(newMins);
+    // Glisser une tâche récurrente ne déplace que ce jour-là
+    if (draggedTask.recurrence !== 'none') {
+      await detachOccurrence(draggedTask.id, selectedDate, { startTime });
+    } else {
+      await updateTask(draggedTask.id, { startTime });
+    }
   };
 
   // Tâches passées non terminées pour la bannière Replanifier
@@ -533,6 +540,7 @@ export function AgendaScreen() {
         task={selectedTask}
         date={selectedDate}
         onClose={() => setSelectedTask(null)}
+        onReplace={setSelectedTask}
       />
     </div>
   );

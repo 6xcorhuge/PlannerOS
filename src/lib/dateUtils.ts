@@ -1,6 +1,6 @@
 // Utilitaires pour le calcul des créneaux libres et la gestion des dates
 import type { TaskItem, FreeTimeSlot } from '@/types';
-import { format, addDays, startOfWeek, parseISO, isToday, isValid } from 'date-fns';
+import { format, addDays, startOfWeek, parseISO, isToday, isValid, getDaysInMonth } from 'date-fns';
 import { fr } from 'date-fns/locale';
 
 /**
@@ -125,6 +125,7 @@ export function getTasksForDate(allTasks: TaskItem[], dateStr: string): TaskItem
   const dayOfWeek = date.getDay();
 
   return allTasks.filter(task => {
+    if (task.recurrence !== 'none' && task.excludedDates?.includes(dateStr)) return false;
     if (task.date === dateStr) return true;
     if (!task.date) return false;
 
@@ -139,7 +140,9 @@ export function getTasksForDate(allTasks: TaskItem[], dateStr: string): TaskItem
       case 'weekly':
         return taskDate <= date && date.getDay() === taskDate.getDay();
       case 'monthly':
-        return taskDate <= date && date.getDate() === taskDate.getDate();
+        // Le 31 tombe le dernier jour des mois plus courts (30, 28/29 février)
+        return taskDate <= date &&
+          date.getDate() === Math.min(taskDate.getDate(), getDaysInMonth(date));
       default:
         return false;
     }

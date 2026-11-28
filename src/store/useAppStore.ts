@@ -27,6 +27,7 @@ interface AppState {
 
   // Focus mode
   focusTaskId: string | null;
+  focusDate: string | null; // date de l'occurrence en cours (tâches récurrentes)
   focusTimerActive: boolean;
 
   // Actions navigation
@@ -44,6 +45,10 @@ interface AppState {
   duplicateTask: (id: string) => Promise<void>;
   moveTaskToInbox: (id: string) => Promise<void>;
   rescheduleTask: (id: string, date: string, startTime: string | null) => Promise<void>;
+  /** Supprime une seule occurrence d'une tâche récurrente. */
+  excludeOccurrence: (id: string, date: string) => Promise<void>;
+  /** Sort une occurrence de sa série (tâche indépendante) en lui appliquant des modifications. */
+  detachOccurrence: (id: string, date: string, updates?: Partial<TaskItem>) => Promise<TaskItem | null>;
 
   // Actions modal
   openCreateModal: (prefill?: Partial<TaskDraft>) => void;
@@ -54,7 +59,7 @@ interface AppState {
   saveTaskFromDraft: () => Promise<void>;
 
   // Actions Focus
-  startFocus: (taskId: string) => void;
+  startFocus: (taskId: string, date?: string) => void;
   stopFocus: () => void;
 
   // Actions paramètres
@@ -96,6 +101,7 @@ export const useAppStore = create<AppState>()(
     taskDraft: null,
     taskModalStep: 1,
     focusTaskId: null,
+    focusDate: null,
     focusTimerActive: false,
 
     setActiveTab: (tab) => set({ activeTab: tab }),
@@ -216,6 +222,37 @@ export const useAppStore = create<AppState>()(
       }));
     },
 
+    excludeOccurrence: async (id, date) => {
+      const baseId = id.includes('__') ? id.split('__')[0] : id;
+      const task = get().tasks.find(t => t.id === baseId);
+      if (!task) return;
+      const excludedDates = [...new Set([...(task.excludedDates ?? []), date])];
+      await get().updateTask(baseId, { excludedDates });
+    },
+
+    detachOccurrence: async (id, date, updates = {}) => {
+      const baseId = id.includes('__') ? id.split('__')[0] : id;
+      const series = get().tasks.find(t => t.id === baseId);
+      if (!series) return null;
+
+      const occurrence: TaskItem = {
+        ...series,
+        id: generateId(),
+        date,
+        recurrence: 'none',
+        completed: series.completedDates?.includes(date) ?? false,
+        completedDates: [],
+        excludedDates: undefined,
+        subtasks: series.subtasks.map(s => ({ ...s, id: generateId() })),
+        createdAt: Date.now(),
+        ...updates,
+      };
+      await get().excludeOccurrence(baseId, date);
+      await db.tasks.add(occurrence);
+      set(state => ({ tasks: [...state.tasks, occurrence] }));
+      return occurrence;
+    },
+
     openCreateModal: (prefill) => {
       const { settings } = get();
       const draft: TaskDraft = {
@@ -316,8 +353,17 @@ export const useAppStore = create<AppState>()(
       get().closeModal();
     },
 
-    startFocus: (taskId) => set({ focusTaskId: taskId, focusTimerActive: true }),
-    stopFocus: () => set({ focusTaskId: null, focusTimerActive: false }),
+    startFocus: (taskId, date) => {
+      const baseId = taskId.includes('__') ? taskId.split('__')[0] : taskId;
+      const occurrenceDate = date ?? (taskId.includes('__') ? taskId.split('__')[1] : null);
+      const task = get().tasks.find(t => t.id === baseId);
+      set({
+        focusTaskId: baseId,
+        focusDate: occurrenceDate ?? task?.date ?? toLocalDateStr(),
+        focusTimerActive: true,
+      });
+    },
+    stopFocus: () => set({ focusTaskId: null, focusDate: null, focusTimerActive: false }),
 
     loadSettings: async () => {
       set({ settingsLoading: true });

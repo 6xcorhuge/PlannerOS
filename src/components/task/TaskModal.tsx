@@ -9,6 +9,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { parseTaskTitle } from '@/lib/nlp';
+import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from '@/lib/estimation';
 import { IconPicker } from './IconPicker';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { TaskRecurrence, EnergyLevel, SubTask } from '@/types';
@@ -62,7 +63,7 @@ export function TaskModal() {
   const {
     taskModalOpen, taskDraft, taskModalStep,
     closeModal, setTaskDraft, setModalStep,
-    saveTaskFromDraft, settings,
+    saveTaskFromDraft, settings, tasks,
   } = useAppStore(
     useShallow(state => ({
       taskModalOpen: state.taskModalOpen,
@@ -73,6 +74,7 @@ export function TaskModal() {
       setModalStep: state.setModalStep,
       saveTaskFromDraft: state.saveTaskFromDraft,
       settings: state.settings,
+      tasks: state.tasks,
     }))
   );
 
@@ -80,6 +82,7 @@ export function TaskModal() {
   const titleRef = useRef<HTMLInputElement>(null);
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [newSubtask, setNewSubtask] = useState('');
+  const [estimationApplied, setEstimationApplied] = useState(false);
   // Mémorise si l'utilisateur a choisi lui-même la couleur / l'icône :
   // la détection automatique ne doit alors plus les écraser.
   const colorTouchedRef = useRef(false);
@@ -89,6 +92,7 @@ export function TaskModal() {
     if (taskModalOpen) {
       colorTouchedRef.current = false;
       iconTouchedRef.current = false;
+      setEstimationApplied(false);
     }
   }, [taskModalOpen]);
 
@@ -165,6 +169,12 @@ export function TaskModal() {
   };
 
   if (!taskDraft) return null;
+
+  // Conseil de durée basé sur le temps réellement passé en mode Focus
+  const estimation = getEstimationStats(tasks);
+  const suggestedDuration = isSignificant(estimation)
+    ? suggestDuration(taskDraft.durationMinutes, estimation.ratio)
+    : null;
 
   const todayStr = toLocalDateStr();
   const tomorrowDate = new Date();
@@ -552,6 +562,20 @@ export function TaskModal() {
                               </motion.button>
                             ))}
                           </div>
+                          {suggestedDuration !== null && estimation && !estimationApplied && suggestedDuration !== taskDraft.durationMinutes && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleDurationSelect(suggestedDuration);
+                                setEstimationApplied(true);
+                              }}
+                              className="mt-2 w-full rounded-xl px-3 py-2.5 text-left text-xs leading-snug"
+                              style={{ backgroundColor: `${taskDraft.color}18`, color: 'var(--text-primary)' }}
+                            >
+                              ⏱️ En mode Focus, tes tâches prennent en moyenne <strong>{formatRatio(estimation.ratio)}</strong> du
+                              temps prévu. Prévoir plutôt <strong style={{ color: taskDraft.color }}>{formatDuration(suggestedDuration)}</strong> ?
+                            </button>
+                          )}
                         </div>
                       </>
                     )}

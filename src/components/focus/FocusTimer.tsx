@@ -1,99 +1,160 @@
-// Minuteur Focus plein écran (équivalent one sec) avec respiration 5s et décompte
-import { useState, useEffect, useCallback } from 'react';
+// Minuteur Focus plein écran : respiration de 5 s, décompte, puis dépassement.
+// Le temps est calculé à partir de l'heure réelle (pas d'un compteur) : il reste
+// exact même si le téléphone se verrouille ou si l'app passe en arrière-plan.
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { X, Play, Pause, SkipForward } from 'lucide-react';
+import { X, Play, Pause, Check } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { playFocusEndSound } from '@/lib/audio';
 import { toLocalDateStr } from '@/lib/dateUtils';
+import { getEstimationStats, isSignificant, formatRatio } from '@/lib/estimation';
 import { useHaptics } from '@/hooks/useHaptics';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 
-type FocusPhase = 'breathing' | 'countdown' | 'done';
+type FocusPhase = 'breathing' | 'running' | 'done';
+
+const BREATH_SECONDS = 5;
+
+function formatClock(totalSeconds: number): string {
+  const abs = Math.abs(totalSeconds);
+  const h = Math.floor(abs / 3600);
+  const m = Math.floor((abs % 3600) / 60);
+  const s = abs % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(s).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
 
 export function FocusTimer() {
-  const { focusTaskId, tasks, stopFocus, toggleTaskComplete, settings } = useAppStore(
+  const { focusTaskId, focusDate, tasks, stopFocus, toggleTaskComplete, updateTask, settings } = useAppStore(
     useShallow(state => ({
       focusTaskId: state.focusTaskId,
+      focusDate: state.focusDate,
       tasks: state.tasks,
       stopFocus: state.stopFocus,
       toggleTaskComplete: state.toggleTaskComplete,
+      updateTask: state.updateTask,
       settings: state.settings,
     }))
   );
   const { vibrateSuccess } = useHaptics();
-
-  const baseId = focusTaskId?.includes('__') ? focusTaskId.split('__')[0] : focusTaskId;
-  const task = tasks.find(t => t.id === baseId);
+  const task = tasks.find(t => t.id === focusTaskId);
 
   const [phase, setPhase] = useState<FocusPhase>('breathing');
-  const [breathSeconds, setBreathSeconds] = useState(5);
-  const [remainingSeconds, setRemainingSeconds] = useState(25 * 60);
-  const [isPaused, setIsPaused] = useState(false);
+  const [phaseStartedAt, setPhaseStartedAt] = useState(() => Date.now());
+  const [pausedAt, setPausedAt] = useState<number | null>(null);
+  const [pausedTotal, setPausedTotal] = useState(0);
+  const [endedAt, setEndedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const endAlertedRef = useRef(false);
 
-  // Réinitialiser lorsque focusTaskId change
+  // Nouvelle session à chaque ouverture
   useEffect(() => {
-    if (task) {
-      setPhase('breathing');
-      setBreathSeconds(5);
-      setRemainingSeconds((task.durationMinutes || 25) * 60);
-      setIsPaused(false);
-    }
-  }, [focusTaskId, task]);
+    if (!focusTaskId) return;
+    setPhase('breathing');
+    setPhaseStartedAt(Date.now());
+    setPausedAt(null);
+    setPausedTotal(0);
+    setEndedAt(null);
+    endAlertedRef.current = false;
+  }, [focusTaskId]);
 
-  // Exercice de respiration de 5 secondes avant de démarrer
+  // Rafraîchit l'affichage ; l'heure réelle fait foi
   useEffect(() => {
-    if (!focusTaskId || phase !== 'breathing') return;
-
-    const interval = setInterval(() => {
-      setBreathSeconds(prev => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          setPhase('countdown');
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
+    if (!focusTaskId || phase === 'done') return;
+    const tick = () => setNow(Date.now());
+    const interval = setInterval(tick, 250);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', tick);
+    };
   }, [focusTaskId, phase]);
 
-  // Décompte en temps réel
+  const plannedSeconds = Math.max(60, (task?.durationMinutes || 25) * 60);
+  const elapsedMs = phase === 'breathing'
+    ? 0
+    : (endedAt ?? pausedAt ?? now) - phaseStartedAt - pausedTotal;
+  const elapsedSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
+  const remainingSeconds = plannedSeconds - elapsedSeconds;
+  const isOvertime = phase === 'running' && remainingSeconds < 0;
+  const breathLeft = Math.max(0, BREATH_SECONDS - Math.floor((now - phaseStartedAt) / 1000));
+
+  // Fin de la respiration
   useEffect(() => {
-    if (!focusTaskId || phase !== 'countdown' || isPaused) return;
-
-    const interval = setInterval(() => {
-      setRemainingSeconds(s => {
-        if (s <= 1) {
-          clearInterval(interval);
-          setPhase('done');
-          if (settings.soundEnabled) playFocusEndSound();
-          vibrateSuccess();
-          return 0;
-        }
-        return s - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [focusTaskId, phase, isPaused, settings.soundEnabled, vibrateSuccess]);
-
-  const handleComplete = useCallback(async () => {
-    if (focusTaskId && task) {
-      await toggleTaskComplete(focusTaskId, task.date ?? toLocalDateStr());
+    if (phase === 'breathing' && focusTaskId && breathLeft === 0) {
+      setPhase('running');
+      setPhaseStartedAt(Date.now());
     }
+  }, [phase, breathLeft, focusTaskId]);
+
+  // Signal sonore une seule fois quand le temps prévu est écoulé (on continue
+  // ensuite à compter le dépassement pour mesurer le temps réel)
+  useEffect(() => {
+    if (phase === 'running' && remainingSeconds <= 0 && !endAlertedRef.current) {
+      endAlertedRef.current = true;
+      if (settings.soundEnabled) playFocusEndSound();
+      vibrateSuccess();
+    }
+  }, [phase, remainingSeconds, settings.soundEnabled, vibrateSuccess]);
+
+  const togglePause = () => {
+    if (pausedAt) {
+      setPausedTotal(t => t + (Date.now() - pausedAt));
+      setPausedAt(null);
+    } else {
+      setPausedAt(Date.now());
+    }
+  };
+
+  const finish = () => {
+    if (pausedAt) {
+      setPausedTotal(t => t + (Date.now() - pausedAt));
+      setPausedAt(null);
+    }
+    setEndedAt(Date.now());
+    setPhase('done');
+  };
+
+  const actualMinutes = Math.round(elapsedSeconds / 60);
+
+  const saveSession = useCallback(async () => {
+    if (!task || actualMinutes < 1) return;
+    const session = {
+      date: focusDate ?? task.date ?? toLocalDateStr(),
+      plannedMinutes: task.durationMinutes,
+      actualMinutes,
+      endedAt: Date.now(),
+    };
+    await updateTask(task.id, { focusSessions: [...(task.focusSessions ?? []), session].slice(-50) });
+  }, [task, focusDate, actualMinutes, updateTask]);
+
+  const handleComplete = async () => {
+    if (!task) return;
+    await saveSession();
+    const date = focusDate ?? task.date ?? toLocalDateStr();
+    const alreadyDone = task.recurrence !== 'none'
+      ? task.completedDates?.includes(date)
+      : task.completed;
+    if (!alreadyDone) await toggleTaskComplete(task.id, date);
     stopFocus();
-  }, [focusTaskId, task, toggleTaskComplete, stopFocus]);
+  };
+
+  const handleCloseWithoutCompleting = async () => {
+    await saveSession();
+    stopFocus();
+  };
 
   if (!focusTaskId || !task) return null;
 
-  const totalSeconds = Math.max(60, task.durationMinutes * 60);
-  const progress = phase === 'countdown' ? 1 - remainingSeconds / totalSeconds : 0;
-  const minutes = Math.floor(remainingSeconds / 60);
-  const seconds = remainingSeconds % 60;
+  const progress = phase === 'running' ? Math.min(1, elapsedSeconds / plannedSeconds) : phase === 'done' ? 1 : 0;
   const circumference = 2 * Math.PI * 110;
   const strokeDashoffset = circumference * (1 - progress);
+  const ringColor = isOvertime ? '#F5B731' : task.color;
+
+  const stats = getEstimationStats(tasks);
+  const diffMinutes = actualMinutes - task.durationMinutes;
 
   return (
     <motion.div
@@ -121,7 +182,7 @@ export function FocusTimer() {
         >
           <DynamicIcon name={task.icon} size={16} color={task.color} />
           <span className="text-xs font-semibold" style={{ color: task.color }}>
-            Mode Focus
+            Mode Focus · {task.durationMinutes} min prévues
           </span>
         </div>
         <h1 className="text-2xl font-bold text-white">{task.title}</h1>
@@ -130,19 +191,19 @@ export function FocusTimer() {
       <div className="relative flex items-center justify-center h-[260px] w-[260px]">
         <svg width="260" height="260" className="absolute">
           <circle cx="130" cy="130" r="110" fill="none" stroke="#1C1C1E" strokeWidth="8" />
-          {phase === 'countdown' && (
-            <motion.circle
+          {phase !== 'breathing' && (
+            <circle
               cx="130"
               cy="130"
               r="110"
               fill="none"
-              stroke={task.color}
+              stroke={ringColor}
               strokeWidth="8"
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={strokeDashoffset}
               transform="rotate(-90 130 130)"
-              transition={{ duration: 0.6, ease: 'linear' }}
+              style={{ transition: 'stroke-dashoffset 0.3s linear' }}
             />
           )}
         </svg>
@@ -150,27 +211,24 @@ export function FocusTimer() {
         {phase === 'breathing' && (
           <motion.div
             animate={{ scale: [1, 1.28, 1] }}
-            transition={{ duration: 5, ease: 'easeInOut' }}
+            transition={{ duration: BREATH_SECONDS, ease: 'easeInOut' }}
             className="h-44 w-44 rounded-full flex flex-col items-center justify-center text-center px-4"
-            style={{
-              backgroundColor: `${task.color}22`,
-              border: `3px solid ${task.color}`,
-            }}
+            style={{ backgroundColor: `${task.color}22`, border: `3px solid ${task.color}` }}
           >
             <span className="text-lg font-bold text-white">Prends une grande inspiration</span>
             <span className="text-sm mt-1 tabular-nums" style={{ color: '#8E8E93' }}>
-              {breathSeconds}s
+              {breathLeft}s
             </span>
           </motion.div>
         )}
 
-        {phase === 'countdown' && (
+        {phase === 'running' && (
           <div className="h-44 w-44 flex flex-col items-center justify-center">
-            <span className="text-5xl font-bold text-white tabular-nums">
-              {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
+            <span className="text-5xl font-bold tabular-nums" style={{ color: isOvertime ? '#F5B731' : '#FFFFFF' }}>
+              {isOvertime ? '+' : ''}{formatClock(remainingSeconds)}
             </span>
-            <span className="text-sm mt-2" style={{ color: '#8E8E93' }}>
-              {isPaused ? 'En pause' : 'Concentration'}
+            <span className="text-sm mt-2 text-center" style={{ color: '#8E8E93' }}>
+              {pausedAt ? 'En pause' : isOvertime ? 'Temps prévu dépassé' : 'Concentration'}
             </span>
           </div>
         )}
@@ -179,64 +237,97 @@ export function FocusTimer() {
           <motion.div
             initial={{ scale: 0.6 }}
             animate={{ scale: 1 }}
-            className="h-44 w-44 flex flex-col items-center justify-center"
+            className="h-44 w-44 flex flex-col items-center justify-center text-center"
           >
             <span className="text-5xl">🎉</span>
             <span className="text-base mt-2 font-semibold text-white">Session terminée !</span>
+            <span className="text-xs mt-1" style={{ color: '#8E8E93' }}>
+              Prévu {task.durationMinutes} min · réel {actualMinutes} min
+            </span>
           </motion.div>
         )}
       </div>
 
-      <div className="mt-10 flex items-center gap-6">
-        {phase === 'countdown' && (
-          <>
+      {phase === 'done' && (
+        <div className="mt-6 px-8 text-center text-sm max-w-sm" style={{ color: '#C7C7CC' }}>
+          {actualMinutes < 1
+            ? 'Session trop courte pour être comptée.'
+            : Math.abs(diffMinutes) <= Math.max(2, task.durationMinutes * 0.1)
+              ? 'Pile dans les temps, bien estimé !'
+              : diffMinutes > 0
+                ? `${diffMinutes} min de plus que prévu.`
+                : `${-diffMinutes} min de moins que prévu.`}
+          {isSignificant(stats) && (
+            <span className="block mt-1" style={{ color: '#8E8E93' }}>
+              En moyenne, tes tâches prennent {formatRatio(stats.ratio)} du temps prévu ({stats.sessions} sessions).
+            </span>
+          )}
+        </div>
+      )}
+
+      <div className="mt-8 flex flex-col items-center gap-4">
+        {phase === 'running' && (
+          <div className="flex items-center gap-6">
             <motion.button
               type="button"
               whileTap={{ scale: 0.9 }}
-              onClick={() => setIsPaused(p => !p)}
+              onClick={togglePause}
               className="flex h-16 w-16 items-center justify-center rounded-full"
               style={{ backgroundColor: '#1C1C1E' }}
-              aria-label={isPaused ? 'Reprendre' : 'Pause'}
+              aria-label={pausedAt ? 'Reprendre' : 'Pause'}
             >
-              {isPaused ? <Play size={26} color="#FFFFFF" /> : <Pause size={26} color="#FFFFFF" />}
+              {pausedAt ? <Play size={26} color="#FFFFFF" /> : <Pause size={26} color="#FFFFFF" />}
             </motion.button>
-
             <motion.button
               type="button"
               whileTap={{ scale: 0.9 }}
-              onClick={() => setPhase('done')}
-              className="flex h-12 w-12 items-center justify-center rounded-full"
-              style={{ backgroundColor: '#1C1C1E' }}
-              aria-label="Terminer la session"
+              onClick={finish}
+              className="flex h-16 items-center gap-2 rounded-full px-6"
+              style={{ backgroundColor: task.color }}
+              aria-label="J'ai fini"
             >
-              <SkipForward size={20} color="#8E8E93" />
+              <Check size={22} color="#FFFFFF" />
+              <span className="font-semibold text-white">J'ai fini</span>
             </motion.button>
-          </>
+          </div>
         )}
 
         {phase === 'done' && (
-          <motion.button
+          <>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={() => void handleComplete()}
+              className="rounded-full px-8 py-4"
+              style={{ backgroundColor: task.color }}
+            >
+              <span className="font-bold text-white text-base">Marquer comme terminée</span>
+            </motion.button>
+            <button
+              type="button"
+              onClick={() => void handleCloseWithoutCompleting()}
+              className="text-sm font-medium"
+              style={{ color: '#8E8E93' }}
+            >
+              Fermer sans cocher
+            </button>
+          </>
+        )}
+
+        {phase === 'breathing' && (
+          <button
             type="button"
-            whileTap={{ scale: 0.96 }}
-            onClick={() => void handleComplete()}
-            className="rounded-full px-8 py-4"
-            style={{ backgroundColor: task.color }}
+            onClick={() => {
+              setPhase('running');
+              setPhaseStartedAt(Date.now());
+            }}
+            className="text-sm font-medium"
+            style={{ color: '#8E8E93' }}
           >
-            <span className="font-bold text-white text-base">Marquer comme terminée</span>
-          </motion.button>
+            Passer la respiration →
+          </button>
         )}
       </div>
-
-      {phase === 'breathing' && (
-        <button
-          type="button"
-          onClick={() => setPhase('countdown')}
-          className="mt-8 text-sm font-medium"
-          style={{ color: '#8E8E93' }}
-        >
-          Passer la respiration →
-        </button>
-      )}
     </motion.div>
   );
 }

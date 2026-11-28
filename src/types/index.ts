@@ -13,6 +13,13 @@ export interface SubTask {
   completed: boolean;
 }
 
+export interface FocusSession {
+  date: string; // occurrence concernée (YYYY-MM-DD)
+  plannedMinutes: number;
+  actualMinutes: number;
+  endedAt: number; // timestamp ms
+}
+
 export interface TaskItem {
   id: string;
   title: string;
@@ -23,6 +30,8 @@ export interface TaskItem {
   isAllDay: boolean;
   completed: boolean;
   completedDates?: string[]; // dates YYYY-MM-DD où la tâche récurrente a été complétée
+  excludedDates?: string[]; // occurrences supprimées ou déplacées d'une tâche récurrente
+  focusSessions?: FocusSession[]; // temps réellement passé en mode Focus
   color: string; // hex
   icon: string; // nom d'icône Lucide
   recurrence: TaskRecurrence;
