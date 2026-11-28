@@ -22,6 +22,13 @@ export interface DueReminder {
   reminder: StoredReminder | null;
 }
 
+/** Version d'une tâche dans un espace de synchro (task = null : supprimée). */
+export interface SyncRecord {
+  updatedAt: number; // horloge de l'appareil qui a fait la modification
+  receivedAt: number; // horloge du serveur : sert à savoir quoi renvoyer
+  task: Record<string, unknown> | null;
+}
+
 export interface VapidKeyPair {
   publicKey: string;
   privateKey: string;
@@ -36,7 +43,11 @@ export interface PushStore {
   replaceReminders(subId: string, reminders: StoredReminder[]): Promise<void>;
   /** Retire atomiquement et renvoie les rappels arrivés à échéance. */
   claimDue(now: number, limit: number): Promise<DueReminder[]>;
+  syncGetAll(spaceId: string): Promise<Record<string, SyncRecord>>;
+  syncPut(spaceId: string, records: Record<string, SyncRecord>): Promise<void>;
 }
+
+const SYNC_TTL_SECONDS = 60 * 60 * 24 * 365; // espace oublié après 1 an sans synchro
 
 const SUB_TTL_SECONDS = 60 * 60 * 24 * 45; // abonnement oublié après 45 j sans synchro
 
@@ -45,6 +56,7 @@ const key = {
   sub: (id: string) => `planneros:sub:${id}`,
   rem: (id: string) => `planneros:rem:${id}`,
   due: 'planneros:due',
+  sync: (id: string) => `planneros:sync:${id}`,
 };
 
 function dueMember(subId: string, reminderId: string): string {
@@ -93,6 +105,17 @@ class RedisStore implements PushStore {
     await tx.exec();
   }
 
+  async syncGetAll(spaceId: string) {
+    return (await this.redis.hgetall<Record<string, SyncRecord>>(key.sync(spaceId))) ?? {};
+  }
+
+  async syncPut(spaceId: string, records: Record<string, SyncRecord>) {
+    const tx = this.redis.multi();
+    if (Object.keys(records).length > 0) tx.hset(key.sync(spaceId), records);
+    tx.expire(key.sync(spaceId), SYNC_TTL_SECONDS);
+    await tx.exec();
+  }
+
   async claimDue(now: number, limit: number) {
     const members = await this.redis.zrange<string[]>(key.due, 0, now, {
       byScore: true,
@@ -119,6 +142,16 @@ class RedisStore implements PushStore {
 }
 
 class MemoryStore implements PushStore {
+  private spaces = new Map<string, Record<string, SyncRecord>>();
+
+  async syncGetAll(spaceId: string) {
+    return { ...(this.spaces.get(spaceId) ?? {}) };
+  }
+
+  async syncPut(spaceId: string, records: Record<string, SyncRecord>) {
+    this.spaces.set(spaceId, { ...(this.spaces.get(spaceId) ?? {}), ...records });
+  }
+
   private vapid: VapidKeyPair | null = null;
   private subs = new Map<string, StoredSubscription>();
   private rems = new Map<string, Map<string, StoredReminder>>();

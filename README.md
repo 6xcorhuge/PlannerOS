@@ -32,6 +32,10 @@ Les clés VAPID (identité du serveur push) sont générées automatiquement au 
 - **App fermée** : Paramètres › Notifications & Alertes › *Activer les notifications*. L'app envoie au serveur les rappels des 14 prochains jours à chaque modification ; le cron les envoie via Web Push.
 - **iPhone** : il faut iOS 16.4+ et l'app installée sur l'écran d'accueil (Safari › Partager › « Sur l'écran d'accueil »), ouverte depuis l'icône.
 
+## Synchro entre appareils
+
+Paramètres › Sauvegarde et synchro › *Activer* génère un code secret (20 caractères). Sur l'autre appareil : *J'ai déjà un code*. Les tâches sont fusionnées une par une (la modification la plus récente l'emporte, suppressions comprises) au lancement, au retour sur l'app, chaque minute et 3 s après chaque modification. Les réglages restent propres à chaque appareil. Stockage : même base Upstash que les notifications.
+
 ## API (`api/`)
 
 | Route | Rôle |
@@ -41,4 +45,5 @@ Les clés VAPID (identité du serveur push) sont générées automatiquement au 
 | `POST /api/push/test` | Notification de test immédiate |
 | `POST /api/push/unsubscribe` | Supprime l'abonnement |
 | `GET /api/push/send-reminders` | Envoie les rappels dus (cron, chaque minute) |
+| `POST /api/sync` | Synchro des tâches entre appareils (code secret) |
 | `GET /api/ics-proxy?url=` | Récupère un calendrier `.ics` (contourne le CORS) |

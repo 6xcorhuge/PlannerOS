@@ -32,6 +32,7 @@ export interface TaskItem {
   completedDates?: string[]; // dates YYYY-MM-DD où la tâche récurrente a été complétée
   excludedDates?: string[]; // occurrences supprimées ou déplacées d'une tâche récurrente
   focusSessions?: FocusSession[]; // temps réellement passé en mode Focus
+  updatedAt?: number; // dernière modification (synchro entre appareils)
   color: string; // hex
   icon: string; // nom d'icône Lucide
   recurrence: TaskRecurrence;
@@ -85,6 +86,7 @@ export interface AppSettings {
   cycleLength: number; // jours
   periodLength: number; // jours
   calendarFeeds: CalendarFeed[];
+  syncCode: string | null; // code secret partagé entre les appareils synchronisés
 }
 
 export interface FreeTimeSlot {

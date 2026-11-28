@@ -25,6 +25,10 @@ interface AppState {
   taskDraft: TaskDraft | null;
   taskModalStep: 1 | 2;
 
+  // Synchro entre appareils
+  syncStatus: SyncStatus;
+  setSyncStatus: (status: Partial<SyncStatus>) => void;
+
   // Focus mode
   focusTaskId: string | null;
   focusDate: string | null; // date de l'occurrence en cours (tâches récurrentes)
@@ -73,6 +77,12 @@ interface AppState {
   initialize: () => Promise<void>;
 }
 
+export interface SyncStatus {
+  state: 'off' | 'idle' | 'syncing' | 'error';
+  message: string | null;
+  lastSyncedAt: number | null;
+}
+
 const defaultDraft = (): TaskDraft => ({
   title: '',
   notes: '',
@@ -100,6 +110,8 @@ export const useAppStore = create<AppState>()(
     taskModalOpen: false,
     taskDraft: null,
     taskModalStep: 1,
+    syncStatus: { state: 'off', message: null, lastSyncedAt: null },
+    setSyncStatus: (status) => set(state => ({ syncStatus: { ...state.syncStatus, ...status } })),
     focusTaskId: null,
     focusDate: null,
     focusTimerActive: false,
@@ -152,6 +164,7 @@ export const useAppStore = create<AppState>()(
     deleteTask: async (id) => {
       const baseId = id.includes('__') ? id.split('__')[0] : id;
       await db.tasks.delete(baseId);
+      await db.deletions.put({ id: baseId, deletedAt: Date.now() });
       set(state => ({
         tasks: state.tasks.filter(t => t.id !== baseId),
       }));
@@ -385,7 +398,7 @@ export const useAppStore = create<AppState>()(
     exportData: () => {
       const { tasks, settings } = get();
       // La clé API n'est pas exportée : le fichier peut être partagé sans risque
-      const data = { tasks, settings: { ...settings, apiKey: '' }, exportedAt: new Date().toISOString() };
+      const data = { tasks, settings: { ...settings, apiKey: '', syncCode: null }, exportedAt: new Date().toISOString() };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -410,6 +423,7 @@ export const useAppStore = create<AppState>()(
           // Propres à cet appareil : on garde la clé API et l'état des notifications
           apiKey: data.settings.apiKey || current.apiKey,
           pushEnabled: current.pushEnabled,
+          syncCode: current.syncCode,
         };
         await saveSettings(merged);
         set({ settings: merged });
@@ -419,6 +433,14 @@ export const useAppStore = create<AppState>()(
 
     resetData: async () => {
       await db.tasks.clear();
+      await db.deletions.clear();
+      // La réinitialisation arrête aussi la synchro sur cet appareil (sans
+      // effacer les tâches des autres appareils)
+      try {
+        localStorage.removeItem('planneros.sync');
+      } catch {
+        // ignore
+      }
       await saveSettings(DEFAULT_SETTINGS);
       await initDemoData(true);
       const tasks = await db.tasks.toArray();

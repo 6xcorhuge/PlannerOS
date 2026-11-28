@@ -13,6 +13,7 @@ import { BottomNav } from '@/components/layout/BottomNav';
 import { TaskModal } from '@/components/task/TaskModal';
 import { FocusTimer } from '@/components/focus/FocusTimer';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
+import { SyncManager } from '@/components/layout/SyncManager';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 import { importICSFromURL } from '@/lib/icsParser';
@@ -133,6 +134,9 @@ export function App() {
 
       {/* Rappels des tâches (bandeau, son, notification) */}
       <ReminderCenter />
+
+      {/* Synchro des tâches entre appareils */}
+      <SyncManager />
 
       {/* Minuteur Focus plein écran */}
       <AnimatePresence>

@@ -36,17 +36,41 @@ const DEFAULT_SETTINGS: AppSettings = {
   cycleLength: 28,
   periodLength: 5,
   calendarFeeds: [],
+  syncCode: null,
 };
+
+/** Trace d'une tâche supprimée, pour propager la suppression aux autres appareils. */
+export interface TaskDeletion {
+  id: string;
+  deletedAt: number;
+}
 
 class RoutineDB extends Dexie {
   tasks!: Table<TaskItem>;
   settings!: Table<AppSettings & { id: number }>;
+  deletions!: Table<TaskDeletion>;
 
   constructor() {
     super('RoutineDB');
     this.version(1).stores({
       tasks: 'id, date, startTime, recurrence, completed, source',
       settings: 'id',
+    });
+    this.version(2).stores({
+      tasks: 'id, date, startTime, recurrence, completed, source',
+      settings: 'id',
+      deletions: 'id',
+    });
+
+    // Horodatage de chaque modification (synchro entre appareils : la plus
+    // récente l'emporte). Une écriture qui fournit déjà updatedAt (données
+    // reçues d'un autre appareil) le conserve.
+    this.tasks.hook('creating', (_key, obj) => {
+      if (obj.updatedAt === undefined) obj.updatedAt = Date.now();
+    });
+    this.tasks.hook('updating', (mods) => {
+      if ((mods as Partial<TaskItem>).updatedAt === undefined) return { updatedAt: Date.now() };
+      return undefined;
     });
   }
 }

@@ -16,6 +16,7 @@ import { getCyclePhase, toLocalDateStr, generateId, getTasksForDate } from '@/li
 import { guessIcon, guessColor } from '@/lib/nlp';
 import { PresentationPreview } from './PresentationPreview';
 import { PushSettingsCard } from './PushSettingsCard';
+import { SyncSettingsCard } from './SyncSettingsCard';
 import type { SoundPreset, AppIconTheme, DisplayDensity, TaskItem } from '@/types';
 
 type SubPage =
@@ -365,8 +366,8 @@ export function SettingsScreen() {
                 <SettingsRow
                   icon={RefreshCw}
                   iconBg="#F27979"
-                  label="Sauvegarde"
-                  value="Local-first"
+                  label="Sauvegarde et synchro"
+                  value={settings.syncCode ? 'Activée' : 'Sur cet appareil'}
                   onClick={() => setSubPage('sync')}
                   isLast
                 />
@@ -515,13 +516,15 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : SYNCHRONISATION === */}
           {subPage === 'sync' && (
             <>
-              {renderSubHeader('Sauvegarde')}
+              {renderSubHeader('Sauvegarde et synchro')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
                 <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                    Tes données sont stockées 100 % en local dans <strong>IndexedDB</strong> (mode hors-ligne immédiat). Tu peux exporter ou restaurer une sauvegarde complète <code>.json</code> à tout moment.
+                    Tes données sont stockées sur cet appareil et fonctionnent hors-ligne. Tu peux exporter ou restaurer une sauvegarde complète <code>.json</code> à tout moment.
                   </p>
                 </div>
+
+                <SyncSettingsCard onStatus={flashStatus} />
 
                 <input ref={jsonInputRef} type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
 
