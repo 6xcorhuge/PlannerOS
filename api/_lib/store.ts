@@ -13,6 +13,7 @@ export interface StoredReminder {
   fireAt: number;
   title: string;
   body: string;
+  url?: string;
 }
 
 export interface DueReminder {

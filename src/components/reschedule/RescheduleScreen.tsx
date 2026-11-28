@@ -10,6 +10,7 @@ import { computeFreeSlots, getTasksForDate, toLocalDateStr } from '@/lib/dateUti
 import { addDays } from 'date-fns';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { TaskItem } from '@/types';
+import { isOverdue } from '@/lib/reminders';
 
 /**
  * Cherche le prochain créneau libre assez long, à partir de maintenant
@@ -194,15 +195,10 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
 
   const { vibrateMedium } = useHaptics();
 
-  const overdueTasks = useMemo(() => {
-    const today = toLocalDateStr();
-    return tasks.filter(task => {
-      if (task.completed || !task.date) return false;
-      if (!settings.includeRecurringInReschedule && task.recurrence !== 'none') return false;
-      if (!settings.includeAllDayInReschedule && task.isAllDay) return false;
-      return task.date < today;
-    });
-  }, [tasks, settings.includeRecurringInReschedule, settings.includeAllDayInReschedule]);
+  const overdueTasks = useMemo(
+    () => tasks.filter(task => isOverdue(task, new Date(), settings)),
+    [tasks, settings]
+  );
 
   // Tâches déjà traitées dans cette session. On ne s'appuie pas sur un index :
   // chaque action retire la tâche de la liste, un index ferait sauter la suivante.

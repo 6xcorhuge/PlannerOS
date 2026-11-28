@@ -16,6 +16,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   firstDayOfWeek: 'monday',
   language: 'fr',
   morningPlanEnabled: true,
+  morningPlanTime: '07:30',
   overdueRemindersEnabled: true,
   pushEnabled: false,
   energyMonitorEnabled: true,

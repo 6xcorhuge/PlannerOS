@@ -1,7 +1,7 @@
 // Notifications push (app fermée) : abonnement du navigateur et envoi de la
 // liste des rappels à venir au serveur (fonctions Vercel dans /api/push).
 import type { TaskItem } from '@/types';
-import { computeReminders } from './reminders';
+import { computeReminders, type ReminderOptions } from './reminders';
 
 const SYNC_HORIZON_DAYS = 14;
 const MAX_REMINDERS = 450;
@@ -117,13 +117,13 @@ export async function disablePush(): Promise<void> {
 }
 
 /** Envoie au serveur les rappels des 14 prochains jours (remplace la liste précédente). */
-export async function syncPushReminders(tasks: TaskItem[]): Promise<number> {
+export async function syncPushReminders(tasks: TaskItem[], options: ReminderOptions): Promise<number> {
   const subscription = await getPushSubscription();
   if (!subscription) return 0;
   const now = Date.now();
-  const reminders = computeReminders(tasks, now, now + SYNC_HORIZON_DAYS * 86_400_000)
+  const reminders = computeReminders(tasks, now, now + SYNC_HORIZON_DAYS * 86_400_000, options)
     .slice(0, MAX_REMINDERS)
-    .map(({ id, fireAt, title, body }) => ({ id, fireAt, title, body }));
+    .map(({ id, fireAt, title, body, url }) => ({ id, fireAt, title, body, url }));
   await postJson('/api/push/sync', { subscription: subscription.toJSON(), reminders });
   return reminders.length;
 }

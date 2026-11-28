@@ -13,12 +13,14 @@ function parseReminders(value: unknown, now: number): StoredReminder[] | null {
 
   for (const item of value) {
     if (!item || typeof item !== 'object') return null;
-    const { id, fireAt, title, body } = item as Record<string, unknown>;
+    const { id, fireAt, title, body, url } = item as Record<string, unknown>;
     if (typeof id !== 'string' || id.length === 0 || id.length > 200) return null;
     if (typeof fireAt !== 'number' || !Number.isFinite(fireAt)) return null;
     if (typeof title !== 'string' || typeof body !== 'string') return null;
     if (fireAt < minFireAt || fireAt > maxFireAt) continue;
-    result.push({ id, fireAt, title: title.slice(0, 120), body: body.slice(0, 200) });
+    // Lien interne à l'app uniquement
+    const safeUrl = typeof url === 'string' && /^\/[^/]/.test(url) && url.length <= 100 ? url : '/';
+    result.push({ id, fireAt, title: title.slice(0, 120), body: body.slice(0, 200), url: safeUrl });
   }
   return result;
 }

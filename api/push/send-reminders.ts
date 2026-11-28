@@ -36,6 +36,7 @@ async function run(req: Request): Promise<Response> {
       title: reminder.title,
       body: reminder.body,
       tag: reminder.id,
+      url: reminder.url ?? '/',
     });
     if (result === 'ok') sent++;
     if (result === 'gone') {

@@ -601,21 +601,57 @@ export function SettingsScreen() {
                 </div>
 
                 <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
-                  <div className="flex items-center justify-between px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                    <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Plan du matin</span>
-                    <Toggle
-                      checked={settings.morningPlanEnabled}
-                      onChange={v => void updateSettings({ morningPlanEnabled: v })}
-                      accentColor={settings.accentColor}
-                    />
+                  <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Plan du matin</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>Résumé de ta journée</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {settings.morningPlanEnabled && (
+                        <input
+                          type="time"
+                          aria-label="Heure du plan du matin"
+                          value={settings.morningPlanTime}
+                          onChange={e => e.target.value && void updateSettings({ morningPlanTime: e.target.value })}
+                          className="rounded-lg px-2 py-1 text-sm outline-none"
+                          style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                        />
+                      )}
+                      <Toggle
+                        checked={settings.morningPlanEnabled}
+                        onChange={v => void updateSettings({ morningPlanEnabled: v })}
+                        accentColor={settings.accentColor}
+                      />
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between px-4 py-3.5">
-                    <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Rappels en retard</span>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Rappels en retard</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>Si une tâche n'est pas cochée 10 min après sa fin</span>
+                    </div>
                     <Toggle
                       checked={settings.overdueRemindersEnabled}
                       onChange={v => void updateSettings({ overdueRemindersEnabled: v })}
                       accentColor={settings.accentColor}
                     />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Faire le point le soir</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>S'il reste des tâches non cochées</span>
+                    </div>
+                    <select
+                      aria-label="Heure du rappel du soir"
+                      value={settings.rescheduleReminderTime ?? ''}
+                      onChange={e => void updateSettings({ rescheduleReminderTime: e.target.value || null })}
+                      className="rounded-lg px-2 py-1 text-sm outline-none"
+                      style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                    >
+                      <option value="">Désactivé</option>
+                      {['18:00', '19:00', '20:00', '21:00', '22:00'].map(t => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               </div>
@@ -945,8 +981,9 @@ export function SettingsScreen() {
                       style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                     >
                       <option value="">Désactivé</option>
-                      <option value="21:00">21:00 (Soir)</option>
-                      <option value="08:00">08:00 (Matin)</option>
+                      {['18:00', '19:00', '20:00', '21:00', '22:00'].map(t => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
                     </select>
                   </div>
                   <div className="flex items-center justify-between px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>

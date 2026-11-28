@@ -60,6 +60,12 @@ export function App() {
         window.history.replaceState({}, '', window.location.pathname);
       }
 
+      // Lien d'une notification « Fais le point » : ouvrir directement Replanifier
+      if (params.get('replanifier')) {
+        setRescheduleOpen(true);
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+
       // Synchronisation silencieuse des abonnements .ics au démarrage
       const feeds = useAppStore.getState().settings.calendarFeeds ?? [];
       for (const feed of feeds) {

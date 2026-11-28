@@ -65,6 +65,7 @@ export interface AppSettings {
   firstDayOfWeek: 'monday' | 'sunday';
   language: 'fr' | 'en';
   morningPlanEnabled: boolean;
+  morningPlanTime: string; // HH:mm
   overdueRemindersEnabled: boolean;
   pushEnabled: boolean;
   energyMonitorEnabled: boolean;

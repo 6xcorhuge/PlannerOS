@@ -31,7 +31,7 @@ export function PushSettingsCard({ onStatus }: { onStatus: (msg: string) => void
   const handleEnable = () => run(async () => {
     await enablePush();
     await updateSettings({ pushEnabled: true });
-    const count = await syncPushReminders(tasks);
+    const count = await syncPushReminders(tasks, settings);
     onStatus(`Notifications activées · ${count} rappel${count > 1 ? 's' : ''} programmé${count > 1 ? 's' : ''}.`);
   });
 

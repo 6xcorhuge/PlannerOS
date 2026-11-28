@@ -3,7 +3,7 @@
 // est en arrière-plan). Les notifications app fermée passent par le push serveur.
 import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, Play, X } from 'lucide-react';
+import { Bell, Play, X, Check, Forward, Sun } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { computeReminders, type Reminder } from '@/lib/reminders';
@@ -56,20 +56,26 @@ async function showSystemNotification(reminder: Reminder): Promise<void> {
 }
 
 export function ReminderCenter() {
-  const { tasks, settings, startFocus } = useAppStore(
+  const { tasks, settings, startFocus, toggleTaskComplete, setRescheduleOpen } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
       settings: state.settings,
       startFocus: state.startFocus,
+      toggleTaskComplete: state.toggleTaskComplete,
+      setRescheduleOpen: state.setRescheduleOpen,
     }))
   );
+  const {
+    overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime,
+  } = settings;
   const [toasts, setToasts] = useState<Reminder[]>([]);
 
   // Push : renvoie les rappels au serveur après chaque modification des tâches
   // (avec un délai pour regrouper les modifications) et au retour sur l'app.
   useEffect(() => {
     if (!settings.pushEnabled) return;
-    const sync = () => void syncPushReminders(tasks).catch(() => undefined);
+    const options = { overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime };
+    const sync = () => void syncPushReminders(tasks, options).catch(() => undefined);
     const timer = window.setTimeout(sync, 2000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') sync();
@@ -79,7 +85,7 @@ export function ReminderCenter() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [tasks, settings.pushEnabled]);
+  }, [tasks, settings.pushEnabled, overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime]);
 
   const dismiss = useCallback((id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id));
@@ -88,7 +94,9 @@ export function ReminderCenter() {
   useEffect(() => {
     const check = () => {
       const now = Date.now();
-      const due = computeReminders(tasks, now - LATE_TOLERANCE_MS, now);
+      const due = computeReminders(tasks, now - LATE_TOLERANCE_MS, now, {
+        overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime,
+      });
       if (due.length === 0) return;
 
       const fired = loadFired();
@@ -117,7 +125,10 @@ export function ReminderCenter() {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [tasks, settings.soundEnabled, settings.soundPreset, settings.hapticsEnabled, dismiss]);
+  }, [
+    tasks, settings.soundEnabled, settings.soundPreset, settings.hapticsEnabled, dismiss,
+    overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime,
+  ]);
 
   return (
     <div className="fixed top-safe left-0 right-0 z-[60] pointer-events-none flex flex-col items-center gap-2 px-4 pt-2">
@@ -132,22 +143,52 @@ export function ReminderCenter() {
             className="pointer-events-auto w-full max-w-md flex items-center gap-3 rounded-2xl px-4 py-3 shadow-2xl"
             style={{ backgroundColor: settings.accentColor }}
           >
-            <Bell size={20} color="#FFFFFF" className="flex-shrink-0" />
+            {r.kind === 'morning'
+              ? <Sun size={20} color="#FFFFFF" className="flex-shrink-0" />
+              : <Bell size={20} color="#FFFFFF" className="flex-shrink-0" />}
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-white truncate">{r.title}</p>
-              <p className="text-xs text-white/85 truncate">{r.body}</p>
+              <p className="text-xs text-white/85 line-clamp-2">{r.body}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                startFocus(r.taskId);
-                dismiss(r.id);
-              }}
-              className="flex h-9 items-center gap-1 rounded-full bg-white/20 px-3 text-xs font-semibold text-white"
-              aria-label="Lancer le mode Focus"
-            >
-              <Play size={12} /> Focus
-            </button>
+            {r.kind === 'task' && r.taskId && (
+              <button
+                type="button"
+                onClick={() => {
+                  startFocus(r.taskId!, r.date);
+                  dismiss(r.id);
+                }}
+                className="flex h-9 items-center gap-1 rounded-full bg-white/20 px-3 text-xs font-semibold text-white"
+                aria-label="Lancer le mode Focus"
+              >
+                <Play size={12} /> Focus
+              </button>
+            )}
+            {r.kind === 'late' && r.taskId && (
+              <button
+                type="button"
+                onClick={() => {
+                  void toggleTaskComplete(r.taskId!, r.date);
+                  dismiss(r.id);
+                }}
+                className="flex h-9 items-center gap-1 rounded-full bg-white/20 px-3 text-xs font-semibold text-white"
+                aria-label="Marquer comme terminée"
+              >
+                <Check size={12} /> Fait
+              </button>
+            )}
+            {(r.kind === 'evening' || r.kind === 'late') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRescheduleOpen(true);
+                  dismiss(r.id);
+                }}
+                className="flex h-9 items-center gap-1 rounded-full bg-white/20 px-3 text-xs font-semibold text-white"
+                aria-label="Replanifier"
+              >
+                <Forward size={12} /> {r.kind === 'late' ? '' : 'Replanifier'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => dismiss(r.id)}

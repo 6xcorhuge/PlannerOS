@@ -27,7 +27,14 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
-        if ('focus' in client) return client.focus();
+        if ('focus' in client) {
+          // Ouvre la bonne page (ex. Replanifier) dans l'app déjà ouverte
+          const target = new URL(url, self.location.origin).href;
+          const navigate = client.url !== target && 'navigate' in client
+            ? client.navigate(target).catch(() => client)
+            : Promise.resolve(client);
+          return navigate.then((c) => (c || client).focus());
+        }
       }
       return self.clients.openWindow(url);
     })

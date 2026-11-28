@@ -30,6 +30,7 @@ import { FreeTimeGap } from './FreeTimeGap';
 import { TaskDetailSheet } from './TaskDetailSheet';
 import { EnergyMonitor } from './EnergyMonitor';
 import type { TaskItem, DisplayDensity } from '@/types';
+import { isOverdue } from '@/lib/reminders';
 
 // Horloge partagée : se met à jour toutes les 30 s et au retour sur l'app
 // (sur mobile, les minuteurs sont suspendus quand l'écran est verrouillé).
@@ -176,14 +177,11 @@ export function AgendaScreen() {
   // Tâches passées non terminées pour la bannière Replanifier
   // Recalculé avec l'horloge : reste juste si l'app reste ouverte après minuit
   const todayStr = toLocalDateStr(now);
-  const overdueCount = useMemo(() => {
-    return tasks.filter(t => {
-      if (t.completed || !t.date) return false;
-      if (!settings.includeRecurringInReschedule && t.recurrence !== 'none') return false;
-      if (!settings.includeAllDayInReschedule && t.isAllDay) return false;
-      return t.date < todayStr;
-    }).length;
-  }, [tasks, todayStr, settings.includeRecurringInReschedule, settings.includeAllDayInReschedule]);
+  // Tâches à replanifier : jours passés + tâches d'aujourd'hui déjà terminées (heure de fin passée)
+  const overdueCount = useMemo(
+    () => tasks.filter(t => isOverdue(t, now, settings)).length,
+    [tasks, now, settings]
+  );
 
   // Tâches du jour sélectionné
   const dayTasks = useMemo(
