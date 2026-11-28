@@ -1,3 +1,5 @@
+import { OPENAI_MODEL, GEMINI_URL } from './aiModels';
+
 // Découpage d'une tâche floue en petites étapes concrètes (« ranger l'appart »
 // → 5 actions de quelques minutes). Avec une clé API : IA ; sinon modèles locaux.
 
@@ -127,9 +129,9 @@ async function breakdownWithAI(
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: OPENAI_MODEL,
         messages: [{ role: 'user', content: prompt }],
-        max_tokens: 300,
+        max_completion_tokens: 2000,
         response_format: { type: 'json_object' },
       }),
     });
@@ -138,7 +140,7 @@ async function breakdownWithAI(
     raw = data.choices?.[0]?.message?.content ?? '';
   } else {
     const res = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
+      GEMINI_URL,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },

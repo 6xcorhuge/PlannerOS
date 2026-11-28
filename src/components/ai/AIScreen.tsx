@@ -9,6 +9,7 @@ import { toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { NLPResult } from '@/types';
+import { OPENAI_MODEL, GEMINI_URL, describeApiError } from '@/lib/aiModels';
 
 interface SpeechRecognitionResultLike {
   0?: { transcript?: string };
@@ -106,15 +107,15 @@ export function AIScreen() {
           'Authorization': `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          model: 'gpt-4o-mini',
+          model: OPENAI_MODEL,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userContent },
           ],
-          max_tokens: 600,
+          max_completion_tokens: 2000,
         }),
       });
-      if (!response.ok) throw new Error('OpenAI API error');
+      if (!response.ok) throw new Error(await describeApiError(response, 'openai'));
       const data = await response.json() as { choices?: Array<{ message: { content: string } }> };
       rawText = data.choices?.[0]?.message?.content ?? '';
     } else {
@@ -128,7 +129,7 @@ export function AIScreen() {
       }
 
       const response = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
+        GEMINI_URL,
         {
           method: 'POST',
           // Clé dans un en-tête plutôt que dans l'URL (qui finit dans les journaux)
@@ -136,7 +137,7 @@ export function AIScreen() {
           body: JSON.stringify({ contents: [{ parts }] }),
         }
       );
-      if (!response.ok) throw new Error('Gemini API error');
+      if (!response.ok) throw new Error(await describeApiError(response, 'gemini'));
       const data = await response.json() as {
         candidates?: Array<{ content: { parts: Array<{ text: string }> } }>;
       };
@@ -198,12 +199,13 @@ export function AIScreen() {
         }
         setLoading(false);
         return;
-      } catch {
+      } catch (err) {
+        const reason = err instanceof Error && !err.message.includes('fetch') ? err.message : "IA en ligne injoignable.";
         setConversation(prev => [
           ...prev,
           {
             role: 'assistant',
-            content: "Impossible de joindre l'API cloud. Bascule sur l'analyse locale :",
+            content: `${reason} Je passe à l'analyse locale :`,
           },
         ]);
       }
@@ -278,10 +280,10 @@ export function AIScreen() {
         if (tasks.length > 0) {
           setParsedTasks(tasks.map(t => ({ ...t, _selected: true })));
         }
-      } catch {
+      } catch (err) {
         setConversation(prev => [
           ...prev,
-          { role: 'assistant', content: "Erreur lors de l'analyse de l'image via l'API." },
+          { role: 'assistant', content: err instanceof Error ? err.message : "Erreur lors de l'analyse de l'image." },
         ]);
       }
       setLoading(false);
