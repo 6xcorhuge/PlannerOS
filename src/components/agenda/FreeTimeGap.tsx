@@ -9,9 +9,11 @@ import { formatDuration } from '@/lib/dateUtils';
 interface FreeTimeGapProps {
   slot: FreeTimeSlot;
   density: 'complete' | 'simplified' | 'minimal';
+  /** Créneau qui commence maintenant (juste sous la barre de l'heure actuelle) */
+  current?: boolean;
 }
 
-export function FreeTimeGap({ slot, density }: FreeTimeGapProps) {
+export function FreeTimeGap({ slot, density, current = false }: FreeTimeGapProps) {
   const { openCreateModal, selectedDate, settings } = useAppStore(
     useShallow(state => ({
       openCreateModal: state.openCreateModal,
@@ -60,12 +62,12 @@ export function FreeTimeGap({ slot, density }: FreeTimeGapProps) {
         <div className="flex items-center gap-1.5 text-xs">
           <Clock size={13} style={{ color: 'var(--text-secondary)' }} />
           <span style={{ color: 'var(--text-secondary)' }}>
-            {isLong ? 'Rêve grand avec' : 'Il te restera'}{' '}
+            {current ? 'Il te reste' : isLong ? 'Rêve grand avec' : 'Il te restera'}{' '}
           </span>
           <span className="font-semibold" style={{ color: settings.accentColor }}>
             {durationLabel}
           </span>
-          {!isLong && (
+          {(current || !isLong) && (
             <span style={{ color: 'var(--text-secondary)' }}> de libre</span>
           )}
         </div>

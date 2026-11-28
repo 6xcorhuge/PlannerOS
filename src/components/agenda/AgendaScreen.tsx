@@ -237,17 +237,37 @@ export function AgendaScreen() {
   const allDayOrUnscheduled = dayTasks.filter(t => t.startTime === null || t.isAllDay);
   const isTodaySelected = selectedDate === todayStr;
 
+  // Aujourd'hui, les créneaux libres s'adaptent à l'heure : un créneau déjà
+  // passé disparaît, celui en cours ne compte que le temps qu'il reste.
+  const displayItems = useMemo(() => {
+    if (!isTodaySelected) return timelineItems;
+    const fromMinutes = Math.ceil(nowMinutes / 5) * 5; // arrondi aux 5 min suivantes
+    return timelineItems.flatMap((item): typeof timelineItems => {
+      if (item.type === 'task') return [item];
+      const { slot } = item;
+      if (slot.endMinutes <= fromMinutes) return [];
+      if (slot.startMinutes >= fromMinutes) return [item];
+      const durationMinutes = slot.endMinutes - fromMinutes;
+      if (durationMinutes < 15) return [];
+      return [{
+        type: 'free' as const,
+        slot: { ...slot, startMinutes: fromMinutes, startTime: minutesToTime(fromMinutes), durationMinutes },
+      }];
+    });
+  }, [timelineItems, isTodaySelected, nowMinutes]);
+
   // Position de la barre « maintenant » : juste avant le premier élément qui
   // commence après l'heure actuelle (ou en fin de liste si tout est passé).
   const nowInsertIndex = useMemo(() => {
-    const idx = timelineItems.findIndex(item => {
+    const idx = displayItems.findIndex(item => {
       const start = item.type === 'task'
         ? timeToMinutes(item.task.startTime!)
         : item.slot.startMinutes;
-      return start > nowMinutes;
+      // Un créneau libre qui démarre maintenant passe juste sous la barre
+      return item.type === 'task' ? start > nowMinutes : start >= nowMinutes;
     });
-    return idx === -1 ? timelineItems.length : idx;
-  }, [timelineItems, nowMinutes]);
+    return idx === -1 ? displayItems.length : idx;
+  }, [displayItems, nowMinutes]);
 
   // À l'ouverture d'aujourd'hui, faire défiler jusqu'à l'heure actuelle
   useEffect(() => {
@@ -380,7 +400,7 @@ export function AgendaScreen() {
           )}
 
           {/* Liste chronologique */}
-          {timelineItems.length === 0 && allDayOrUnscheduled.length === 0 ? (
+          {displayItems.length === 0 && allDayOrUnscheduled.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 px-8 text-center">
               <div
                 className="mb-4 h-20 w-20 rounded-full flex items-center justify-center"
@@ -397,7 +417,7 @@ export function AgendaScreen() {
             </div>
           ) : (
             <div className="pt-2">
-              {timelineItems.map((item, index) => (
+              {displayItems.map((item, index) => (
                 <Fragment key={item.type === 'task' ? item.task.id : `free-${index}`}>
                   {isTodaySelected && index === nowInsertIndex && (
                     <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
@@ -413,11 +433,12 @@ export function AgendaScreen() {
                     <FreeTimeGap
                       slot={item.slot}
                       density={settings.displayDensity}
+                      current={isTodaySelected && index === nowInsertIndex}
                     />
                   )}
                 </Fragment>
               ))}
-              {isTodaySelected && nowInsertIndex === timelineItems.length && (
+              {isTodaySelected && nowInsertIndex === displayItems.length && (
                 <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
               )}
             </div>
