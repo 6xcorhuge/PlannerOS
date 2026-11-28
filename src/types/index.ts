@@ -57,6 +57,7 @@ export interface AppSettings {
   language: 'fr' | 'en';
   morningPlanEnabled: boolean;
   overdueRemindersEnabled: boolean;
+  pushEnabled: boolean;
   energyMonitorEnabled: boolean;
   dailyEnergyBudget: number;
   nlpEnabled: boolean;

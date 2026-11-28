@@ -173,15 +173,17 @@ async function tryFetchICS(url: string): Promise<string | null> {
 
 /**
  * Importe un flux .ics depuis une URL (webcal:// ou https://)
- * Essaie le proxy local Vite (/api/ics-proxy), puis direct, puis proxy CORS public.
+ * Essaie le proxy de l'app (/api/ics-proxy), puis un accès direct.
  */
 export async function importICSFromURL(rawUrl: string, customColor?: string): Promise<TaskItem[]> {
   const normalizedUrl = normalizeICSUrl(rawUrl);
 
+  // Proxy de l'app (fonction Vercel en production, middleware Vite en local),
+  // puis accès direct si le calendrier autorise le CORS. Plus de proxy public
+  // tiers : l'adresse d'un calendrier privé ne doit pas fuiter.
   const candidates = [
     `/api/ics-proxy?url=${encodeURIComponent(normalizedUrl)}`,
     normalizedUrl,
-    `https://api.allorigins.win/raw?url=${encodeURIComponent(normalizedUrl)}`,
   ];
 
   for (const endpoint of candidates) {

@@ -78,7 +78,7 @@ const defaultDraft = (): TaskDraft => ({
   color: '#3B82F6',
   icon: 'CheckCircle2',
   recurrence: 'none',
-  alerts: [],
+  alerts: [0], // rappel « au début » par défaut : essentiel pour un public TDAH
   energyLevel: 1,
   subtasks: [],
 });
@@ -338,7 +338,8 @@ export const useAppStore = create<AppState>()(
 
     exportData: () => {
       const { tasks, settings } = get();
-      const data = { tasks, settings, exportedAt: new Date().toISOString() };
+      // La clé API n'est pas exportée : le fichier peut être partagé sans risque
+      const data = { tasks, settings: { ...settings, apiKey: '' }, exportedAt: new Date().toISOString() };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -356,7 +357,14 @@ export const useAppStore = create<AppState>()(
         set({ tasks: data.tasks });
       }
       if (data.settings) {
-        const merged = { ...DEFAULT_SETTINGS, ...data.settings };
+        const current = get().settings;
+        const merged = {
+          ...DEFAULT_SETTINGS,
+          ...data.settings,
+          // Propres à cet appareil : on garde la clé API et l'état des notifications
+          apiKey: data.settings.apiKey || current.apiKey,
+          pushEnabled: current.pushEnabled,
+        };
         await saveSettings(merged);
         set({ settings: merged });
         document.documentElement.style.setProperty('--accent-color', merged.accentColor);

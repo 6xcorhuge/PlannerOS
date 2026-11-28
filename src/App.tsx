@@ -11,6 +11,7 @@ import { RescheduleScreen } from '@/components/reschedule/RescheduleScreen';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { TaskModal } from '@/components/task/TaskModal';
 import { FocusTimer } from '@/components/focus/FocusTimer';
+import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 import { importICSFromURL } from '@/lib/icsParser';
@@ -51,7 +52,7 @@ export function App() {
           color: guessColor(addTitle),
           icon: guessIcon(addTitle),
           recurrence: 'none',
-          alerts: [],
+          alerts: time ? [0] : [],
           energyLevel: 1,
           subtasks: [],
           source: 'user',
@@ -118,6 +119,9 @@ export function App() {
           <RescheduleScreen onClose={() => setRescheduleOpen(false)} />
         )}
       </AnimatePresence>
+
+      {/* Rappels des tâches (bandeau, son, notification) */}
+      <ReminderCenter />
 
       {/* Minuteur Focus plein écran */}
       <AnimatePresence>

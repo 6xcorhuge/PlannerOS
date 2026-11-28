@@ -15,6 +15,7 @@ import { parseICS, importICSFromURL, normalizeICSUrl } from '@/lib/icsParser';
 import { getCyclePhase, toLocalDateStr, generateId } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 import { PresentationPreview } from './PresentationPreview';
+import { PushSettingsCard } from './PushSettingsCard';
 import type { SoundPreset, AppIconTheme, DisplayDensity, TaskItem } from '@/types';
 
 type SubPage =
@@ -167,19 +168,6 @@ export function SettingsScreen() {
   const flashStatus = (msg: string) => {
     setStatusMsg(msg);
     setTimeout(() => setStatusMsg(null), 3500);
-  };
-
-  const handleRequestNotifications = async () => {
-    if (!('Notification' in window)) {
-      flashStatus('Notifications Web non supportées sur ce navigateur.');
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    flashStatus(
-      perm === 'granted'
-        ? 'Notifications autorisées !'
-        : 'Permission refusée par le navigateur.'
-    );
   };
 
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -580,15 +568,7 @@ export function SettingsScreen() {
             <>
               {renderSubHeader('Notifications & Alertes')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
-                <button
-                  type="button"
-                  onClick={() => void handleRequestNotifications()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-semibold text-white"
-                  style={{ backgroundColor: settings.accentColor }}
-                >
-                  <Bell size={18} />
-                  Autoriser les notifications système
-                </button>
+                <PushSettingsCard onStatus={flashStatus} />
 
                 <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>

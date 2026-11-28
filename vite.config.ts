@@ -78,7 +78,7 @@ export default defineConfig({
     icsProxyPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'icons/*.png', 'icons/*.svg'],
+      includeAssets: ['icons/*.png', 'icons/*.svg', 'push-sw.js'],
       manifest: {
         name: 'Routine – Planificateur Pro',
         short_name: 'Routine',
@@ -109,6 +109,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Gestion des événements push / clic sur notification
+        importScripts: ['push-sw.js'],
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {

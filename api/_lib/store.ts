@@ -1,0 +1,181 @@
+// Stockage des abonnements push et des rappels à envoyer.
+// Production : Upstash Redis (variables créées par l'intégration Vercel ↔ Upstash).
+// Développement local (hors Vercel) : stockage en mémoire, perdu au redémarrage.
+import { Redis } from '@upstash/redis';
+
+export interface StoredSubscription {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+export interface StoredReminder {
+  id: string;
+  fireAt: number;
+  title: string;
+  body: string;
+}
+
+export interface DueReminder {
+  subId: string;
+  subscription: StoredSubscription | null;
+  reminder: StoredReminder | null;
+}
+
+export interface VapidKeyPair {
+  publicKey: string;
+  privateKey: string;
+}
+
+export interface PushStore {
+  getVapid(): Promise<VapidKeyPair | null>;
+  /** Enregistre les clés seulement si aucune n'existe ; renvoie les clés en place. */
+  initVapid(keys: VapidKeyPair): Promise<VapidKeyPair>;
+  saveSubscription(subId: string, sub: StoredSubscription): Promise<void>;
+  deleteSubscription(subId: string): Promise<void>;
+  replaceReminders(subId: string, reminders: StoredReminder[]): Promise<void>;
+  /** Retire atomiquement et renvoie les rappels arrivés à échéance. */
+  claimDue(now: number, limit: number): Promise<DueReminder[]>;
+}
+
+const SUB_TTL_SECONDS = 60 * 60 * 24 * 45; // abonnement oublié après 45 j sans synchro
+
+const key = {
+  vapid: 'planneros:vapid',
+  sub: (id: string) => `planneros:sub:${id}`,
+  rem: (id: string) => `planneros:rem:${id}`,
+  due: 'planneros:due',
+};
+
+function dueMember(subId: string, reminderId: string): string {
+  return `${subId}|${reminderId}`;
+}
+
+function splitMember(member: string): [string, string] {
+  const i = member.indexOf('|');
+  return [member.slice(0, i), member.slice(i + 1)];
+}
+
+class RedisStore implements PushStore {
+  constructor(private redis: Redis) {}
+
+  async getVapid() {
+    return (await this.redis.get<VapidKeyPair>(key.vapid)) ?? null;
+  }
+
+  async initVapid(keys: VapidKeyPair) {
+    await this.redis.set(key.vapid, keys, { nx: true });
+    return (await this.getVapid()) ?? keys;
+  }
+
+  async saveSubscription(subId: string, sub: StoredSubscription) {
+    await this.redis.set(key.sub(subId), sub, { ex: SUB_TTL_SECONDS });
+  }
+
+  async deleteSubscription(subId: string) {
+    await this.replaceReminders(subId, []);
+    await this.redis.del(key.sub(subId));
+  }
+
+  async replaceReminders(subId: string, reminders: StoredReminder[]) {
+    const oldIds = await this.redis.hkeys(key.rem(subId));
+    const tx = this.redis.multi();
+    if (oldIds.length > 0) {
+      tx.zrem(key.due, ...oldIds.map(id => dueMember(subId, id)));
+    }
+    tx.del(key.rem(subId));
+    if (reminders.length > 0) {
+      tx.hset(key.rem(subId), Object.fromEntries(reminders.map(r => [r.id, r])));
+      tx.expire(key.rem(subId), SUB_TTL_SECONDS);
+      const [first, ...rest] = reminders.map(r => ({ score: r.fireAt, member: dueMember(subId, r.id) }));
+      tx.zadd(key.due, first, ...rest);
+    }
+    await tx.exec();
+  }
+
+  async claimDue(now: number, limit: number) {
+    const members = await this.redis.zrange<string[]>(key.due, 0, now, {
+      byScore: true,
+      offset: 0,
+      count: limit,
+    });
+    const result: DueReminder[] = [];
+
+    for (const member of members) {
+      // zrem renvoie 1 pour un seul appelant : évite les doublons si deux
+      // déclenchements du cron se chevauchent
+      const removed = await this.redis.zrem(key.due, member);
+      if (removed !== 1) continue;
+      const [subId, reminderId] = splitMember(member);
+      const [reminder, subscription] = await Promise.all([
+        this.redis.hget<StoredReminder>(key.rem(subId), reminderId),
+        this.redis.get<StoredSubscription>(key.sub(subId)),
+      ]);
+      await this.redis.hdel(key.rem(subId), reminderId);
+      result.push({ subId, reminder: reminder ?? null, subscription: subscription ?? null });
+    }
+    return result;
+  }
+}
+
+class MemoryStore implements PushStore {
+  private vapid: VapidKeyPair | null = null;
+  private subs = new Map<string, StoredSubscription>();
+  private rems = new Map<string, Map<string, StoredReminder>>();
+
+  async getVapid() {
+    return this.vapid;
+  }
+
+  async initVapid(keys: VapidKeyPair) {
+    this.vapid ??= keys;
+    return this.vapid;
+  }
+
+  async saveSubscription(subId: string, sub: StoredSubscription) {
+    this.subs.set(subId, sub);
+  }
+
+  async deleteSubscription(subId: string) {
+    this.subs.delete(subId);
+    this.rems.delete(subId);
+  }
+
+  async replaceReminders(subId: string, reminders: StoredReminder[]) {
+    this.rems.set(subId, new Map(reminders.map(r => [r.id, r])));
+  }
+
+  async claimDue(now: number, limit: number) {
+    const result: DueReminder[] = [];
+    for (const [subId, map] of this.rems) {
+      for (const [id, reminder] of map) {
+        if (result.length >= limit) return result;
+        if (reminder.fireAt > now) continue;
+        map.delete(id);
+        result.push({ subId, reminder, subscription: this.subs.get(subId) ?? null });
+      }
+    }
+    return result;
+  }
+}
+
+let store: PushStore | null = null;
+
+export class StoreNotConfiguredError extends Error {}
+
+export function getStore(): PushStore {
+  if (store) return store;
+
+  const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
+
+  if (url && token) {
+    store = new RedisStore(new Redis({ url, token }));
+  } else if (!process.env.VERCEL) {
+    store = new MemoryStore();
+  } else {
+    throw new StoreNotConfiguredError(
+      'Base Upstash Redis non connectée : ajoute-la dans Vercel > Storage, puis redéploie.'
+    );
+  }
+  return store;
+}

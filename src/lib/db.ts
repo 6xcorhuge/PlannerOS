@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   language: 'fr',
   morningPlanEnabled: true,
   overdueRemindersEnabled: true,
+  pushEnabled: false,
   energyMonitorEnabled: true,
   dailyEnergyBudget: 12,
   nlpEnabled: true,

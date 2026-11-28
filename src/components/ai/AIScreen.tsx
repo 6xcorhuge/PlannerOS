@@ -348,7 +348,7 @@ export function AIScreen() {
         color: task.color ?? settings.accentColor,
         icon: task.icon ?? 'CheckCircle2',
         recurrence: task.recurrence ?? 'none',
-        alerts: [],
+        alerts: task.startTime ? [0] : [],
         energyLevel: 1,
         subtasks: [],
         source: 'ai',
