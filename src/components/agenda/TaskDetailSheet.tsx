@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { addDays, parseISO } from 'date-fns';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
-  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight
+  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
@@ -12,6 +12,8 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
+import { breakdownTask } from '@/lib/breakdown';
+import { generateId } from '@/lib/dateUtils';
 
 interface TaskDetailSheetProps {
   task: TaskItem | null;
@@ -61,11 +63,14 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const { vibrateMedium, vibrateError } = useHaptics();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
+  const [splitting, setSplitting] = useState(false);
+  const [splitNote, setSplitNote] = useState<string | null>(null);
 
   // Réinitialiser les confirmations quand on ouvre une autre tâche
   useEffect(() => {
     setConfirmDelete(false);
     setPending(null);
+    setSplitNote(null);
   }, [task?.id]);
 
   if (!task) return null;
@@ -178,6 +183,23 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const handleFocus = () => {
     startFocus(liveTask.id, occurrenceDate);
     onClose();
+  };
+
+  const handleBreakdown = async () => {
+    setSplitting(true);
+    vibrateMedium();
+    const { steps, source } = await breakdownTask(
+      liveTask.title, liveTask.notes, liveTask.durationMinutes, settings.apiKey, settings.apiProvider
+    );
+    const existing = new Set(liveTask.subtasks.map(s => s.title.toLowerCase()));
+    const added = steps
+      .filter(title => !existing.has(title.toLowerCase()))
+      .map(title => ({ id: generateId(), title, completed: false }));
+    await updateTask(liveTask.id, { subtasks: [...liveTask.subtasks, ...added] });
+    setSplitNote(source === 'ai'
+      ? `${added.length} étapes proposées par l'IA. Supprime celles qui ne servent pas via Modifier.`
+      : `${added.length} étapes suggérées. Ajoute une clé API (Paramètres › Avancé) pour un découpage sur mesure.`);
+    setSplitting(false);
   };
 
   const handleSubtaskToggle = async (subtask: SubTask) => {
@@ -405,6 +427,26 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     ))}
                   </div>
                 </div>
+              )}
+
+              {/* Découpage en petites étapes */}
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.98 }}
+                disabled={splitting}
+                onClick={() => void handleBreakdown()}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 min-h-[46px] disabled:opacity-60"
+                style={{ backgroundColor: `${liveTask.color}20`, border: `1px dashed ${liveTask.color}70` }}
+              >
+                <Sparkles size={16} style={{ color: liveTask.color }} />
+                <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {splitting ? 'Découpage…' : liveTask.subtasks.length > 0 ? 'Ajouter des étapes' : 'Découper en petites étapes'}
+                </span>
+              </motion.button>
+              {splitNote && (
+                <p className="mt-2 text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                  {splitNote}
+                </p>
               )}
 
               {/* Actions */}
