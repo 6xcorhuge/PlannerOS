@@ -1,6 +1,5 @@
-// Composant partagé de résolution dynamique des icônes Lucide
-import type { ComponentType } from 'react';
-import * as LucideIcons from 'lucide-react';
+// Composant partagé d'affichage d'une icône de tâche à partir de son nom
+import { TASK_ICONS } from '@/lib/icons';
 
 interface DynamicIconProps {
   name: string;
@@ -10,13 +9,6 @@ interface DynamicIconProps {
   className?: string;
 }
 
-type LucideComponent = ComponentType<{
-  size?: number;
-  color?: string;
-  strokeWidth?: number;
-  className?: string;
-}>;
-
 export function DynamicIcon({
   name,
   size = 20,
@@ -24,7 +16,6 @@ export function DynamicIcon({
   strokeWidth = 2,
   className,
 }: DynamicIconProps) {
-  const iconsMap = LucideIcons as unknown as Record<string, LucideComponent | undefined>;
-  const IconComponent = iconsMap[name] ?? LucideIcons.Circle;
+  const IconComponent = TASK_ICONS[name] ?? TASK_ICONS.Circle;
   return <IconComponent size={size} color={color} strokeWidth={strokeWidth} className={className} />;
 }

@@ -12,7 +12,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playNotificationSound } from '@/lib/audio';
 import { parseICS, importICSFromURL, normalizeICSUrl } from '@/lib/icsParser';
-import { getCyclePhase, toLocalDateStr, generateId } from '@/lib/dateUtils';
+import { getCyclePhase, toLocalDateStr, generateId, getTasksForDate } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 import { PresentationPreview } from './PresentationPreview';
 import { PushSettingsCard } from './PushSettingsCard';
@@ -84,7 +84,6 @@ function SettingsRow({
   iconBg,
   label,
   value,
-  proBadge,
   onClick,
   isLast = false,
 }: {
@@ -92,7 +91,6 @@ function SettingsRow({
   iconBg: string;
   label: string;
   value?: React.ReactNode;
-  proBadge?: boolean;
   onClick: () => void;
   isLast?: boolean;
 }) {
@@ -114,14 +112,6 @@ function SettingsRow({
       <span className="flex-1 text-[15px] font-medium" style={{ color: 'var(--text-primary)' }}>
         {label}
       </span>
-      {proBadge && (
-        <span
-          className="rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wide"
-          style={{ backgroundColor: 'var(--bg-secondary)', color: '#10B981' }}
-        >
-          ★ PRO ACTIF
-        </span>
-      )}
       {value && (
         <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>
           {value}
@@ -308,7 +298,8 @@ export function SettingsScreen() {
     flashStatus("Application réinitialisée avec les données de démo.");
   };
 
-  const todayTasks = tasks.filter(t => t.date === toLocalDateStr() && t.startTime);
+  // Inclut les tâches récurrentes du jour
+  const todayTasks = getTasksForDate(tasks, toLocalDateStr()).filter(t => t.startTime && !t.isAllDay);
   const firstMorningTask = [...todayTasks].sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''))[0];
   const shortcutUrlExample = `${window.location.origin}/?add=Acheter+du+pain&time=18:00`;
 
@@ -374,7 +365,7 @@ export function SettingsScreen() {
                 <SettingsRow
                   icon={RefreshCw}
                   iconBg="#F27979"
-                  label="Structured Cloud"
+                  label="Sauvegarde"
                   value="Local-first"
                   onClick={() => setSubPage('sync')}
                   isLast
@@ -427,7 +418,6 @@ export function SettingsScreen() {
                   icon={Forward}
                   iconBg="#FACC15"
                   label="Replanifier"
-                  proBadge
                   onClick={() => setSubPage('reschedule')}
                 />
                 <SettingsRow
@@ -457,7 +447,7 @@ export function SettingsScreen() {
                 <SettingsRow
                   icon={AlarmClock}
                   iconBg="#FB923C"
-                  label="Awake"
+                  label="Plan du matin"
                   value="Plan du matin"
                   onClick={() => setSubPage('awake')}
                 />
@@ -465,20 +455,18 @@ export function SettingsScreen() {
                   icon={Calendar}
                   iconBg="#F43F5E"
                   label="Calendriers (.ics)"
-                  proBadge
                   onClick={() => setSubPage('calendars')}
                 />
                 <SettingsRow
                   icon={ListChecks}
                   iconBg="#22C55E"
                   label="Rappels (Import masse)"
-                  proBadge
                   onClick={() => setSubPage('reminders')}
                 />
                 <SettingsRow
                   icon={Power}
                   iconBg="#818CF8"
-                  label="one sec (Mode Focus)"
+                  label="Mode Focus"
                   value="Lancer"
                   onClick={() => setSubPage('onesec')}
                 />
@@ -514,7 +502,7 @@ export function SettingsScreen() {
                   icon={Sparkles}
                   iconBg="#FACC15"
                   label="Nouveautés"
-                  value="v4.6.9 PRO"
+                  value="v2.0"
                   onClick={() => setSubPage('whatsnew')}
                   isLast
                 />
@@ -527,7 +515,7 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : SYNCHRONISATION === */}
           {subPage === 'sync' && (
             <>
-              {renderSubHeader('Structured Cloud & Sauvegarde')}
+              {renderSubHeader('Sauvegarde')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
                 <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
@@ -1131,7 +1119,7 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : AWAKE (PLAN DU MATIN) === */}
           {subPage === 'awake' && (
             <>
-              {renderSubHeader('Awake · Plan du matin')}
+              {renderSubHeader('Plan du matin')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
                 <div className="rounded-2xl p-5 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <div className="flex items-center gap-3">
@@ -1143,7 +1131,7 @@ export function SettingsScreen() {
                         {firstMorningTask ? `Réveil calé à ${firstMorningTask.startTime}` : 'Aucune tâche matinale'}
                       </h3>
                       <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                        {firstMorningTask ? firstMorningTask.title : 'Ajoute une tâche pour synchroniser Awake'}
+                        {firstMorningTask ? firstMorningTask.title : 'Ajoute une tâche ce matin pour la voir ici'}
                       </p>
                     </div>
                   </div>
@@ -1291,7 +1279,7 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : ONE SEC (MODE FOCUS) === */}
           {subPage === 'onesec' && (
             <>
-              {renderSubHeader('one sec · Mode Focus')}
+              {renderSubHeader('Mode Focus')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-3">
                 <p className="text-sm px-1" style={{ color: 'var(--text-secondary)' }}>
                   Choisis une tâche pour lancer immédiatement le minuteur avec exercice de respiration :
@@ -1327,7 +1315,7 @@ export function SettingsScreen() {
                     Pont URL Raccourcis iOS / Siri
                   </h4>
                   <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                    Crée un Raccourci Apple « Ajouter à Routine » avec l'action « Ouvrir l'URL » vers ce lien pour ajouter des tâches à la voix via Siri :
+                    Crée un Raccourci Apple « Ajouter à PlannerOS » avec l'action « Ouvrir l'URL » vers ce lien pour ajouter des tâches à la voix via Siri :
                   </p>
                   <div
                     className="rounded-xl p-3 text-xs break-all font-mono"
@@ -1365,12 +1353,15 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : NOUVEAUTÉS === */}
           {subPage === 'whatsnew' && (
             <>
-              {renderSubHeader('Nouveautés · v4.6.9 PRO')}
+              {renderSubHeader('Nouveautés · v2.0')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-3">
                 {[
-                  { title: '100 % des fonctions PRO incluses', desc: 'Alertes multiples, IA multimodale, Replanifier par swipe, Calendriers .ics et Rappels en masse sans abonnement.' },
-                  { title: 'Mode Sombre OLED & Thèmes dynamiques', desc: 'Couleurs d\'accentuation personnalisables, modes Complet / Simplifié / Minimaliste et police OpenDyslexic.' },
-                  { title: 'Local-First & Hors-ligne', desc: 'Toutes tes données restent sur ton appareil dans IndexedDB avec export JSON en un clic.' },
+                  { title: 'Rappels et notifications', desc: 'Les alertes sonnent enfin, même app fermée. Plan du matin, rappel « c\'est fait ? » après une tâche et point du soir.' },
+                  { title: 'Tâches récurrentes', desc: 'Modifie, décale ou supprime une seule occurrence sans toucher au reste de la série.' },
+                  { title: 'Mode Focus', desc: 'Minuteur exact même écran verrouillé. Compare le temps prévu au temps réel et propose des durées plus réalistes.' },
+                  { title: 'Découper une tâche', desc: 'Transforme une tâche floue en petites étapes de quelques minutes.' },
+                  { title: 'Agenda', desc: 'La barre de l\'heure actuelle avance et le temps libre restant s\'adapte à l\'heure.' },
+                  { title: 'Plus rapide', desc: 'L\'app charge deux fois moins de code au démarrage.' },
                 ].map(item => (
                   <div key={item.title} className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
                     <h4 className="text-sm font-bold mb-1" style={{ color: 'var(--text-primary)' }}>{item.title}</h4>

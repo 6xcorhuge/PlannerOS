@@ -1,13 +1,14 @@
 // Racine de l'application Routine (clone complet Structured PWA)
-import { useEffect } from 'react';
+import { useEffect, lazy, Suspense } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { AgendaScreen } from '@/components/agenda/AgendaScreen';
 import { InboxScreen } from '@/components/inbox/InboxScreen';
-import { AIScreen } from '@/components/ai/AIScreen';
-import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { RescheduleScreen } from '@/components/reschedule/RescheduleScreen';
+// Écrans secondaires chargés à la demande : l'agenda s'affiche plus vite
+const AIScreen = lazy(() => import('@/components/ai/AIScreen').then(m => ({ default: m.AIScreen })));
+const SettingsScreen = lazy(() => import('@/components/settings/SettingsScreen').then(m => ({ default: m.SettingsScreen })));
+const RescheduleScreen = lazy(() => import('@/components/reschedule/RescheduleScreen').then(m => ({ default: m.RescheduleScreen })));
 import { BottomNav } from '@/components/layout/BottomNav';
 import { TaskModal } from '@/components/task/TaskModal';
 import { FocusTimer } from '@/components/focus/FocusTimer';
@@ -78,7 +79,7 @@ export function App() {
         }
       }
     });
-  }, [initialize, addTask, importTasksBulk]);
+  }, [initialize, addTask, importTasksBulk, setRescheduleOpen]);
 
   // Application dynamique du thème et de la police sur <html>
   useEffect(() => {
@@ -109,8 +110,10 @@ export function App() {
       <main className="flex-1 h-full overflow-hidden">
         {activeTab === 'inbox' && <InboxScreen />}
         {activeTab === 'agenda' && <AgendaScreen />}
-        {activeTab === 'ai' && <AIScreen />}
-        {activeTab === 'settings' && <SettingsScreen />}
+        <Suspense fallback={null}>
+          {activeTab === 'ai' && <AIScreen />}
+          {activeTab === 'settings' && <SettingsScreen />}
+        </Suspense>
       </main>
 
       {/* Barre de navigation flottante + FAB */}
@@ -122,7 +125,9 @@ export function App() {
       {/* Replanification par swipe cards */}
       <AnimatePresence>
         {rescheduleOpen && (
-          <RescheduleScreen onClose={() => setRescheduleOpen(false)} />
+          <Suspense fallback={null}>
+            <RescheduleScreen onClose={() => setRescheduleOpen(false)} />
+          </Suspense>
         )}
       </AnimatePresence>
 

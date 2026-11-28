@@ -612,7 +612,7 @@ export function TaskModal() {
                     {/* Alertes Multiples PRO */}
                     <div>
                       <h4 className="flex items-center gap-2 text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
-                        <Bell size={12} /> Alertes multiples (PRO)
+                        <Bell size={12} /> Rappels
                       </h4>
                       <div className="flex gap-2 flex-wrap">
                         {ALERT_PRESETS.map(preset => {

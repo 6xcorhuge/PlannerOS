@@ -385,10 +385,10 @@ export function AIScreen() {
           </div>
           <div>
             <h1 className="text-[26px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
-              Structured IA
+              Assistant IA
             </h1>
             <span className="text-[11px] font-semibold" style={{ color: settings.accentColor }}>
-              ★ PRO DÉBLOQUÉ · {settings.apiKey ? `Cloud (${settings.apiProvider})` : 'NLP Local'}
+              {settings.apiKey ? `IA en ligne (${settings.apiProvider === 'openai' ? 'OpenAI' : 'Gemini'})` : 'Analyse locale, sans clé API'}
             </span>
           </div>
         </div>
