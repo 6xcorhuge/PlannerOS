@@ -188,17 +188,28 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const handleBreakdown = async () => {
     setSplitting(true);
     vibrateMedium();
+    // Les étapes déjà cochées sont gardées ; les autres sont remplacées
+    const done = liveTask.subtasks.filter(st => st.completed);
     const { steps, source } = await breakdownTask(
-      liveTask.title, liveTask.notes, liveTask.durationMinutes, settings.apiKey, settings.apiProvider
+      {
+        title: liveTask.title,
+        notes: liveTask.notes,
+        durationMinutes: liveTask.durationMinutes,
+        profile: settings.aiProfile,
+        doneSteps: done.map(st => st.title),
+      },
+      settings.apiKey,
+      settings.apiProvider
     );
-    const existing = new Set(liveTask.subtasks.map(s => s.title.toLowerCase()));
-    const added = steps
-      .filter(title => !existing.has(title.toLowerCase()))
+    const doneTitles = new Set(done.map(st => st.title.toLowerCase()));
+    const fresh = steps
+      .filter(title => !doneTitles.has(title.toLowerCase()))
       .map(title => ({ id: generateId(), title, completed: false }));
-    await updateTask(liveTask.id, { subtasks: [...liveTask.subtasks, ...added] });
+    await updateTask(liveTask.id, { subtasks: [...done, ...fresh] });
     setSplitNote(source === 'ai'
-      ? `${added.length} étapes proposées par l'IA. Supprime celles qui ne servent pas via Modifier.`
-      : `${added.length} étapes suggérées. Ajoute une clé API (Paramètres › Avancé) pour un découpage sur mesure.`);
+      ? `${fresh.length} étapes proposées par l'IA${settings.aiProfile.trim() ? ' selon ton profil' : ''}.` +
+        (settings.aiProfile.trim() ? '' : " Décris ton niveau et tes objectifs dans l'onglet IA › Mon profil pour des étapes sur mesure.")
+      : `${fresh.length} étapes suggérées. Ajoute une clé API (Paramètres › Avancé) pour un découpage sur mesure.`);
     setSplitting(false);
   };
 
@@ -440,7 +451,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               >
                 <Sparkles size={16} style={{ color: liveTask.color }} />
                 <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  {splitting ? 'Découpage…' : liveTask.subtasks.length > 0 ? 'Ajouter des étapes' : 'Découper en petites étapes'}
+                  {splitting ? 'Découpage…' : liveTask.subtasks.length > 0 ? 'Refaire les étapes' : 'Découper en petites étapes'}
                 </span>
               </motion.button>
               {splitNote && (

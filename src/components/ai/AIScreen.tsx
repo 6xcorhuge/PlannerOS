@@ -5,11 +5,13 @@ import { Sparkles, Mic, Send, Plus, Image as ImageIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { parseNLPMessage } from '@/lib/nlp';
-import { toLocalDateStr } from '@/lib/dateUtils';
+import { toLocalDateStr, getTasksForDate, minutesToTime, timeToMinutes, generateId } from '@/lib/dateUtils';
+import { addDays } from 'date-fns';
 import { useHaptics } from '@/hooks/useHaptics';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { NLPResult } from '@/types';
 import { askAI } from '@/lib/aiModels';
+import { AIProfileField } from './AIProfileField';
 
 interface SpeechRecognitionResultLike {
   0?: { transcript?: string };
@@ -59,12 +61,13 @@ interface ParsedTask extends NLPResult {
 }
 
 export function AIScreen() {
-  const { settings, addTask, selectedDate, setRescheduleOpen } = useAppStore(
+  const { settings, addTask, selectedDate, setRescheduleOpen, tasks } = useAppStore(
     useShallow(state => ({
       settings: state.settings,
       addTask: state.addTask,
       selectedDate: state.selectedDate,
       setRescheduleOpen: state.setRescheduleOpen,
+      tasks: state.tasks,
     }))
   );
   const { vibrateMedium, vibrateSuccess } = useHaptics();
@@ -82,6 +85,7 @@ export function AIScreen() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [voiceTip, setVoiceTip] = useState<string | null>(null);
+  const [showProfile, setShowProfile] = useState(false);
 
   const callAIAPI = async (
     message: string,
@@ -92,15 +96,35 @@ export function AIScreen() {
     const today = new Date();
     const todayStr = toLocalDateStr(today);
     const weekday = today.toLocaleDateString('fr-FR', { weekday: 'long' });
+    // Contexte pour un planning sur mesure : profil, agenda des 14 prochains
+    // jours (pour éviter les conflits) et fin de la conversation (suivi)
+    const upcoming = Array.from({ length: 14 }, (_, i) => toLocalDateStr(addDays(today, i)))
+      .flatMap(d => getTasksForDate(tasks, d)
+        .filter(t => t.startTime && !t.isAllDay)
+        .map(t => `${d} ${t.startTime}-${minutesToTime(timeToMinutes(t.startTime!) + t.durationMinutes)} ${t.title}`))
+      .slice(0, 60);
+    const history = conversation.slice(-6)
+      .map(m => `${m.role === 'user' ? 'Utilisateur' : 'Assistant'} : ${m.content}`)
+      .join('\n');
+
     const prompt =
-      `Tu es un assistant de planification pour une personne TDAH. Nous sommes le ${weekday} ${todayStr}` +
+      `Tu es un coach de planification pour une personne TDAH. Nous sommes le ${weekday} ${todayStr}, il est ${minutesToTime(today.getHours() * 60 + today.getMinutes())}` +
       ` ; le jour affiché dans l'agenda est le ${selectedDate}.\n` +
-      `Réponds UNIQUEMENT en JSON : {"reply":"résumé en 1 ou 2 phrases","tasks":[{"title":"titre court",` +
-      `"date":"YYYY-MM-DD","startTime":"HH:mm","durationMinutes":30,"recurrence":"none"}]}.\n` +
-      `Règles : titres courts en français commençant par un verbe ou un nom d'activité ; blocs de 15 à 90 min ;` +
-      ` si la demande couvre plusieurs jours ou semaines, mets une tâche par séance avec sa date` +
-      ` (pas de tâche le jour même si l'heure est déjà passée) ; recurrence parmi none, daily, weekdays, weekly, monthly,` +
-      ` à n'utiliser que pour une habitude sans fin ; 60 tâches maximum.\n` +
+      (settings.aiProfile.trim()
+        ? `Profil de l'utilisateur (à respecter : niveau, matériel, horaires, objectifs) :\n${settings.aiProfile.trim()}\n`
+        : '') +
+      (upcoming.length ? `Déjà prévu dans son agenda (ne pas chevaucher) :\n${upcoming.join('\n')}\n` : '') +
+      (history ? `Échanges précédents :\n${history}\n` : '') +
+      `Réponds UNIQUEMENT en JSON : {"reply":"résumé en 1 ou 2 phrases","tasks":[{"title":"titre court et précis",` +
+      `"date":"YYYY-MM-DD","startTime":"HH:mm","durationMinutes":30,"recurrence":"none",` +
+      `"notes":"objectif de la séance en une phrase","subtasks":["étape concrète"]}]}.\n` +
+      `Règles :\n` +
+      `- Titres précis et différents entre eux (ex. « Haut du corps : pompes et tractions », pas « Séance 1 »).\n` +
+      `- subtasks : 3 à 8 étapes concrètes et personnalisées au profil, dans l'ordre. Pour le sport : exercice, séries × répétitions` +
+      ` (ou durée) et repos, adaptés au niveau, avec une progression d'une séance à l'autre. Pas d'étapes génériques (« boire de l'eau »).\n` +
+      `- Blocs de 15 à 90 min ; une tâche par séance avec sa date si la demande couvre plusieurs jours ;` +
+      ` jamais dans le passé ; respecte les horaires du profil et laisse des jours de repos pour le sport.\n` +
+      `- recurrence parmi none, daily, weekdays, weekly, monthly, seulement pour une habitude sans fin ; 40 tâches maximum.\n` +
       `Demande : ${message || 'Extrais les tâches visibles sur cette image et planifie-les.'}`;
 
     let image: { mimeType: string; base64: string } | undefined;
@@ -118,7 +142,7 @@ export function AIScreen() {
         const RECURRENCES = ['none', 'daily', 'weekdays', 'weekly', 'monthly'];
         const enriched = (parsed.tasks ?? [])
           .filter(t => typeof t.title === 'string' && t.title.trim())
-          .slice(0, 60)
+          .slice(0, 40)
           .map(t => {
             const local = parseNLPMessage(t.title)[0];
             const validTime = typeof t.startTime === 'string' && /^\d{2}:\d{2}$/.test(t.startTime);
@@ -131,6 +155,11 @@ export function AIScreen() {
               icon: local?.icon ?? 'CheckCircle2',
               color: local?.color ?? settings.accentColor,
               recurrence: RECURRENCES.includes(t.recurrence ?? '') ? t.recurrence : 'none',
+              notes: typeof t.notes === 'string' ? t.notes.slice(0, 300) : undefined,
+              subtasks: Array.isArray(t.subtasks)
+                ? t.subtasks.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+                    .map(x => x.trim().slice(0, 100)).slice(0, 10)
+                : undefined,
             };
           });
         return { reply: parsed.reply ?? 'Voici ta proposition de planning :', tasks: enriched };
@@ -337,7 +366,7 @@ export function AIScreen() {
     for (const task of selected) {
       await addTask({
         title: task.title,
-        notes: '',
+        notes: task.notes ?? '',
         date: task.date ?? selectedDate ?? toLocalDateStr(),
         startTime: task.startTime ?? null,
         durationMinutes: task.durationMinutes ?? 45,
@@ -349,7 +378,7 @@ export function AIScreen() {
         recurrence: task.recurrence ?? 'none',
         alerts: task.startTime ? [0] : [],
         energyLevel: 1,
-        subtasks: [],
+        subtasks: (task.subtasks ?? []).map(title => ({ id: generateId(), title, completed: false })),
         source: 'ai',
       });
     }
@@ -393,6 +422,23 @@ export function AIScreen() {
         <p className="text-sm mt-2" style={{ color: 'var(--text-secondary)' }}>
           Salut ! Quel est ton programme aujourd'hui ?
         </p>
+        {settings.apiKey && (
+          <button
+            type="button"
+            onClick={() => setShowProfile(v => !v)}
+            className="mt-2 rounded-full px-3 py-1.5 text-xs font-semibold"
+            style={{ backgroundColor: `${settings.accentColor}22`, color: settings.accentColor }}
+          >
+            {settings.aiProfile.trim()
+              ? (showProfile ? 'Fermer mon profil' : '👤 Mon profil IA')
+              : '👤 Décris ton niveau et tes objectifs pour des plans sur mesure'}
+          </button>
+        )}
+        {showProfile && (
+          <div className="mt-2 space-y-2 rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-card)' }}>
+            <AIProfileField autoFocus={!settings.aiProfile.trim()} />
+          </div>
+        )}
       </div>
 
       {/* Zone conversation */}
@@ -523,6 +569,11 @@ export function AIScreen() {
                       {task.startTime ?? 'Sans heure'} · {task.durationMinutes ?? 45} min
                       {task.recurrence && task.recurrence !== 'none' ? ' · ↻' : ''}
                     </span>
+                    {task.subtasks && task.subtasks.length > 0 && (
+                      <span className="mt-0.5 block text-[11px] leading-snug line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
+                        {task.subtasks.join(' · ')}
+                      </span>
+                    )}
                   </div>
 
                   <div

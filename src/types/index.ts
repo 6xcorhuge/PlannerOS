@@ -80,6 +80,7 @@ export interface AppSettings {
   includeRecurringInReschedule: boolean;
   includeAllDayInReschedule: boolean;
   apiKey: string;
+  aiProfile: string; // ce que l'IA doit savoir (niveau, objectifs, matériel, horaires)
   apiProvider: 'openai' | 'gemini';
   cycleEnabled: boolean;
   cycleLastPeriodStart: string | null; // YYYY-MM-DD
@@ -107,6 +108,8 @@ export interface NLPResult {
   recurrence?: TaskRecurrence;
   icon?: string;
   color?: string;
+  notes?: string;
+  subtasks?: string[]; // étapes proposées par l'IA (exercices, séries…)
 }
 
 // État de la tâche en cours de création/édition dans la modale

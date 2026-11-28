@@ -17,6 +17,7 @@ import { guessIcon, guessColor } from '@/lib/nlp';
 import { PresentationPreview } from './PresentationPreview';
 import { PushSettingsCard } from './PushSettingsCard';
 import { SyncSettingsCard } from './SyncSettingsCard';
+import { AIProfileField } from '@/components/ai/AIProfileField';
 import type { SoundPreset, AppIconTheme, DisplayDensity, TaskItem } from '@/types';
 
 type SubPage =
@@ -862,6 +863,14 @@ export function SettingsScreen() {
                     className="w-full rounded-xl px-3 py-2.5 outline-none"
                     style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                   />
+                </div>
+
+                {/* Profil utilisé par l'IA pour personnaliser plannings et étapes */}
+                <div className="rounded-2xl p-4 space-y-2" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
+                    Ce que l'IA doit savoir sur toi
+                  </h4>
+                  <AIProfileField />
                 </div>
 
                 {/* Calendrier & Langue */}

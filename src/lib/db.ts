@@ -30,6 +30,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   includeRecurringInReschedule: false,
   includeAllDayInReschedule: false,
   apiKey: '',
+  aiProfile: '',
   apiProvider: 'gemini',
   cycleEnabled: false,
   cycleLastPeriodStart: null,

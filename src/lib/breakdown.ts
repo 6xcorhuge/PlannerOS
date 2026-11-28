@@ -109,18 +109,33 @@ export function breakdownLocal(title: string): string[] {
   return template?.steps ?? DEFAULT_STEPS;
 }
 
+export interface BreakdownContext {
+  title: string;
+  notes?: string;
+  durationMinutes: number;
+  /** Profil de l'utilisateur (niveau, matériel, objectifs…) */
+  profile?: string;
+  /** Étapes déjà faites : l'IA propose la suite sans les répéter */
+  doneSteps?: string[];
+}
+
 async function breakdownWithAI(
-  title: string,
-  notes: string | undefined,
-  durationMinutes: number,
+  ctx: BreakdownContext,
   apiKey: string,
   provider: 'openai' | 'gemini'
 ): Promise<string[]> {
   const prompt =
-    `Découpe cette tâche en 3 à 6 étapes concrètes pour une personne TDAH. ` +
-    `Chaque étape commence par un verbe, tient en moins de 8 mots et dure 5 à 15 min ; ` +
-    `la première doit être très facile (moins de 2 min). Durée totale prévue : ${durationMinutes} min. ` +
-    `Tâche : « ${title} »${notes ? `. Notes : ${notes}` : ''}. ` +
+    `Tu aides une personne TDAH à passer à l'action. Découpe cette tâche en 3 à 8 étapes concrètes, dans l'ordre.\n` +
+    `Tâche : « ${ctx.title} » (durée prévue : ${ctx.durationMinutes} min).\n` +
+    (ctx.notes ? `Notes de la tâche : ${ctx.notes}\n` : '') +
+    (ctx.profile?.trim() ? `Profil de l'utilisateur (à respecter : niveau, matériel, objectifs) :\n${ctx.profile.trim()}\n` : '') +
+    (ctx.doneSteps?.length ? `Déjà fait (ne pas répéter) : ${ctx.doneSteps.join(' ; ')}\n` : '') +
+    `Règles :\n` +
+    `- Étapes spécifiques au sujet et personnalisées au profil, jamais génériques (pas de « boire de l'eau » ni « mettre sa tenue »` +
+    ` sauf si le profil indique que démarrer est difficile).\n` +
+    `- Sport : exercice précis + séries × répétitions (ou durée) + repos, adaptés au niveau ; échauffement et retour au calme courts.\n` +
+    `- Travail, études, administratif : actions observables (ouvrir, écrire, envoyer…) avec le livrable de chaque étape.\n` +
+    `- Chaque étape tient en moins de 12 mots ; la somme respecte la durée prévue.\n` +
     `Réponds uniquement en JSON : {"steps":["..."]}`;
 
   const raw = await askAI(provider, apiKey, prompt, { json: true });
@@ -130,25 +145,23 @@ async function breakdownWithAI(
   if (!Array.isArray(steps)) throw new Error('Réponse invalide');
   return steps
     .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-    .map(s => s.trim().slice(0, 80))
+    .map(s => s.trim().slice(0, 100))
     .slice(0, 8);
 }
 
 /** IA si une clé est configurée (repli local en cas d'échec), sinon modèles locaux. */
 export async function breakdownTask(
-  title: string,
-  notes: string | undefined,
-  durationMinutes: number,
+  ctx: BreakdownContext,
   apiKey: string,
   provider: 'openai' | 'gemini'
 ): Promise<BreakdownResult> {
   if (apiKey) {
     try {
-      const steps = await breakdownWithAI(title, notes, durationMinutes, apiKey, provider);
+      const steps = await breakdownWithAI(ctx, apiKey, provider);
       if (steps.length > 0) return { steps, source: 'ai' };
     } catch {
       // Repli sur les modèles locaux
     }
   }
-  return { steps: breakdownLocal(title), source: 'local' };
+  return { steps: breakdownLocal(ctx.title), source: 'local' };
 }
