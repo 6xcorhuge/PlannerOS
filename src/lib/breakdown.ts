@@ -1,4 +1,4 @@
-import { OPENAI_MODEL, GEMINI_URL } from './aiModels';
+import { askAI } from './aiModels';
 
 // Découpage d'une tâche floue en petites étapes concrètes (« ranger l'appart »
 // → 5 actions de quelques minutes). Avec une clé API : IA ; sinon modèles locaux.
@@ -123,34 +123,7 @@ async function breakdownWithAI(
     `Tâche : « ${title} »${notes ? `. Notes : ${notes}` : ''}. ` +
     `Réponds uniquement en JSON : {"steps":["..."]}`;
 
-  let raw = '';
-  if (provider === 'openai') {
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: OPENAI_MODEL,
-        messages: [{ role: 'user', content: prompt }],
-        max_completion_tokens: 2000,
-        response_format: { type: 'json_object' },
-      }),
-    });
-    if (!res.ok) throw new Error('OpenAI');
-    const data = await res.json() as { choices?: Array<{ message: { content: string } }> };
-    raw = data.choices?.[0]?.message?.content ?? '';
-  } else {
-    const res = await fetch(
-      GEMINI_URL,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-      }
-    );
-    if (!res.ok) throw new Error('Gemini');
-    const data = await res.json() as { candidates?: Array<{ content: { parts: Array<{ text: string }> } }> };
-    raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-  }
+  const raw = await askAI(provider, apiKey, prompt, { json: true });
 
   const json = raw.match(/\{[\s\S]*\}/)?.[0];
   const steps = json ? (JSON.parse(json) as { steps?: unknown }).steps : null;

@@ -9,7 +9,7 @@ import { toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { NLPResult } from '@/types';
-import { OPENAI_MODEL, GEMINI_URL, describeApiError } from '@/lib/aiModels';
+import { askAI } from '@/lib/aiModels';
 
 interface SpeechRecognitionResultLike {
   0?: { transcript?: string };
@@ -87,79 +87,50 @@ export function AIScreen() {
     provider: 'openai' | 'gemini',
     imageBase64?: string
   ): Promise<{ reply: string; tasks: NLPResult[] }> => {
-    const systemPrompt =
-      'Tu es un assistant de planification en français. Réponds en JSON strict: {"reply":"conseil court","tasks":[{"title":"...","startTime":"HH:mm","durationMinutes":30}]}.';
+    const today = new Date();
+    const todayStr = toLocalDateStr(today);
+    const weekday = today.toLocaleDateString('fr-FR', { weekday: 'long' });
+    const prompt =
+      `Tu es un assistant de planification pour une personne TDAH. Nous sommes le ${weekday} ${todayStr}` +
+      ` ; le jour affiché dans l'agenda est le ${selectedDate}.\n` +
+      `Réponds UNIQUEMENT en JSON : {"reply":"résumé en 1 ou 2 phrases","tasks":[{"title":"titre court",` +
+      `"date":"YYYY-MM-DD","startTime":"HH:mm","durationMinutes":30,"recurrence":"none"}]}.\n` +
+      `Règles : titres courts en français commençant par un verbe ou un nom d'activité ; blocs de 15 à 90 min ;` +
+      ` si la demande couvre plusieurs jours ou semaines, mets une tâche par séance avec sa date` +
+      ` (pas de tâche le jour même si l'heure est déjà passée) ; recurrence parmi none, daily, weekdays, weekly, monthly,` +
+      ` à n'utiliser que pour une habitude sans fin ; 60 tâches maximum.\n` +
+      `Demande : ${message || 'Extrais les tâches visibles sur cette image et planifie-les.'}`;
 
-    let rawText = '';
-
-    if (provider === 'openai') {
-      const userContent = imageBase64
-        ? [
-            { type: 'text', text: message || 'Extrais les tâches de cette image et planifie-les.' },
-            { type: 'image_url', image_url: { url: imageBase64 } },
-          ]
-        : message;
-
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: OPENAI_MODEL,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userContent },
-          ],
-          max_completion_tokens: 2000,
-        }),
-      });
-      if (!response.ok) throw new Error(await describeApiError(response, 'openai'));
-      const data = await response.json() as { choices?: Array<{ message: { content: string } }> };
-      rawText = data.choices?.[0]?.message?.content ?? '';
-    } else {
-      const parts: Array<{ text?: string; inline_data?: { mime_type: string; data: string } }> = [
-        { text: `${systemPrompt}\nDemande utilisateur: ${message}` },
-      ];
-      if (imageBase64) {
-        const [meta, b64] = imageBase64.split(',');
-        const mime = meta.match(/data:(.*?);/)?.[1] ?? 'image/jpeg';
-        if (b64) parts.push({ inline_data: { mime_type: mime, data: b64 } });
-      }
-
-      const response = await fetch(
-        GEMINI_URL,
-        {
-          method: 'POST',
-          // Clé dans un en-tête plutôt que dans l'URL (qui finit dans les journaux)
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-          body: JSON.stringify({ contents: [{ parts }] }),
-        }
-      );
-      if (!response.ok) throw new Error(await describeApiError(response, 'gemini'));
-      const data = await response.json() as {
-        candidates?: Array<{ content: { parts: Array<{ text: string }> } }>;
-      };
-      rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    let image: { mimeType: string; base64: string } | undefined;
+    if (imageBase64) {
+      const [meta, b64] = imageBase64.split(',');
+      if (b64) image = { mimeType: meta.match(/data:(.*?);/)?.[1] ?? 'image/jpeg', base64: b64 };
     }
+
+    const rawText = await askAI(provider, apiKey, prompt, { json: true, image });
 
     const jsonMatch = rawText.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       try {
         const parsed = JSON.parse(jsonMatch[0]) as { reply?: string; tasks?: NLPResult[] };
-        const enriched = (parsed.tasks ?? []).map(t => {
-          const local = parseNLPMessage(t.title)[0];
-          return {
-            title: t.title,
-            startTime: t.startTime ?? local?.startTime,
-            durationMinutes: t.durationMinutes ?? local?.durationMinutes ?? 45,
-            date: t.date ?? selectedDate,
-            icon: t.icon ?? local?.icon ?? 'CheckCircle2',
-            color: t.color ?? local?.color ?? settings.accentColor,
-            recurrence: t.recurrence ?? 'none',
-          };
-        });
+        const RECURRENCES = ['none', 'daily', 'weekdays', 'weekly', 'monthly'];
+        const enriched = (parsed.tasks ?? [])
+          .filter(t => typeof t.title === 'string' && t.title.trim())
+          .slice(0, 60)
+          .map(t => {
+            const local = parseNLPMessage(t.title)[0];
+            const validTime = typeof t.startTime === 'string' && /^\d{2}:\d{2}$/.test(t.startTime);
+            const validDate = typeof t.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date);
+            return {
+              title: t.title.trim().slice(0, 80),
+              startTime: validTime ? t.startTime : local?.startTime,
+              durationMinutes: Number(t.durationMinutes) > 0 ? Math.min(Number(t.durationMinutes), 600) : 45,
+              date: validDate ? t.date : selectedDate,
+              icon: local?.icon ?? 'CheckCircle2',
+              color: local?.color ?? settings.accentColor,
+              recurrence: RECURRENCES.includes(t.recurrence ?? '') ? t.recurrence : 'none',
+            };
+          });
         return { reply: parsed.reply ?? 'Voici ta proposition de planning :', tasks: enriched };
       } catch {
         // Fallback texte brut
@@ -223,7 +194,10 @@ export function AIScreen() {
         },
       ]);
     } else {
-      const tasks = parseNLPMessage(userMessage);
+      // Une « tâche » sans heure qui reprend toute la phrase n'aide pas : on l'écarte
+      const tasks = parseNLPMessage(userMessage).filter(
+        t => t.startTime || t.title.split(/\s+/).length <= 6
+      );
       if (tasks.length > 0) {
         setParsedTasks(tasks.map(t => ({ ...t, _selected: true })));
         setConversation(prev => [
@@ -238,7 +212,9 @@ export function AIScreen() {
           ...prev,
           {
             role: 'assistant',
-            content: 'Essaie par exemple : "Sport à 8h pendant 45min, puis réunion à 10h30 et courses à 18h".',
+            content: settings.apiKey
+              ? "Je n'ai pas pu préparer de planning sans l'IA en ligne. Réessaie dans un instant, ou liste tes tâches avec leurs heures : « Sport à 8h pendant 45min, réunion à 10h30, courses à 18h »."
+              : "Sans clé API, je comprends les listes avec horaires, par exemple : « Sport à 8h pendant 45min, réunion à 10h30, courses à 18h ». Pour des demandes libres (« un programme sur 2 semaines »), ajoute une clé Gemini gratuite dans Paramètres › Avancé.",
           },
         ]);
       }
@@ -521,7 +497,11 @@ export function AIScreen() {
                       {task.title}
                     </span>
                     <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      {task.date && task.date !== selectedDate
+                        ? `${new Date(`${task.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} · `
+                        : ''}
                       {task.startTime ?? 'Sans heure'} · {task.durationMinutes ?? 45} min
+                      {task.recurrence && task.recurrence !== 'none' ? ' · ↻' : ''}
                     </span>
                   </div>
 

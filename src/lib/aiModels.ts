@@ -1,17 +1,26 @@
-// Modèles d'IA utilisés (en un seul endroit pour suivre les mises à jour des fournisseurs).
-// Gemini : alias « latest » qui suit automatiquement le dernier modèle Flash
-// (gemini-2.0-flash a été arrêté par Google le 1er juin 2026).
-// OpenAI : gpt-4o-mini est arrêté le 14 janvier 2027 ; gpt-5.4-mini le remplace.
-export const OPENAI_MODEL = 'gpt-5.4-mini';
-export const GEMINI_MODEL = 'gemini-flash-latest';
+// Appels aux IA (Gemini / OpenAI) avec réessai et modèles de secours.
+// Les modèles sont regroupés ici pour suivre facilement les mises à jour des fournisseurs :
+// - Gemini : alias « latest » qui suivent automatiquement les derniers modèles
+//   (gemini-2.0-flash a été arrêté par Google le 1er juin 2026)
+// - OpenAI : gpt-4o-mini est arrêté le 14 janvier 2027 ; gpt-5.4-mini le remplace
+export const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+export const OPENAI_MODELS = ['gpt-5.4-mini', 'gpt-4o-mini'];
 
-export const GEMINI_URL =
-  `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+type Provider = 'openai' | 'gemini';
+
+// Surcharge (503), limite de débit (429) ou erreur passagère (500) : on réessaie
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+const RETRY_DELAY_MS = 1200;
+
+export class AIError extends Error {}
+
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /** Transforme une réponse d'erreur des API en message compréhensible. */
-export async function describeApiError(res: Response, provider: 'openai' | 'gemini'): Promise<string> {
+async function describeApiError(res: Response, provider: Provider): Promise<string> {
   const name = provider === 'openai' ? 'OpenAI' : 'Gemini';
   if (res.status === 401 || res.status === 403) return `Clé API ${name} refusée : vérifie-la dans Paramètres › Avancé.`;
+  if (res.status === 503) return `${name} est saturé en ce moment. Réessaie dans une minute.`;
   if (res.status === 429) return `Quota ${name} atteint (trop de requêtes ou crédit épuisé).`;
   const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
   const detail = body?.error?.message;
@@ -19,4 +28,78 @@ export async function describeApiError(res: Response, provider: 'openai' | 'gemi
     return `Clé API ${name} invalide : vérifie-la dans Paramètres › Avancé.`;
   }
   return `Erreur ${name} (${res.status})${detail ? ` : ${detail.slice(0, 120)}` : ''}`;
+}
+
+/** Essaie chaque modèle (2 tentatives chacun) jusqu'à obtenir une réponse. */
+async function withFallback(
+  provider: Provider,
+  models: string[],
+  request: (model: string) => Promise<Response>
+): Promise<Response> {
+  let lastError = '';
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await request(model);
+      if (res.ok) return res;
+      lastError = await describeApiError(res, provider);
+      // Clé invalide, requête mal formée… : inutile de réessayer
+      if (!RETRYABLE.has(res.status) && res.status !== 404) throw new AIError(lastError);
+      if (res.status === 404) break; // modèle introuvable : passer au suivant
+      await wait(RETRY_DELAY_MS * (attempt + 1));
+    }
+  }
+  throw new AIError(lastError || 'IA en ligne indisponible.');
+}
+
+export interface ImageInput {
+  mimeType: string;
+  base64: string; // sans le préfixe data:
+}
+
+/** Envoie un prompt (et éventuellement une image) et renvoie le texte de la réponse. */
+export async function askAI(
+  provider: Provider,
+  apiKey: string,
+  prompt: string,
+  options: { json?: boolean; image?: ImageInput } = {}
+): Promise<string> {
+  if (provider === 'openai') {
+    const content = options.image
+      ? [
+          { type: 'text', text: prompt },
+          { type: 'image_url', image_url: { url: `data:${options.image.mimeType};base64,${options.image.base64}` } },
+        ]
+      : prompt;
+    const res = await withFallback('openai', OPENAI_MODELS, model =>
+      fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content }],
+          max_completion_tokens: 4000,
+          ...(options.json ? { response_format: { type: 'json_object' } } : {}),
+        }),
+      })
+    );
+    const data = await res.json() as { choices?: Array<{ message: { content: string } }> };
+    return data.choices?.[0]?.message?.content ?? '';
+  }
+
+  const parts: Array<{ text?: string; inline_data?: { mime_type: string; data: string } }> = [{ text: prompt }];
+  if (options.image) parts.push({ inline_data: { mime_type: options.image.mimeType, data: options.image.base64 } });
+
+  const res = await withFallback('gemini', GEMINI_MODELS, model =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      // Clé dans un en-tête plutôt que dans l'URL (qui finit dans les journaux)
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        contents: [{ parts }],
+        ...(options.json ? { generationConfig: { responseMimeType: 'application/json' } } : {}),
+      }),
+    })
+  );
+  const data = await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+  return data.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
 }
