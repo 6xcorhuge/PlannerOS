@@ -1,7 +1,7 @@
 // Onglet IA – assistant planification multimodal (texte, voix, scanner image) + API cloud optionnelle
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Mic, MicOff, Send, Plus, Image as ImageIcon } from 'lucide-react';
+import { Sparkles, Mic, Send, Plus, Image as ImageIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { parseNLPMessage } from '@/lib/nlp';
@@ -24,7 +24,7 @@ interface SpeechRecognitionInstance {
   continuous: boolean;
   interimResults: boolean;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
@@ -80,6 +80,8 @@ export function AIScreen() {
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [voiceTip, setVoiceTip] = useState<string | null>(null);
 
   const callAIAPI = async (
     message: string,
@@ -171,7 +173,7 @@ export function AIScreen() {
         setLoading(false);
         return;
       } catch (err) {
-        const reason = err instanceof Error && !err.message.includes('fetch') ? err.message : "IA en ligne injoignable.";
+        const reason = err instanceof Error && !/fetch|load failed/i.test(err.message) ? err.message : 'IA en ligne injoignable.';
         setConversation(prev => [
           ...prev,
           {
@@ -268,27 +270,34 @@ export function AIScreen() {
     e.target.value = '';
   };
 
+  // Dictée : dans une app installée sur l'écran d'accueil d'iPhone, Apple ne
+  // fournit pas la reconnaissance vocale web. On bascule alors sur la dictée
+  // du clavier iOS (touche micro), qui fonctionne partout.
+  const showKeyboardDictationTip = (message?: string) => {
+    textareaRef.current?.focus();
+    setVoiceTip(message ?? 'Touche le micro 🎤 du clavier pour dicter ta demande.');
+    window.setTimeout(() => setVoiceTip(null), 7000);
+  };
+
   const handleVoice = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
     const win = window as unknown as {
       webkitSpeechRecognition?: SpeechRecognitionCtor;
       SpeechRecognition?: SpeechRecognitionCtor;
     };
-    const SpeechRecognitionClass = win.webkitSpeechRecognition ?? win.SpeechRecognition;
+    const SpeechRecognitionClass = win.SpeechRecognition ?? win.webkitSpeechRecognition;
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
-    if (!SpeechRecognitionClass) {
-      setConversation(prev => [
-        ...prev,
-        {
-          role: 'assistant',
-          content: "La dictée vocale Web Speech n'est pas prise en charge sur ce navigateur.",
-        },
-      ]);
-      return;
-    }
-
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
+    if (!SpeechRecognitionClass || (isIOS && isStandalone)) {
+      showKeyboardDictationTip();
       return;
     }
 
@@ -296,18 +305,29 @@ export function AIScreen() {
     recognitionRef.current = recognition;
     recognition.lang = 'fr-FR';
     recognition.continuous = false;
-    recognition.interimResults = false;
+    recognition.interimResults = true;
 
+    const base = input.trim();
     recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript ?? '';
-      setInput(transcript);
-      setIsListening(false);
+      const transcript = Array.from(event.results).map(r => r[0]?.transcript ?? '').join(' ').trim();
+      setInput(base ? `${base} ${transcript}` : transcript);
     };
-    recognition.onerror = () => setIsListening(false);
+    recognition.onerror = (event) => {
+      setIsListening(false);
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        showKeyboardDictationTip("Micro refusé. Autorise-le dans les réglages, ou utilise le micro 🎤 du clavier.");
+      } else if (event.error !== 'aborted' && event.error !== 'no-speech') {
+        showKeyboardDictationTip();
+      }
+    };
     recognition.onend = () => setIsListening(false);
 
-    recognition.start();
-    setIsListening(true);
+    try {
+      recognition.start();
+      setIsListening(true);
+    } catch {
+      showKeyboardDictationTip();
+    }
   };
 
   const handleAddAll = async () => {
@@ -542,9 +562,15 @@ export function AIScreen() {
 
       {/* Zone de saisie au-dessus de la barre flottante */}
       <div
-        className="flex-shrink-0 px-4 pb-24 pt-2"
-        style={{ backgroundColor: 'var(--bg-app)' }}
+        className="flex-shrink-0 px-4 pt-2"
+        // Au-dessus de la barre de navigation et du bouton + (zone sûre de l'iPhone comprise)
+        style={{ backgroundColor: 'var(--bg-app)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 104px)' }}
       >
+        {voiceTip && (
+          <p className="mb-2 rounded-xl px-3 py-2 text-xs" style={{ backgroundColor: `${settings.accentColor}22`, color: 'var(--text-primary)' }}>
+            {voiceTip}
+          </p>
+        )}
         <input
           ref={fileInputRef}
           type="file"
@@ -572,6 +598,7 @@ export function AIScreen() {
           </motion.button>
 
           <textarea
+            ref={textareaRef}
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => {
@@ -580,7 +607,7 @@ export function AIScreen() {
                 void handleSend();
               }
             }}
-            placeholder="Raconte-moi tes projets..."
+            placeholder="Ta demande…"
             rows={1}
             className="flex-1 resize-none bg-transparent outline-none py-2 px-1"
             style={{ color: 'var(--text-primary)', maxHeight: '100px' }}
@@ -592,15 +619,13 @@ export function AIScreen() {
             onClick={handleVoice}
             className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
             style={{
-              backgroundColor: isListening ? `${settings.accentColor}30` : 'var(--bg-secondary)',
+              backgroundColor: isListening ? 'rgba(242, 121, 121, 0.2)' : 'var(--bg-secondary)',
             }}
-            aria-label="Dictée vocale"
+            animate={isListening ? { scale: [1, 1.12, 1] } : { scale: 1 }}
+            transition={isListening ? { repeat: Infinity, duration: 1 } : undefined}
+            aria-label={isListening ? 'Arrêter la dictée' : 'Dictée vocale'}
           >
-            {isListening ? (
-              <Mic size={18} style={{ color: settings.accentColor }} />
-            ) : (
-              <MicOff size={18} style={{ color: 'var(--text-secondary)' }} />
-            )}
+            <Mic size={18} style={{ color: isListening ? '#F27979' : 'var(--text-secondary)' }} />
           </motion.button>
 
           <motion.button

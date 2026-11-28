@@ -3,7 +3,9 @@
 // - Gemini : alias « latest » qui suivent automatiquement les derniers modèles
 //   (gemini-2.0-flash a été arrêté par Google le 1er juin 2026)
 // - OpenAI : gpt-4o-mini est arrêté le 14 janvier 2027 ; gpt-5.4-mini le remplace
-export const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+// Flash-Lite d'abord : bien plus rapide (un planning de 2 semaines peut dépasser
+// une minute avec Flash, et Safari coupe alors la connexion : « Load failed »)
+export const GEMINI_MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest'];
 export const OPENAI_MODELS = ['gpt-5.4-mini', 'gpt-4o-mini'];
 
 type Provider = 'openai' | 'gemini';
@@ -11,6 +13,8 @@ type Provider = 'openai' | 'gemini';
 // Surcharge (503), limite de débit (429) ou erreur passagère (500) : on réessaie
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
 const RETRY_DELAY_MS = 1200;
+// Au-delà, on abandonne la tentative et on passe au modèle suivant
+const REQUEST_TIMEOUT_MS = 45_000;
 
 export class AIError extends Error {}
 
@@ -34,12 +38,27 @@ async function describeApiError(res: Response, provider: Provider): Promise<stri
 async function withFallback(
   provider: Provider,
   models: string[],
-  request: (model: string) => Promise<Response>
+  request: (model: string, signal: AbortSignal) => Promise<Response>
 ): Promise<Response> {
+  const name = provider === 'openai' ? 'OpenAI' : 'Gemini';
   let lastError = '';
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await request(model);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      let res: Response;
+      try {
+        res = await request(model, controller.signal);
+      } catch (err) {
+        // Réseau coupé, délai dépassé (« Load failed » sur Safari) : modèle suivant
+        lastError = controller.signal.aborted
+          ? `${name} met trop de temps à répondre. Réessaie avec une demande plus courte.`
+          : `Connexion à ${name} interrompue. Vérifie ta connexion et réessaie.`;
+        if (!(err instanceof TypeError) && !controller.signal.aborted) throw err;
+        break;
+      } finally {
+        clearTimeout(timer);
+      }
       if (res.ok) return res;
       lastError = await describeApiError(res, provider);
       // Clé invalide, requête mal formée… : inutile de réessayer
@@ -70,9 +89,10 @@ export async function askAI(
           { type: 'image_url', image_url: { url: `data:${options.image.mimeType};base64,${options.image.base64}` } },
         ]
       : prompt;
-    const res = await withFallback('openai', OPENAI_MODELS, model =>
+    const res = await withFallback('openai', OPENAI_MODELS, (model, signal) =>
       fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
+        signal,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
           model,
@@ -89,9 +109,10 @@ export async function askAI(
   const parts: Array<{ text?: string; inline_data?: { mime_type: string; data: string } }> = [{ text: prompt }];
   if (options.image) parts.push({ inline_data: { mime_type: options.image.mimeType, data: options.image.base64 } });
 
-  const res = await withFallback('gemini', GEMINI_MODELS, model =>
+  const res = await withFallback('gemini', GEMINI_MODELS, (model, signal) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
+      signal,
       // Clé dans un en-tête plutôt que dans l'URL (qui finit dans les journaux)
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
