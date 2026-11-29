@@ -5,18 +5,14 @@
 // Corps : { code, since, changes: [{ id, updatedAt, task | null }] }
 // Réponse : { serverTime, records: [{ id, updatedAt, task | null }] } = tout ce
 // que le serveur a reçu depuis `since` (heure serveur du dernier échange).
-import { createHash } from 'node:crypto';
 import { handle, json, readJson } from './_lib/push.js';
 import { getStore, type SyncRecord } from './_lib/store.js';
+import { spaceId } from './_lib/space.js';
 
 const MAX_CHANGES = 3000;
 const MAX_RECORDS = 5000;
 const MAX_TASK_BYTES = 20_000;
 
-function spaceId(code: string): string {
-  // Le code n'est jamais stocké en clair
-  return createHash('sha256').update(`planneros-sync:${code}`).digest('hex').slice(0, 40);
-}
 
 interface Change {
   id: string;
