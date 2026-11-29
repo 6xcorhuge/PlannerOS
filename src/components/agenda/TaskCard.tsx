@@ -22,10 +22,9 @@ interface TaskCardProps {
 }
 
 function getCardHeight(durationMinutes: number, density: 'complete' | 'simplified' | 'minimal'): number {
-  if (density === 'minimal') return 56;
-  const minHeight = 62;
-  const pxPerMinute = 1.05;
-  return Math.min(240, Math.max(minHeight, durationMinutes * pxPerMinute));
+  if (density === 'minimal') return 44;
+  if (density === 'simplified') return Math.min(110, Math.max(54, durationMinutes * 0.5));
+  return Math.min(240, Math.max(62, durationMinutes * 1.05));
 }
 
 export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd }: TaskCardProps) {
@@ -60,7 +59,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
   }, [task.id, date, completing, toggleTaskComplete, vibrateSuccess, settings.soundEnabled, settings.soundPreset]);
 
   const cardHeight = getCardHeight(task.durationMinutes, density);
-  const showDuration = density === 'complete';
+  const showDuration = density !== 'minimal';
   const showNotes = density === 'complete' && Boolean(task.notes) && task.durationMinutes >= 45;
   const isICS = task.source === 'calendar_ics';
 
@@ -105,6 +104,52 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
           >
             <div className="flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
               <Check size={12} color="#FFFFFF" strokeWidth={3} />
+            </div>
+          </button>
+        </div>
+      </motion.div>
+    );
+  }
+
+  // Minimaliste : une ligne par tâche (heure · titre · case)
+  if (density === 'minimal') {
+    return (
+      <motion.div
+        layout
+        className="flex items-center gap-3 px-3 py-0.5 select-none"
+        style={{ opacity: isCompleted ? 0.58 : isPast ? 0.5 : 1 }}
+        onClick={() => onDetailOpen(task)}
+      >
+        <div className="w-11 flex-shrink-0 text-right">
+          <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+            {task.startTime ?? (task.isAllDay ? 'Jour' : '')}
+          </span>
+        </div>
+        <div
+          className="flex flex-1 items-center gap-2.5 rounded-xl pl-3 pr-1 min-w-0 cursor-pointer"
+          style={{ backgroundColor: 'var(--bg-secondary)', borderLeft: `3px solid ${task.color}`, minHeight: 44 }}
+        >
+          <DynamicIcon name={task.icon} size={15} color={task.color} />
+          <span
+            className="flex-1 truncate text-sm font-semibold"
+            style={{
+              color: isCompleted ? 'var(--text-secondary)' : 'var(--text-primary)',
+              textDecoration: isCompleted ? 'line-through' : 'none',
+            }}
+          >
+            {task.title}
+          </span>
+          <button
+            type="button"
+            onClick={handleComplete}
+            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
+            aria-label={isCompleted ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
+          >
+            <div
+              className="flex h-5 w-5 items-center justify-center rounded-full border-2"
+              style={{ borderColor: task.color, backgroundColor: isCompleted ? task.color : 'transparent' }}
+            >
+              {isCompleted && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
             </div>
           </button>
         </div>
@@ -158,14 +203,9 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
         whileTap={{ scale: 0.985 }}
       >
         <div className="flex flex-1 flex-col gap-0.5 overflow-hidden">
-          {/* Ligne horaire + récurrence + durée + énergie */}
-          {density !== 'minimal' && (
+          {/* Ligne durée + récurrence + énergie (l'heure est dans la colonne de gauche) */}
+          {(
             <div className="flex items-center gap-1.5 flex-wrap">
-              {task.startTime && (
-                <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                  {task.startTime}
-                </span>
-              )}
               {task.recurrence !== 'none' && (
                 <Repeat size={11} style={{ color: 'var(--text-secondary)' }} />
               )}

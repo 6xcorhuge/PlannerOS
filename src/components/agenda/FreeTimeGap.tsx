@@ -22,8 +22,8 @@ export function FreeTimeGap({ slot, density, current = false }: FreeTimeGapProps
     }))
   );
 
-  // En mode minimaliste ou simplifié, masquer les incitations de créneaux libres
-  if (density !== 'complete') return null;
+  // Minimaliste : pas de temps libre affiché
+  if (density === 'minimal') return null;
 
   const handleAddTask = () => {
     openCreateModal({
@@ -34,7 +34,35 @@ export function FreeTimeGap({ slot, density, current = false }: FreeTimeGapProps
   };
 
   const durationLabel = formatDuration(slot.durationMinutes);
-  const isLong = slot.durationMinutes >= 240;
+
+  // Simplifié : une fine ligne cliquable
+  if (density === 'simplified') {
+    return (
+      <div className="flex items-center gap-3 px-3 py-0.5">
+        <div className="w-11 flex-shrink-0" />
+        <div className="flex w-11 flex-shrink-0 justify-center">
+          <div className="h-7 border-l-2 border-dashed opacity-30" style={{ borderColor: 'var(--text-secondary)' }} />
+        </div>
+        <button
+          type="button"
+          onClick={handleAddTask}
+          className="flex flex-1 items-center gap-1.5 rounded-lg py-1.5 text-xs"
+          aria-label={`Ajouter une tâche dans ce créneau de ${durationLabel}`}
+        >
+          <Clock size={12} style={{ color: 'var(--text-secondary)' }} />
+          <span style={{ color: 'var(--text-secondary)' }}>{current ? 'Il te reste ' : ''}</span>
+          <span className="font-semibold" style={{ color: settings.accentColor }}>{durationLabel}</span>
+          <span style={{ color: 'var(--text-secondary)' }}>de libre</span>
+          <span
+            className="ml-1 flex h-5 w-5 items-center justify-center rounded-full"
+            style={{ backgroundColor: `${settings.accentColor}30` }}
+          >
+            <Plus size={12} color={settings.accentColor} strokeWidth={3} />
+          </span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <motion.div
@@ -63,14 +91,12 @@ export function FreeTimeGap({ slot, density, current = false }: FreeTimeGapProps
         <div className="flex items-center gap-1.5 text-xs">
           <Clock size={13} style={{ color: 'var(--text-secondary)' }} />
           <span style={{ color: 'var(--text-secondary)' }}>
-            {current ? 'Il te reste' : isLong ? 'Rêve grand avec' : 'Il te restera'}{' '}
+            {current ? 'Il te reste ' : ''}
           </span>
           <span className="font-semibold" style={{ color: settings.accentColor }}>
             {durationLabel}
           </span>
-          {(current || !isLong) && (
-            <span style={{ color: 'var(--text-secondary)' }}> de libre</span>
-          )}
+          <span style={{ color: 'var(--text-secondary)' }}> de libre</span>
         </div>
 
         <motion.button

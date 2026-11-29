@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Layers } from 'lucide-react';
-import type { TaskItem } from '@/types';
+import type { TaskItem, DisplayDensity } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
@@ -18,11 +18,13 @@ interface OverlapGroupProps {
   onDetailOpen: (task: TaskItem) => void;
   /** Créneau passé ou entièrement fait : cartes réduites et en retrait */
   compact?: boolean;
+  density?: DisplayDensity;
 }
 
 /** Hauteur selon la durée : une tâche de 15 min n'a pas besoin d'une grande carte */
-function cardMinHeight(durationMinutes: number, compact: boolean): number {
-  if (compact) return 56;
+function cardMinHeight(durationMinutes: number, compact: boolean, density: DisplayDensity): number {
+  if (density === 'minimal') return 44;
+  if (compact || density === 'simplified') return 56;
   if (durationMinutes <= 20) return 64;
   if (durationMinutes <= 45) return 78;
   return 92;
@@ -32,7 +34,8 @@ function isDone(task: TaskItem, date: string): boolean {
   return task.recurrence !== 'none' ? task.completedDates?.includes(date) ?? false : task.completed;
 }
 
-export function OverlapGroup({ tasks, date, onDetailOpen, compact = false }: OverlapGroupProps) {
+export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, density = 'complete' }: OverlapGroupProps) {
+  const minimal = density === 'minimal';
   const toggleTaskComplete = useAppStore(state => state.toggleTaskComplete);
   const settings = useAppStore(state => state.settings);
   const { vibrateSuccess } = useHaptics();
@@ -73,22 +76,24 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false }: Ove
                 layout
                 whileTap={{ scale: 0.97 }}
                 onClick={() => onDetailOpen(task)}
-                className="relative flex cursor-pointer flex-col gap-1 rounded-2xl p-2.5 select-none"
+                className={`relative flex cursor-pointer flex-col gap-1 select-none ${minimal ? 'rounded-xl px-2.5 py-1.5' : 'rounded-2xl p-2.5'}`}
                 style={{
                   backgroundColor: 'var(--bg-secondary)',
                   borderLeft: `4px solid ${task.color}`,
                   opacity: done ? 0.58 : compact ? 0.5 : 1,
-                  minHeight: cardMinHeight(task.durationMinutes, compact),
+                  minHeight: cardMinHeight(task.durationMinutes, compact, density),
                 }}
               >
-                <div className="flex items-center gap-1.5 pr-8">
-                  <DynamicIcon name={task.icon} size={15} color={task.color} />
-                  <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                    {task.startTime}–{end}
-                  </span>
-                </div>
+                {!minimal && (
+                  <div className="flex items-center gap-1.5 pr-8">
+                    <DynamicIcon name={task.icon} size={15} color={task.color} />
+                    <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                      {task.startTime}–{end}
+                    </span>
+                  </div>
+                )}
                 <span
-                  className="text-[13px] font-semibold leading-snug line-clamp-2"
+                  className={`text-[13px] font-semibold leading-snug pr-8 ${minimal ? 'truncate my-auto' : 'line-clamp-2'}`}
                   style={{
                     color: done ? 'var(--text-secondary)' : 'var(--text-primary)',
                     textDecoration: done ? 'line-through' : 'none',
@@ -102,7 +107,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false }: Ove
                     e.stopPropagation();
                     void complete(task);
                   }}
-                  className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full"
+                  className={`absolute right-1 flex h-9 w-9 items-center justify-center rounded-full ${minimal ? 'top-1/2 -translate-y-1/2' : 'top-1'}`} 
                   aria-label={done ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
                 >
                   <div

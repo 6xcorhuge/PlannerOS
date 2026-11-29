@@ -89,27 +89,48 @@ function DensitySelector({
     { value: 'minimal', label: 'Minimaliste', icon: Minus },
   ];
 
+  // Nom de la vue affiché brièvement au changement
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!flash) return;
+    const id = window.setTimeout(() => setFlash(null), 1300);
+    return () => window.clearTimeout(id);
+  }, [flash]);
+
   return (
-    <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-      {options.map(({ value, label, icon: Icon }) => {
-        const active = density === value;
-        return (
-          <motion.button
-            key={value}
-            type="button"
-            whileTap={{ scale: 0.88 }}
-            onClick={() => onChange(value)}
-            className="flex h-8 w-8 items-center justify-center rounded-lg"
-            style={{
-              backgroundColor: active ? accentColor : 'transparent',
-            }}
-            aria-label={label}
-            title={label}
+    <div className="relative">
+      <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+        {options.map(({ value, label, icon: Icon }) => {
+          const active = density === value;
+          return (
+            <motion.button
+              key={value}
+              type="button"
+              whileTap={{ scale: 0.88 }}
+              onClick={() => { onChange(value); setFlash(label); }}
+              className="flex h-8 w-8 items-center justify-center rounded-lg"
+              style={{ backgroundColor: active ? accentColor : 'transparent' }}
+              aria-label={label}
+              title={label}
+            >
+              <Icon size={14} color={active ? '#FFFFFF' : 'var(--text-secondary)'} />
+            </motion.button>
+          );
+        })}
+      </div>
+      <AnimatePresence>
+        {flash && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="pointer-events-none absolute right-0 top-full z-20 mt-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-lg"
+            style={{ backgroundColor: accentColor }}
           >
-            <Icon size={14} color={active ? '#FFFFFF' : 'var(--text-secondary)'} />
-          </motion.button>
-        );
-      })}
+            {flash === 'Complet' ? 'Vue complète' : flash === 'Simplifié' ? 'Vue simplifiée' : 'Vue minimaliste'}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -499,6 +520,7 @@ export function AgendaScreen() {
                       tasks={item.tasks}
                       date={selectedDate}
                       onDetailOpen={setSelectedTask}
+                      density={settings.displayDensity}
                       compact={
                         selectedDate < todayStr ||
                         (isTodaySelected && item.tasks.every(t =>
