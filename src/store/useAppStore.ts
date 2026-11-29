@@ -25,8 +25,13 @@ interface AppState {
   taskDraft: TaskDraft | null;
   taskModalStep: 1 | 2;
 
+  // Synchro entre appareils
+  syncStatus: SyncStatus;
+  setSyncStatus: (status: Partial<SyncStatus>) => void;
+
   // Focus mode
   focusTaskId: string | null;
+  focusDate: string | null; // date de l'occurrence en cours (tâches récurrentes)
   focusTimerActive: boolean;
 
   // Actions navigation
@@ -44,17 +49,21 @@ interface AppState {
   duplicateTask: (id: string) => Promise<void>;
   moveTaskToInbox: (id: string) => Promise<void>;
   rescheduleTask: (id: string, date: string, startTime: string | null) => Promise<void>;
+  /** Supprime une seule occurrence d'une tâche récurrente. */
+  excludeOccurrence: (id: string, date: string) => Promise<void>;
+  /** Sort une occurrence de sa série (tâche indépendante) en lui appliquant des modifications. */
+  detachOccurrence: (id: string, date: string, updates?: Partial<TaskItem>) => Promise<TaskItem | null>;
 
   // Actions modal
   openCreateModal: (prefill?: Partial<TaskDraft>) => void;
-  openEditModal: (task: TaskItem) => void;
+  openEditModal: (task: TaskItem, prefill?: Partial<TaskDraft>) => void;
   closeModal: () => void;
   setTaskDraft: (draft: Partial<TaskDraft>) => void;
   setModalStep: (step: 1 | 2) => void;
   saveTaskFromDraft: () => Promise<void>;
 
   // Actions Focus
-  startFocus: (taskId: string) => void;
+  startFocus: (taskId: string, date?: string) => void;
   stopFocus: () => void;
 
   // Actions paramètres
@@ -68,6 +77,12 @@ interface AppState {
   initialize: () => Promise<void>;
 }
 
+export interface SyncStatus {
+  state: 'off' | 'idle' | 'syncing' | 'error';
+  message: string | null;
+  lastSyncedAt: number | null;
+}
+
 const defaultDraft = (): TaskDraft => ({
   title: '',
   notes: '',
@@ -78,7 +93,7 @@ const defaultDraft = (): TaskDraft => ({
   color: '#3B82F6',
   icon: 'CheckCircle2',
   recurrence: 'none',
-  alerts: [],
+  alerts: [0], // rappel « au début » par défaut : essentiel pour un public TDAH
   energyLevel: 1,
   subtasks: [],
 });
@@ -95,7 +110,10 @@ export const useAppStore = create<AppState>()(
     taskModalOpen: false,
     taskDraft: null,
     taskModalStep: 1,
+    syncStatus: { state: 'off', message: null, lastSyncedAt: null },
+    setSyncStatus: (status) => set(state => ({ syncStatus: { ...state.syncStatus, ...status } })),
     focusTaskId: null,
+    focusDate: null,
     focusTimerActive: false,
 
     setActiveTab: (tab) => set({ activeTab: tab }),
@@ -146,6 +164,7 @@ export const useAppStore = create<AppState>()(
     deleteTask: async (id) => {
       const baseId = id.includes('__') ? id.split('__')[0] : id;
       await db.tasks.delete(baseId);
+      await db.deletions.put({ id: baseId, deletedAt: Date.now() });
       set(state => ({
         tasks: state.tasks.filter(t => t.id !== baseId),
       }));
@@ -216,6 +235,37 @@ export const useAppStore = create<AppState>()(
       }));
     },
 
+    excludeOccurrence: async (id, date) => {
+      const baseId = id.includes('__') ? id.split('__')[0] : id;
+      const task = get().tasks.find(t => t.id === baseId);
+      if (!task) return;
+      const excludedDates = [...new Set([...(task.excludedDates ?? []), date])];
+      await get().updateTask(baseId, { excludedDates });
+    },
+
+    detachOccurrence: async (id, date, updates = {}) => {
+      const baseId = id.includes('__') ? id.split('__')[0] : id;
+      const series = get().tasks.find(t => t.id === baseId);
+      if (!series) return null;
+
+      const occurrence: TaskItem = {
+        ...series,
+        id: generateId(),
+        date,
+        recurrence: 'none',
+        completed: series.completedDates?.includes(date) ?? false,
+        completedDates: [],
+        excludedDates: undefined,
+        subtasks: series.subtasks.map(s => ({ ...s, id: generateId() })),
+        createdAt: Date.now(),
+        ...updates,
+      };
+      await get().excludeOccurrence(baseId, date);
+      await db.tasks.add(occurrence);
+      set(state => ({ tasks: [...state.tasks, occurrence] }));
+      return occurrence;
+    },
+
     openCreateModal: (prefill) => {
       const { settings } = get();
       const draft: TaskDraft = {
@@ -226,7 +276,7 @@ export const useAppStore = create<AppState>()(
       set({ taskModalOpen: true, taskDraft: draft, taskModalStep: 1 });
     },
 
-    openEditModal: (task) => {
+    openEditModal: (task, prefill) => {
       const baseId = task.id.includes('__') ? task.id.split('__')[0] : task.id;
       const original = get().tasks.find(t => t.id === baseId) ?? task;
       const draft: TaskDraft = {
@@ -243,8 +293,11 @@ export const useAppStore = create<AppState>()(
         alerts: original.alerts,
         energyLevel: original.energyLevel,
         subtasks: original.subtasks,
+        ...prefill,
       };
-      set({ taskModalOpen: true, taskDraft: draft, taskModalStep: 1 });
+      // Avec un pré-remplissage (ex. « Planifier » depuis la Boîte), on ouvre
+      // directement l'étape date/heure.
+      set({ taskModalOpen: true, taskDraft: draft, taskModalStep: prefill ? 2 : 1 });
     },
 
     closeModal: () => {
@@ -313,8 +366,17 @@ export const useAppStore = create<AppState>()(
       get().closeModal();
     },
 
-    startFocus: (taskId) => set({ focusTaskId: taskId, focusTimerActive: true }),
-    stopFocus: () => set({ focusTaskId: null, focusTimerActive: false }),
+    startFocus: (taskId, date) => {
+      const baseId = taskId.includes('__') ? taskId.split('__')[0] : taskId;
+      const occurrenceDate = date ?? (taskId.includes('__') ? taskId.split('__')[1] : null);
+      const task = get().tasks.find(t => t.id === baseId);
+      set({
+        focusTaskId: baseId,
+        focusDate: occurrenceDate ?? task?.date ?? toLocalDateStr(),
+        focusTimerActive: true,
+      });
+    },
+    stopFocus: () => set({ focusTaskId: null, focusDate: null, focusTimerActive: false }),
 
     loadSettings: async () => {
       set({ settingsLoading: true });
@@ -335,12 +397,13 @@ export const useAppStore = create<AppState>()(
 
     exportData: () => {
       const { tasks, settings } = get();
-      const data = { tasks, settings, exportedAt: new Date().toISOString() };
+      // La clé API n'est pas exportée : le fichier peut être partagé sans risque
+      const data = { tasks, settings: { ...settings, apiKey: '', syncCode: null }, exportedAt: new Date().toISOString() };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `routine-backup-${toLocalDateStr()}.json`;
+      a.download = `planneros-sauvegarde-${toLocalDateStr()}.json`;
       a.click();
       URL.revokeObjectURL(url);
     },
@@ -353,7 +416,15 @@ export const useAppStore = create<AppState>()(
         set({ tasks: data.tasks });
       }
       if (data.settings) {
-        const merged = { ...DEFAULT_SETTINGS, ...data.settings };
+        const current = get().settings;
+        const merged = {
+          ...DEFAULT_SETTINGS,
+          ...data.settings,
+          // Propres à cet appareil : on garde la clé API et l'état des notifications
+          apiKey: data.settings.apiKey || current.apiKey,
+          pushEnabled: current.pushEnabled,
+          syncCode: current.syncCode,
+        };
         await saveSettings(merged);
         set({ settings: merged });
         document.documentElement.style.setProperty('--accent-color', merged.accentColor);
@@ -362,8 +433,16 @@ export const useAppStore = create<AppState>()(
 
     resetData: async () => {
       await db.tasks.clear();
+      await db.deletions.clear();
+      // La réinitialisation arrête aussi la synchro sur cet appareil (sans
+      // effacer les tâches des autres appareils)
+      try {
+        localStorage.removeItem('planneros.sync');
+      } catch {
+        // ignore
+      }
       await saveSettings(DEFAULT_SETTINGS);
-      await initDemoData();
+      await initDemoData(true);
       const tasks = await db.tasks.toArray();
       set({ tasks, settings: DEFAULT_SETTINGS, selectedDate: toLocalDateStr() });
       document.documentElement.style.setProperty('--accent-color', DEFAULT_SETTINGS.accentColor);

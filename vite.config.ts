@@ -37,7 +37,7 @@ function icsProxyMiddleware(req: IncomingMessage, res: ServerResponse, next: () 
 
   fetch(targetUrl.toString(), {
     headers: {
-      'User-Agent': 'RoutinePWA/1.0 CalendarSync',
+      'User-Agent': 'PlannerOS/1.0 CalendarSync',
       'Accept': 'text/calendar, text/plain, */*',
     },
   })
@@ -78,11 +78,11 @@ export default defineConfig({
     icsProxyPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'icons/*.png', 'icons/*.svg'],
+      includeAssets: ['icons/*.png', 'icons/*.svg', 'push-sw.js'],
       manifest: {
-        name: 'Routine – Planificateur Pro',
-        short_name: 'Routine',
-        description: 'Planificateur quotidien heure par heure',
+        name: 'PlannerOS – Planificateur TDAH',
+        short_name: 'PlannerOS',
+        description: 'Planificateur visuel de journée pensé pour les TDAH',
         theme_color: '#000000',
         background_color: '#000000',
         display: 'standalone',
@@ -109,6 +109,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Gestion des événements push / clic sur notification
+        importScripts: ['push-sw.js'],
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {

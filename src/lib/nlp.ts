@@ -50,11 +50,13 @@ function extractStartTime(text: string): string | undefined {
     /(\d{1,2})h(?!\w)/i,
   ];
 
-  for (const pattern of patterns) {
+  for (const [index, pattern] of patterns.entries()) {
     const match = text.match(pattern);
     if (match) {
       const h = parseInt(match[1]);
       const m = parseInt(match[2] || '0');
+      // « Lecture 2h » = une durée, pas une heure de début à 2h du matin
+      if (index === patterns.length - 1 && h <= 4) continue;
       if (h >= 0 && h < 24 && m >= 0 && m < 60) {
         return minutesToTimeStr(h * 60 + m);
       }
@@ -74,18 +76,37 @@ function extractDuration(text: string): number | undefined {
     if (diff > 0) return diff;
   }
 
-  const hourMinMatch = text.match(/(\d+)h\s*(\d+)(?:min)?/i);
-  if (hourMinMatch) {
-    return parseInt(hourMinMatch[1]) * 60 + parseInt(hourMinMatch[2]);
+  // Durée explicite introduite par « pendant » (ex. « pendant 1h30 », « pendant 45 min »)
+  const pendantHours = text.match(/pendant\s+(\d{1,2})\s*h(?:eures?)?\s*(\d{1,2})?(?!\d)/i);
+  if (pendantHours) {
+    const val = parseInt(pendantHours[1]) * 60 + parseInt(pendantHours[2] || '0');
+    if (val > 0) return val;
+  }
+  const pendantMin = text.match(/pendant\s+(\d+)\s*min/i);
+  if (pendantMin) return parseInt(pendantMin[1]);
+
+  // Retirer les heures de début (« à 9h », « vers 14h30 », « 9:30 ») pour ne pas
+  // les confondre avec une durée : « Sport à 9h » ne doit pas durer 9 heures.
+  let rest = text.replace(/(?:^|\s)(?:à|a|vers|dès|des)\s+\d{1,2}\s*(?:h\d{0,2}|:\d{2})/gi, ' ');
+  rest = rest.replace(/\d{1,2}:\d{2}/g, ' ');
+  // Une heure « nue » (« Sport 9h ») est déjà interprétée comme heure de début
+  if (rest === text && extractStartTime(text)) {
+    rest = rest.replace(/\d{1,2}h\d{0,2}/i, ' ');
   }
 
-  const hourMatch = text.match(/pendant\s+(\d+)\s*h(?:eure)?s?|(\d+)\s*h(?:eure)?s?(?!\d)/i);
+  const hourMinMatch = rest.match(/(\d{1,2})\s*h\s*(\d{1,2})(?:\s*min)?(?!\d)/i);
+  if (hourMinMatch) {
+    const val = parseInt(hourMinMatch[1]) * 60 + parseInt(hourMinMatch[2]);
+    if (val > 0) return val;
+  }
+
+  const hourMatch = rest.match(/(\d{1,2})\s*h(?:eures?)?(?![a-z0-9])/i);
   if (hourMatch) {
-    const val = parseInt(hourMatch[1] || hourMatch[2]);
+    const val = parseInt(hourMatch[1]);
     if (val > 0 && val <= 12) return val * 60;
   }
 
-  const minMatch = text.match(/(\d+)\s*min(?:ute)?s?/i);
+  const minMatch = rest.match(/(\d+)\s*min(?:ute)?s?/i);
   if (minMatch) {
     return parseInt(minMatch[1]);
   }
@@ -187,6 +208,8 @@ export function parseNLPMessage(text: string): NLPResult[] {
     if (!cleanSegment) continue;
 
     let title = cleanSegment
+      .replace(/pendant\s+\d+\s*(?:h(?:eures?)?\s*\d{0,2}|min(?:ute)?s?)/gi, '')
+      .replace(/(?:du\s+)?lundi\s+au\s+vendredi|tous\s+les\s+jours|chaque\s+(?:jour|semaine|mois)|en\s+semaine|jours\s+(?:de\s+semaine|ouvrés)/gi, '')
       .replace(/de\s+\d{1,2}h\d{0,2}\s+à\s+\d{1,2}h\d{0,2}/gi, '')
       .replace(/(?:à|a)\s+\d{1,2}h\d{0,2}/gi, '')
       .replace(/\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}/g, '')

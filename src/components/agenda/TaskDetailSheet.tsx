@@ -1,9 +1,10 @@
 // Fiche détaillée d'une tâche (bottom sheet avec ajustement rapide -15/+15m, Focus, sous-tâches)
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { addDays, parseISO } from 'date-fns';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
-  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight
+  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
@@ -11,11 +12,24 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
+import { breakdownTask } from '@/lib/breakdown';
+import { generateId } from '@/lib/dateUtils';
 
 interface TaskDetailSheetProps {
   task: TaskItem | null;
   date: string;
   onClose: () => void;
+  /** Appelé quand l'occurrence affichée devient une tâche indépendante */
+  onReplace?: (task: TaskItem) => void;
+}
+
+type Scope = 'occurrence' | 'series';
+
+interface PendingAction {
+  label: string;
+  run: (scope: Scope) => Promise<void>;
+  /** Pour la suppression de la série : action destructive mise en évidence */
+  destructiveSeries?: boolean;
 }
 
 const ENERGY_LABELS: Record<number, string> = {
@@ -26,10 +40,11 @@ const ENERGY_LABELS: Record<number, string> = {
   3: '🔥🔥🔥 Élevé (3)',
 };
 
-export function TaskDetailSheet({ task, date, onClose }: TaskDetailSheetProps) {
+export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSheetProps) {
   const {
     tasks, deleteTask, duplicateTask, moveTaskToInbox,
     openEditModal, startFocus, updateTask, rescheduleTask, settings,
+    excludeOccurrence, detachOccurrence,
   } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
@@ -41,10 +56,22 @@ export function TaskDetailSheet({ task, date, onClose }: TaskDetailSheetProps) {
       updateTask: state.updateTask,
       rescheduleTask: state.rescheduleTask,
       settings: state.settings,
+      excludeOccurrence: state.excludeOccurrence,
+      detachOccurrence: state.detachOccurrence,
     }))
   );
   const { vibrateMedium, vibrateError } = useHaptics();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [splitting, setSplitting] = useState(false);
+  const [splitNote, setSplitNote] = useState<string | null>(null);
+
+  // Réinitialiser les confirmations quand on ouvre une autre tâche
+  useEffect(() => {
+    setConfirmDelete(false);
+    setPending(null);
+    setSplitNote(null);
+  }, [task?.id]);
 
   if (!task) return null;
 
@@ -52,14 +79,37 @@ export function TaskDetailSheet({ task, date, onClose }: TaskDetailSheetProps) {
   const baseId = task.id.includes('__') ? task.id.split('__')[0] : task.id;
   const liveTask = tasks.find(t => t.id === baseId) ?? task;
 
+  const isRecurring = liveTask.recurrence !== 'none';
+  // Date de l'occurrence affichée (l'id d'une occurrence est « série__date »)
+  const occurrenceDate = task.id.includes('__') ? task.id.split('__')[1] : date;
+
+  /** Pour une tâche récurrente, demande d'abord : cette occurrence ou toute la série ? */
+  const withScope = (action: PendingAction) => {
+    if (isRecurring) setPending(action);
+    else void action.run('series');
+  };
+
+  const detach = async (updates?: Partial<TaskItem>) => {
+    const detached = await detachOccurrence(liveTask.id, occurrenceDate, updates);
+    if (detached) onReplace?.(detached);
+    return detached;
+  };
+
   const handleDelete = async () => {
-    if (!confirmDelete) {
+    if (!isRecurring && !confirmDelete) {
       setConfirmDelete(true);
       return;
     }
-    vibrateError();
-    await deleteTask(liveTask.id);
-    onClose();
+    withScope({
+      label: 'Supprimer',
+      destructiveSeries: true,
+      run: async (scope) => {
+        vibrateError();
+        if (scope === 'occurrence') await excludeOccurrence(liveTask.id, occurrenceDate);
+        else await deleteTask(liveTask.id);
+        onClose();
+      },
+    });
   };
 
   const handleDuplicate = async () => {
@@ -68,35 +118,99 @@ export function TaskDetailSheet({ task, date, onClose }: TaskDetailSheetProps) {
     onClose();
   };
 
-  const handleMoveToInbox = async () => {
-    vibrateMedium();
-    await moveTaskToInbox(liveTask.id);
-    onClose();
+  const handleMoveToInbox = () => {
+    withScope({
+      label: 'Déplacer dans la Boîte',
+      run: async (scope) => {
+        vibrateMedium();
+        if (scope === 'occurrence') {
+          await detach({ date: null, startTime: null, isAllDay: false });
+        } else {
+          await moveTaskToInbox(liveTask.id);
+        }
+        onClose();
+      },
+    });
   };
 
-  const handleShiftTime = async (deltaMinutes: number) => {
+  const handleShiftTime = (deltaMinutes: number) => {
     if (!liveTask.startTime) return;
-    vibrateMedium();
-    const newMins = Math.max(0, Math.min(23 * 60 + 45, timeToMinutes(liveTask.startTime) + deltaMinutes));
-    await updateTask(liveTask.id, { startTime: minutesToTime(newMins) });
+    const newTime = minutesToTime(
+      Math.max(0, Math.min(23 * 60 + 45, timeToMinutes(liveTask.startTime) + deltaMinutes))
+    );
+    withScope({
+      label: `Décaler de ${deltaMinutes > 0 ? '+' : ''}${deltaMinutes} min`,
+      run: async (scope) => {
+        vibrateMedium();
+        if (scope === 'occurrence') await detach({ startTime: newTime });
+        else await updateTask(liveTask.id, { startTime: newTime });
+        setPending(null);
+      },
+    });
   };
 
-  const handleMoveTomorrow = async () => {
-    vibrateMedium();
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    await rescheduleTask(liveTask.id, toLocalDateStr(tomorrow), liveTask.startTime);
-    onClose();
+  const handleMoveTomorrow = () => {
+    // Lendemain de l'occurrence affichée ; pour une tâche passée, demain
+    const today = toLocalDateStr();
+    const base = occurrenceDate >= today ? parseISO(occurrenceDate) : new Date();
+    const target = toLocalDateStr(addDays(base, 1));
+    withScope({
+      label: 'Reporter au lendemain',
+      run: async (scope) => {
+        vibrateMedium();
+        if (scope === 'occurrence') await detach({ date: target });
+        else await rescheduleTask(liveTask.id, target, liveTask.startTime);
+        onClose();
+      },
+    });
   };
 
   const handleEdit = () => {
-    openEditModal(liveTask);
-    onClose();
+    withScope({
+      label: 'Modifier',
+      run: async (scope) => {
+        if (scope === 'occurrence') {
+          const detached = await detach();
+          if (detached) openEditModal(detached);
+        } else {
+          openEditModal(liveTask);
+        }
+        onClose();
+      },
+    });
   };
 
   const handleFocus = () => {
-    startFocus(liveTask.id);
+    startFocus(liveTask.id, occurrenceDate);
     onClose();
+  };
+
+  const handleBreakdown = async () => {
+    setSplitting(true);
+    vibrateMedium();
+    // Les étapes déjà cochées sont gardées ; les autres sont remplacées
+    const done = liveTask.subtasks.filter(st => st.completed);
+    const { steps, source } = await breakdownTask(
+      {
+        title: liveTask.title,
+        notes: liveTask.notes,
+        durationMinutes: liveTask.durationMinutes,
+        profile: settings.aiProfile,
+        doneSteps: done.map(st => st.title),
+      },
+      settings.apiKey,
+      settings.apiProvider
+    );
+    const doneTitles = new Set(done.map(st => st.title.toLowerCase()));
+    const fresh = steps
+      .filter(title => !doneTitles.has(title.toLowerCase()))
+      .map(title => ({ id: generateId(), title, completed: false }));
+    await updateTask(liveTask.id, { subtasks: [...done, ...fresh] });
+    setSplitNote(source === 'ai'
+      ? `${fresh.length} étapes proposées par l'IA${settings.aiProfile.trim() ? ' selon ton profil' : ''}.` +
+        (settings.aiProfile.trim() ? '' : " Décris ton niveau et tes objectifs dans l'onglet IA › Mon profil pour des étapes sur mesure.")
+      : `${fresh.length} étapes suggérées. Ajoute une clé API (Paramètres › Avancé) pour un découpage sur mesure.`);
+    setSplitting(false);
   };
 
   const handleSubtaskToggle = async (subtask: SubTask) => {
@@ -167,6 +281,47 @@ export function TaskDetailSheet({ task, date, onClose }: TaskDetailSheetProps) {
             </div>
 
             <div className="overflow-y-auto scroll-touch px-5 pb-8" style={{ maxHeight: 'calc(88vh - 90px)' }}>
+              {/* Choix de portée pour une tâche récurrente */}
+              {pending && (
+                <div
+                  className="mt-4 rounded-2xl p-4 space-y-2"
+                  style={{ backgroundColor: 'var(--bg-secondary)', border: `1px solid ${liveTask.color}60` }}
+                  role="dialog"
+                  aria-label="Portée de la modification"
+                >
+                  <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {pending.label} : tâche récurrente
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void pending.run('occurrence')}
+                    className="w-full rounded-xl py-3 text-sm font-semibold text-white"
+                    style={{ backgroundColor: liveTask.color }}
+                  >
+                    Cette occurrence uniquement
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void pending.run('series')}
+                    className="w-full rounded-xl py-3 text-sm font-semibold"
+                    style={{
+                      backgroundColor: pending.destructiveSeries ? '#F27979' : 'var(--bg-card)',
+                      color: pending.destructiveSeries ? '#FFFFFF' : 'var(--text-primary)',
+                    }}
+                  >
+                    Toute la série
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPending(null)}
+                    className="w-full py-2 text-sm"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Annuler
+                  </button>
+                </div>
+              )}
+
               {/* Bouton Focus */}
               <motion.button
                 type="button"
@@ -177,7 +332,7 @@ export function TaskDetailSheet({ task, date, onClose }: TaskDetailSheetProps) {
               >
                 <Play size={18} style={{ color: settings.accentColor }} />
                 <span className="font-semibold" style={{ color: settings.accentColor }}>
-                  Lancer le Mode Focus (one sec)
+                  Lancer le mode Focus
                 </span>
               </motion.button>
 
@@ -283,6 +438,26 @@ export function TaskDetailSheet({ task, date, onClose }: TaskDetailSheetProps) {
                     ))}
                   </div>
                 </div>
+              )}
+
+              {/* Découpage en petites étapes */}
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.98 }}
+                disabled={splitting}
+                onClick={() => void handleBreakdown()}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 min-h-[46px] disabled:opacity-60"
+                style={{ backgroundColor: `${liveTask.color}20`, border: `1px dashed ${liveTask.color}70` }}
+              >
+                <Sparkles size={16} style={{ color: liveTask.color }} />
+                <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {splitting ? 'Découpage…' : liveTask.subtasks.length > 0 ? 'Refaire les étapes' : 'Découper en petites étapes'}
+                </span>
+              </motion.button>
+              {splitNote && (
+                <p className="mt-2 text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                  {splitNote}
+                </p>
               )}
 
               {/* Actions */}

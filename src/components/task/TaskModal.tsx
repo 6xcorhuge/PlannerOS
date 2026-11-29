@@ -9,6 +9,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { parseTaskTitle } from '@/lib/nlp';
+import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from '@/lib/estimation';
 import { IconPicker } from './IconPicker';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { TaskRecurrence, EnergyLevel, SubTask } from '@/types';
@@ -62,7 +63,7 @@ export function TaskModal() {
   const {
     taskModalOpen, taskDraft, taskModalStep,
     closeModal, setTaskDraft, setModalStep,
-    saveTaskFromDraft, settings,
+    saveTaskFromDraft, settings, tasks,
   } = useAppStore(
     useShallow(state => ({
       taskModalOpen: state.taskModalOpen,
@@ -73,6 +74,7 @@ export function TaskModal() {
       setModalStep: state.setModalStep,
       saveTaskFromDraft: state.saveTaskFromDraft,
       settings: state.settings,
+      tasks: state.tasks,
     }))
   );
 
@@ -80,6 +82,19 @@ export function TaskModal() {
   const titleRef = useRef<HTMLInputElement>(null);
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [newSubtask, setNewSubtask] = useState('');
+  const [estimationApplied, setEstimationApplied] = useState(false);
+  // Mémorise si l'utilisateur a choisi lui-même la couleur / l'icône :
+  // la détection automatique ne doit alors plus les écraser.
+  const colorTouchedRef = useRef(false);
+  const iconTouchedRef = useRef(false);
+
+  useEffect(() => {
+    if (taskModalOpen) {
+      colorTouchedRef.current = false;
+      iconTouchedRef.current = false;
+      setEstimationApplied(false);
+    }
+  }, [taskModalOpen]);
 
   useEffect(() => {
     if (taskModalOpen && taskModalStep === 1) {
@@ -91,7 +106,9 @@ export function TaskModal() {
   const handleTitleChange = (title: string) => {
     setTaskDraft({ title });
 
-    if (settings.nlpEnabled && title.length > 2) {
+    // Analyse automatique uniquement à la création : en modification, on ne
+    // touche pas aux horaires, couleur ou icône déjà enregistrés.
+    if (settings.nlpEnabled && title.length > 2 && !taskDraft?.id) {
       const parsed = parseTaskTitle(title);
       const updates: Parameters<typeof setTaskDraft>[0] = {};
 
@@ -99,8 +116,18 @@ export function TaskModal() {
       if (parsed.durationMinutes) updates.durationMinutes = parsed.durationMinutes;
       if (parsed.date) updates.date = parsed.date;
       if (parsed.recurrence && parsed.recurrence !== 'none') updates.recurrence = parsed.recurrence;
-      if (parsed.icon && settings.smartIconsEnabled) updates.icon = parsed.icon;
-      if (parsed.color && settings.smartColorEnabled) updates.color = parsed.color;
+      if (
+        parsed.icon && parsed.icon !== 'CheckCircle2' &&
+        settings.smartIconsEnabled && !iconTouchedRef.current
+      ) {
+        updates.icon = parsed.icon;
+      }
+      if (
+        parsed.color && parsed.color !== '#3B82F6' &&
+        settings.smartColorEnabled && !colorTouchedRef.current
+      ) {
+        updates.color = parsed.color;
+      }
 
       if (Object.keys(updates).length > 0) setTaskDraft(updates);
     }
@@ -142,6 +169,12 @@ export function TaskModal() {
   };
 
   if (!taskDraft) return null;
+
+  // Conseil de durée basé sur le temps réellement passé en mode Focus
+  const estimation = getEstimationStats(tasks);
+  const suggestedDuration = isSignificant(estimation)
+    ? suggestDuration(taskDraft.durationMinutes, estimation.ratio)
+    : null;
 
   const todayStr = toLocalDateStr();
   const tomorrowDate = new Date();
@@ -281,6 +314,7 @@ export function TaskModal() {
                             selectedIcon={taskDraft.icon}
                             accentColor={taskDraft.color}
                             onSelect={(icon) => {
+                              iconTouchedRef.current = true;
                               setTaskDraft({ icon });
                               setShowIconPicker(false);
                             }}
@@ -300,7 +334,10 @@ export function TaskModal() {
                             key={color}
                             type="button"
                             whileTap={{ scale: 0.85 }}
-                            onClick={() => setTaskDraft({ color })}
+                            onClick={() => {
+                              colorTouchedRef.current = true;
+                              setTaskDraft({ color });
+                            }}
                             className="h-9 w-9 rounded-full border-2 transition-transform"
                             style={{
                               backgroundColor: color,
@@ -329,6 +366,8 @@ export function TaskModal() {
                               type="button"
                               whileTap={{ scale: 0.98 }}
                               onClick={() => {
+                                colorTouchedRef.current = true;
+                                iconTouchedRef.current = true;
                                 setTaskDraft({
                                   title: s.title,
                                   startTime: s.startTime,
@@ -523,6 +562,20 @@ export function TaskModal() {
                               </motion.button>
                             ))}
                           </div>
+                          {suggestedDuration !== null && estimation && !estimationApplied && suggestedDuration !== taskDraft.durationMinutes && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleDurationSelect(suggestedDuration);
+                                setEstimationApplied(true);
+                              }}
+                              className="mt-2 w-full rounded-xl px-3 py-2.5 text-left text-xs leading-snug"
+                              style={{ backgroundColor: `${taskDraft.color}18`, color: 'var(--text-primary)' }}
+                            >
+                              ⏱️ En mode Focus, tes tâches prennent en moyenne <strong>{formatRatio(estimation.ratio)}</strong> du
+                              temps prévu. Prévoir plutôt <strong style={{ color: taskDraft.color }}>{formatDuration(suggestedDuration)}</strong> ?
+                            </button>
+                          )}
                         </div>
                       </>
                     )}
@@ -559,7 +612,7 @@ export function TaskModal() {
                     {/* Alertes Multiples PRO */}
                     <div>
                       <h4 className="flex items-center gap-2 text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
-                        <Bell size={12} /> Alertes multiples (PRO)
+                        <Bell size={12} /> Rappels
                       </h4>
                       <div className="flex gap-2 flex-wrap">
                         {ALERT_PRESETS.map(preset => {

@@ -12,9 +12,12 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playNotificationSound } from '@/lib/audio';
 import { parseICS, importICSFromURL, normalizeICSUrl } from '@/lib/icsParser';
-import { getCyclePhase, toLocalDateStr, generateId } from '@/lib/dateUtils';
+import { getCyclePhase, toLocalDateStr, generateId, getTasksForDate } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 import { PresentationPreview } from './PresentationPreview';
+import { PushSettingsCard } from './PushSettingsCard';
+import { SyncSettingsCard } from './SyncSettingsCard';
+import { AIProfileField } from '@/components/ai/AIProfileField';
 import type { SoundPreset, AppIconTheme, DisplayDensity, TaskItem } from '@/types';
 
 type SubPage =
@@ -83,7 +86,6 @@ function SettingsRow({
   iconBg,
   label,
   value,
-  proBadge,
   onClick,
   isLast = false,
 }: {
@@ -91,7 +93,6 @@ function SettingsRow({
   iconBg: string;
   label: string;
   value?: React.ReactNode;
-  proBadge?: boolean;
   onClick: () => void;
   isLast?: boolean;
 }) {
@@ -113,14 +114,6 @@ function SettingsRow({
       <span className="flex-1 text-[15px] font-medium" style={{ color: 'var(--text-primary)' }}>
         {label}
       </span>
-      {proBadge && (
-        <span
-          className="rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wide"
-          style={{ backgroundColor: 'var(--bg-secondary)', color: '#10B981' }}
-        >
-          ★ PRO ACTIF
-        </span>
-      )}
       {value && (
         <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>
           {value}
@@ -167,19 +160,6 @@ export function SettingsScreen() {
   const flashStatus = (msg: string) => {
     setStatusMsg(msg);
     setTimeout(() => setStatusMsg(null), 3500);
-  };
-
-  const handleRequestNotifications = async () => {
-    if (!('Notification' in window)) {
-      flashStatus('Notifications Web non supportées sur ce navigateur.');
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    flashStatus(
-      perm === 'granted'
-        ? 'Notifications autorisées !'
-        : 'Permission refusée par le navigateur.'
-    );
   };
 
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -320,7 +300,8 @@ export function SettingsScreen() {
     flashStatus("Application réinitialisée avec les données de démo.");
   };
 
-  const todayTasks = tasks.filter(t => t.date === toLocalDateStr() && t.startTime);
+  // Inclut les tâches récurrentes du jour
+  const todayTasks = getTasksForDate(tasks, toLocalDateStr()).filter(t => t.startTime && !t.isAllDay);
   const firstMorningTask = [...todayTasks].sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''))[0];
   const shortcutUrlExample = `${window.location.origin}/?add=Acheter+du+pain&time=18:00`;
 
@@ -386,8 +367,8 @@ export function SettingsScreen() {
                 <SettingsRow
                   icon={RefreshCw}
                   iconBg="#F27979"
-                  label="Structured Cloud"
-                  value="Local-first"
+                  label="Sauvegarde et synchro"
+                  value={settings.syncCode ? 'Activée' : 'Sur cet appareil'}
                   onClick={() => setSubPage('sync')}
                   isLast
                 />
@@ -439,7 +420,6 @@ export function SettingsScreen() {
                   icon={Forward}
                   iconBg="#FACC15"
                   label="Replanifier"
-                  proBadge
                   onClick={() => setSubPage('reschedule')}
                 />
                 <SettingsRow
@@ -469,7 +449,7 @@ export function SettingsScreen() {
                 <SettingsRow
                   icon={AlarmClock}
                   iconBg="#FB923C"
-                  label="Awake"
+                  label="Plan du matin"
                   value="Plan du matin"
                   onClick={() => setSubPage('awake')}
                 />
@@ -477,20 +457,18 @@ export function SettingsScreen() {
                   icon={Calendar}
                   iconBg="#F43F5E"
                   label="Calendriers (.ics)"
-                  proBadge
                   onClick={() => setSubPage('calendars')}
                 />
                 <SettingsRow
                   icon={ListChecks}
                   iconBg="#22C55E"
                   label="Rappels (Import masse)"
-                  proBadge
                   onClick={() => setSubPage('reminders')}
                 />
                 <SettingsRow
                   icon={Power}
                   iconBg="#818CF8"
-                  label="one sec (Mode Focus)"
+                  label="Mode Focus"
                   value="Lancer"
                   onClick={() => setSubPage('onesec')}
                 />
@@ -526,7 +504,7 @@ export function SettingsScreen() {
                   icon={Sparkles}
                   iconBg="#FACC15"
                   label="Nouveautés"
-                  value="v4.6.9 PRO"
+                  value="v2.0"
                   onClick={() => setSubPage('whatsnew')}
                   isLast
                 />
@@ -539,13 +517,15 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : SYNCHRONISATION === */}
           {subPage === 'sync' && (
             <>
-              {renderSubHeader('Structured Cloud & Sauvegarde')}
+              {renderSubHeader('Sauvegarde et synchro')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
                 <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                    Tes données sont stockées 100 % en local dans <strong>IndexedDB</strong> (mode hors-ligne immédiat). Tu peux exporter ou restaurer une sauvegarde complète <code>.json</code> à tout moment.
+                    Tes données sont stockées sur cet appareil et fonctionnent hors-ligne. Tu peux exporter ou restaurer une sauvegarde complète <code>.json</code> à tout moment.
                   </p>
                 </div>
+
+                <SyncSettingsCard onStatus={flashStatus} />
 
                 <input ref={jsonInputRef} type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
 
@@ -580,15 +560,7 @@ export function SettingsScreen() {
             <>
               {renderSubHeader('Notifications & Alertes')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
-                <button
-                  type="button"
-                  onClick={() => void handleRequestNotifications()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-semibold text-white"
-                  style={{ backgroundColor: settings.accentColor }}
-                >
-                  <Bell size={18} />
-                  Autoriser les notifications système
-                </button>
+                <PushSettingsCard onStatus={flashStatus} />
 
                 <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
@@ -621,21 +593,57 @@ export function SettingsScreen() {
                 </div>
 
                 <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
-                  <div className="flex items-center justify-between px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                    <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Plan du matin</span>
-                    <Toggle
-                      checked={settings.morningPlanEnabled}
-                      onChange={v => void updateSettings({ morningPlanEnabled: v })}
-                      accentColor={settings.accentColor}
-                    />
+                  <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Plan du matin</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>Résumé de ta journée</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {settings.morningPlanEnabled && (
+                        <input
+                          type="time"
+                          aria-label="Heure du plan du matin"
+                          value={settings.morningPlanTime}
+                          onChange={e => e.target.value && void updateSettings({ morningPlanTime: e.target.value })}
+                          className="rounded-lg px-2 py-1 text-sm outline-none"
+                          style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                        />
+                      )}
+                      <Toggle
+                        checked={settings.morningPlanEnabled}
+                        onChange={v => void updateSettings({ morningPlanEnabled: v })}
+                        accentColor={settings.accentColor}
+                      />
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between px-4 py-3.5">
-                    <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Rappels en retard</span>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Rappels en retard</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>Si une tâche n'est pas cochée 10 min après sa fin</span>
+                    </div>
                     <Toggle
                       checked={settings.overdueRemindersEnabled}
                       onChange={v => void updateSettings({ overdueRemindersEnabled: v })}
                       accentColor={settings.accentColor}
                     />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Faire le point le soir</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>S'il reste des tâches non cochées</span>
+                    </div>
+                    <select
+                      aria-label="Heure du rappel du soir"
+                      value={settings.rescheduleReminderTime ?? ''}
+                      onChange={e => void updateSettings({ rescheduleReminderTime: e.target.value || null })}
+                      className="rounded-lg px-2 py-1 text-sm outline-none"
+                      style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                    >
+                      <option value="">Désactivé</option>
+                      {['18:00', '19:00', '20:00', '21:00', '22:00'].map(t => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               </div>
@@ -857,6 +865,14 @@ export function SettingsScreen() {
                   />
                 </div>
 
+                {/* Profil utilisé par l'IA pour personnaliser plannings et étapes */}
+                <div className="rounded-2xl p-4 space-y-2" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
+                    Ce que l'IA doit savoir sur toi
+                  </h4>
+                  <AIProfileField />
+                </div>
+
                 {/* Calendrier & Langue */}
                 <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <div className="flex items-center justify-between">
@@ -965,8 +981,9 @@ export function SettingsScreen() {
                       style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                     >
                       <option value="">Désactivé</option>
-                      <option value="21:00">21:00 (Soir)</option>
-                      <option value="08:00">08:00 (Matin)</option>
+                      {['18:00', '19:00', '20:00', '21:00', '22:00'].map(t => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
                     </select>
                   </div>
                   <div className="flex items-center justify-between px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -1114,7 +1131,7 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : AWAKE (PLAN DU MATIN) === */}
           {subPage === 'awake' && (
             <>
-              {renderSubHeader('Awake · Plan du matin')}
+              {renderSubHeader('Plan du matin')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
                 <div className="rounded-2xl p-5 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <div className="flex items-center gap-3">
@@ -1126,7 +1143,7 @@ export function SettingsScreen() {
                         {firstMorningTask ? `Réveil calé à ${firstMorningTask.startTime}` : 'Aucune tâche matinale'}
                       </h3>
                       <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                        {firstMorningTask ? firstMorningTask.title : 'Ajoute une tâche pour synchroniser Awake'}
+                        {firstMorningTask ? firstMorningTask.title : 'Ajoute une tâche ce matin pour la voir ici'}
                       </p>
                     </div>
                   </div>
@@ -1274,7 +1291,7 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : ONE SEC (MODE FOCUS) === */}
           {subPage === 'onesec' && (
             <>
-              {renderSubHeader('one sec · Mode Focus')}
+              {renderSubHeader('Mode Focus')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-3">
                 <p className="text-sm px-1" style={{ color: 'var(--text-secondary)' }}>
                   Choisis une tâche pour lancer immédiatement le minuteur avec exercice de respiration :
@@ -1310,7 +1327,7 @@ export function SettingsScreen() {
                     Pont URL Raccourcis iOS / Siri
                   </h4>
                   <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                    Crée un Raccourci Apple « Ajouter à Routine » avec l'action « Ouvrir l'URL » vers ce lien pour ajouter des tâches à la voix via Siri :
+                    Crée un Raccourci Apple « Ajouter à PlannerOS » avec l'action « Ouvrir l'URL » vers ce lien pour ajouter des tâches à la voix via Siri :
                   </p>
                   <div
                     className="rounded-xl p-3 text-xs break-all font-mono"
@@ -1348,12 +1365,15 @@ export function SettingsScreen() {
           {/* === SOUS-PAGE : NOUVEAUTÉS === */}
           {subPage === 'whatsnew' && (
             <>
-              {renderSubHeader('Nouveautés · v4.6.9 PRO')}
+              {renderSubHeader('Nouveautés · v2.0')}
               <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-3">
                 {[
-                  { title: '100 % des fonctions PRO incluses', desc: 'Alertes multiples, IA multimodale, Replanifier par swipe, Calendriers .ics et Rappels en masse sans abonnement.' },
-                  { title: 'Mode Sombre OLED & Thèmes dynamiques', desc: 'Couleurs d\'accentuation personnalisables, modes Complet / Simplifié / Minimaliste et police OpenDyslexic.' },
-                  { title: 'Local-First & Hors-ligne', desc: 'Toutes tes données restent sur ton appareil dans IndexedDB avec export JSON en un clic.' },
+                  { title: 'Rappels et notifications', desc: 'Les alertes sonnent enfin, même app fermée. Plan du matin, rappel « c\'est fait ? » après une tâche et point du soir.' },
+                  { title: 'Tâches récurrentes', desc: 'Modifie, décale ou supprime une seule occurrence sans toucher au reste de la série.' },
+                  { title: 'Mode Focus', desc: 'Minuteur exact même écran verrouillé. Compare le temps prévu au temps réel et propose des durées plus réalistes.' },
+                  { title: 'Découper une tâche', desc: 'Transforme une tâche floue en petites étapes de quelques minutes.' },
+                  { title: 'Agenda', desc: 'La barre de l\'heure actuelle avance et le temps libre restant s\'adapte à l\'heure.' },
+                  { title: 'Plus rapide', desc: 'L\'app charge deux fois moins de code au démarrage.' },
                 ].map(item => (
                   <div key={item.title} className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
                     <h4 className="text-sm font-bold mb-1" style={{ color: 'var(--text-primary)' }}>{item.title}</h4>

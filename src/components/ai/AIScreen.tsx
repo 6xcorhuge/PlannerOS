@@ -1,14 +1,17 @@
 // Onglet IA – assistant planification multimodal (texte, voix, scanner image) + API cloud optionnelle
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Mic, MicOff, Send, Plus, Image as ImageIcon } from 'lucide-react';
+import { Sparkles, Mic, Send, Plus, Image as ImageIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { parseNLPMessage } from '@/lib/nlp';
-import { toLocalDateStr } from '@/lib/dateUtils';
+import { toLocalDateStr, getTasksForDate, minutesToTime, timeToMinutes, generateId } from '@/lib/dateUtils';
+import { addDays } from 'date-fns';
 import { useHaptics } from '@/hooks/useHaptics';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { NLPResult } from '@/types';
+import { askAI } from '@/lib/aiModels';
+import { AIProfileField } from './AIProfileField';
 
 interface SpeechRecognitionResultLike {
   0?: { transcript?: string };
@@ -23,7 +26,7 @@ interface SpeechRecognitionInstance {
   continuous: boolean;
   interimResults: boolean;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
@@ -58,12 +61,13 @@ interface ParsedTask extends NLPResult {
 }
 
 export function AIScreen() {
-  const { settings, addTask, selectedDate, setRescheduleOpen } = useAppStore(
+  const { settings, addTask, selectedDate, setRescheduleOpen, tasks } = useAppStore(
     useShallow(state => ({
       settings: state.settings,
       addTask: state.addTask,
       selectedDate: state.selectedDate,
       setRescheduleOpen: state.setRescheduleOpen,
+      tasks: state.tasks,
     }))
   );
   const { vibrateMedium, vibrateSuccess } = useHaptics();
@@ -79,6 +83,9 @@ export function AIScreen() {
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [voiceTip, setVoiceTip] = useState<string | null>(null);
+  const [showProfile, setShowProfile] = useState(false);
 
   const callAIAPI = async (
     message: string,
@@ -86,78 +93,75 @@ export function AIScreen() {
     provider: 'openai' | 'gemini',
     imageBase64?: string
   ): Promise<{ reply: string; tasks: NLPResult[] }> => {
-    const systemPrompt =
-      'Tu es un assistant de planification en français. Réponds en JSON strict: {"reply":"conseil court","tasks":[{"title":"...","startTime":"HH:mm","durationMinutes":30}]}.';
+    const today = new Date();
+    const todayStr = toLocalDateStr(today);
+    const weekday = today.toLocaleDateString('fr-FR', { weekday: 'long' });
+    // Contexte pour un planning sur mesure : profil, agenda des 14 prochains
+    // jours (pour éviter les conflits) et fin de la conversation (suivi)
+    const upcoming = Array.from({ length: 14 }, (_, i) => toLocalDateStr(addDays(today, i)))
+      .flatMap(d => getTasksForDate(tasks, d)
+        .filter(t => t.startTime && !t.isAllDay)
+        .map(t => `${d} ${t.startTime}-${minutesToTime(timeToMinutes(t.startTime!) + t.durationMinutes)} ${t.title}`))
+      .slice(0, 60);
+    const history = conversation.slice(-6)
+      .map(m => `${m.role === 'user' ? 'Utilisateur' : 'Assistant'} : ${m.content}`)
+      .join('\n');
 
-    let rawText = '';
+    const prompt =
+      `Tu es un coach de planification pour une personne TDAH. Nous sommes le ${weekday} ${todayStr}, il est ${minutesToTime(today.getHours() * 60 + today.getMinutes())}` +
+      ` ; le jour affiché dans l'agenda est le ${selectedDate}.\n` +
+      (settings.aiProfile.trim()
+        ? `Profil de l'utilisateur (à respecter : niveau, matériel, horaires, objectifs) :\n${settings.aiProfile.trim()}\n`
+        : '') +
+      (upcoming.length ? `Déjà prévu dans son agenda (ne pas chevaucher) :\n${upcoming.join('\n')}\n` : '') +
+      (history ? `Échanges précédents :\n${history}\n` : '') +
+      `Réponds UNIQUEMENT en JSON : {"reply":"résumé en 1 ou 2 phrases","tasks":[{"title":"titre court et précis",` +
+      `"date":"YYYY-MM-DD","startTime":"HH:mm","durationMinutes":30,"recurrence":"none",` +
+      `"notes":"objectif de la séance en une phrase","subtasks":["étape concrète"]}]}.\n` +
+      `Règles :\n` +
+      `- Titres précis et différents entre eux (ex. « Haut du corps : pompes et tractions », pas « Séance 1 »).\n` +
+      `- subtasks : 3 à 8 étapes concrètes et personnalisées au profil, dans l'ordre. Pour le sport : exercice, séries × répétitions` +
+      ` (ou durée) et repos, adaptés au niveau, avec une progression d'une séance à l'autre. Pas d'étapes génériques (« boire de l'eau »).\n` +
+      `- Blocs de 15 à 90 min ; une tâche par séance avec sa date si la demande couvre plusieurs jours ;` +
+      ` jamais dans le passé ; respecte les horaires du profil et laisse des jours de repos pour le sport.\n` +
+      `- recurrence parmi none, daily, weekdays, weekly, monthly, seulement pour une habitude sans fin ; 40 tâches maximum.\n` +
+      `Demande : ${message || 'Extrais les tâches visibles sur cette image et planifie-les.'}`;
 
-    if (provider === 'openai') {
-      const userContent = imageBase64
-        ? [
-            { type: 'text', text: message || 'Extrais les tâches de cette image et planifie-les.' },
-            { type: 'image_url', image_url: { url: imageBase64 } },
-          ]
-        : message;
-
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userContent },
-          ],
-          max_tokens: 600,
-        }),
-      });
-      if (!response.ok) throw new Error('OpenAI API error');
-      const data = await response.json() as { choices?: Array<{ message: { content: string } }> };
-      rawText = data.choices?.[0]?.message?.content ?? '';
-    } else {
-      const parts: Array<{ text?: string; inline_data?: { mime_type: string; data: string } }> = [
-        { text: `${systemPrompt}\nDemande utilisateur: ${message}` },
-      ];
-      if (imageBase64) {
-        const [meta, b64] = imageBase64.split(',');
-        const mime = meta.match(/data:(.*?);/)?.[1] ?? 'image/jpeg';
-        if (b64) parts.push({ inline_data: { mime_type: mime, data: b64 } });
-      }
-
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts }] }),
-        }
-      );
-      if (!response.ok) throw new Error('Gemini API error');
-      const data = await response.json() as {
-        candidates?: Array<{ content: { parts: Array<{ text: string }> } }>;
-      };
-      rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    let image: { mimeType: string; base64: string } | undefined;
+    if (imageBase64) {
+      const [meta, b64] = imageBase64.split(',');
+      if (b64) image = { mimeType: meta.match(/data:(.*?);/)?.[1] ?? 'image/jpeg', base64: b64 };
     }
+
+    const rawText = await askAI(provider, apiKey, prompt, { json: true, image });
 
     const jsonMatch = rawText.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       try {
         const parsed = JSON.parse(jsonMatch[0]) as { reply?: string; tasks?: NLPResult[] };
-        const enriched = (parsed.tasks ?? []).map(t => {
-          const local = parseNLPMessage(t.title)[0];
-          return {
-            title: t.title,
-            startTime: t.startTime ?? local?.startTime,
-            durationMinutes: t.durationMinutes ?? local?.durationMinutes ?? 45,
-            date: t.date ?? selectedDate,
-            icon: t.icon ?? local?.icon ?? 'CheckCircle2',
-            color: t.color ?? local?.color ?? settings.accentColor,
-            recurrence: t.recurrence ?? 'none',
-          };
-        });
+        const RECURRENCES = ['none', 'daily', 'weekdays', 'weekly', 'monthly'];
+        const enriched = (parsed.tasks ?? [])
+          .filter(t => typeof t.title === 'string' && t.title.trim())
+          .slice(0, 40)
+          .map(t => {
+            const local = parseNLPMessage(t.title)[0];
+            const validTime = typeof t.startTime === 'string' && /^\d{2}:\d{2}$/.test(t.startTime);
+            const validDate = typeof t.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date);
+            return {
+              title: t.title.trim().slice(0, 80),
+              startTime: validTime ? t.startTime : local?.startTime,
+              durationMinutes: Number(t.durationMinutes) > 0 ? Math.min(Number(t.durationMinutes), 600) : 45,
+              date: validDate ? t.date : selectedDate,
+              icon: local?.icon ?? 'CheckCircle2',
+              color: local?.color ?? settings.accentColor,
+              recurrence: RECURRENCES.includes(t.recurrence ?? '') ? t.recurrence : 'none',
+              notes: typeof t.notes === 'string' ? t.notes.slice(0, 300) : undefined,
+              subtasks: Array.isArray(t.subtasks)
+                ? t.subtasks.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+                    .map(x => x.trim().slice(0, 100)).slice(0, 10)
+                : undefined,
+            };
+          });
         return { reply: parsed.reply ?? 'Voici ta proposition de planning :', tasks: enriched };
       } catch {
         // Fallback texte brut
@@ -197,12 +201,13 @@ export function AIScreen() {
         }
         setLoading(false);
         return;
-      } catch {
+      } catch (err) {
+        const reason = err instanceof Error && !/fetch|load failed/i.test(err.message) ? err.message : 'IA en ligne injoignable.';
         setConversation(prev => [
           ...prev,
           {
             role: 'assistant',
-            content: "Impossible de joindre l'API cloud. Bascule sur l'analyse locale :",
+            content: `${reason} Je passe à l'analyse locale :`,
           },
         ]);
       }
@@ -220,7 +225,10 @@ export function AIScreen() {
         },
       ]);
     } else {
-      const tasks = parseNLPMessage(userMessage);
+      // Une « tâche » sans heure qui reprend toute la phrase n'aide pas : on l'écarte
+      const tasks = parseNLPMessage(userMessage).filter(
+        t => t.startTime || t.title.split(/\s+/).length <= 6
+      );
       if (tasks.length > 0) {
         setParsedTasks(tasks.map(t => ({ ...t, _selected: true })));
         setConversation(prev => [
@@ -235,7 +243,9 @@ export function AIScreen() {
           ...prev,
           {
             role: 'assistant',
-            content: 'Essaie par exemple : "Sport à 8h pendant 45min, puis réunion à 10h30 et courses à 18h".',
+            content: settings.apiKey
+              ? "Je n'ai pas pu préparer de planning sans l'IA en ligne. Réessaie dans un instant, ou liste tes tâches avec leurs heures : « Sport à 8h pendant 45min, réunion à 10h30, courses à 18h »."
+              : "Sans clé API, je comprends les listes avec horaires, par exemple : « Sport à 8h pendant 45min, réunion à 10h30, courses à 18h ». Pour des demandes libres (« un programme sur 2 semaines »), ajoute une clé Gemini gratuite dans Paramètres › Avancé.",
           },
         ]);
       }
@@ -277,10 +287,10 @@ export function AIScreen() {
         if (tasks.length > 0) {
           setParsedTasks(tasks.map(t => ({ ...t, _selected: true })));
         }
-      } catch {
+      } catch (err) {
         setConversation(prev => [
           ...prev,
-          { role: 'assistant', content: "Erreur lors de l'analyse de l'image via l'API." },
+          { role: 'assistant', content: err instanceof Error ? err.message : "Erreur lors de l'analyse de l'image." },
         ]);
       }
       setLoading(false);
@@ -289,27 +299,34 @@ export function AIScreen() {
     e.target.value = '';
   };
 
+  // Dictée : dans une app installée sur l'écran d'accueil d'iPhone, Apple ne
+  // fournit pas la reconnaissance vocale web. On bascule alors sur la dictée
+  // du clavier iOS (touche micro), qui fonctionne partout.
+  const showKeyboardDictationTip = (message?: string) => {
+    textareaRef.current?.focus();
+    setVoiceTip(message ?? 'Touche le micro 🎤 du clavier pour dicter ta demande.');
+    window.setTimeout(() => setVoiceTip(null), 7000);
+  };
+
   const handleVoice = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
     const win = window as unknown as {
       webkitSpeechRecognition?: SpeechRecognitionCtor;
       SpeechRecognition?: SpeechRecognitionCtor;
     };
-    const SpeechRecognitionClass = win.webkitSpeechRecognition ?? win.SpeechRecognition;
+    const SpeechRecognitionClass = win.SpeechRecognition ?? win.webkitSpeechRecognition;
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
-    if (!SpeechRecognitionClass) {
-      setConversation(prev => [
-        ...prev,
-        {
-          role: 'assistant',
-          content: "La dictée vocale Web Speech n'est pas prise en charge sur ce navigateur.",
-        },
-      ]);
-      return;
-    }
-
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
+    if (!SpeechRecognitionClass || (isIOS && isStandalone)) {
+      showKeyboardDictationTip();
       return;
     }
 
@@ -317,18 +334,29 @@ export function AIScreen() {
     recognitionRef.current = recognition;
     recognition.lang = 'fr-FR';
     recognition.continuous = false;
-    recognition.interimResults = false;
+    recognition.interimResults = true;
 
+    const base = input.trim();
     recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript ?? '';
-      setInput(transcript);
-      setIsListening(false);
+      const transcript = Array.from(event.results).map(r => r[0]?.transcript ?? '').join(' ').trim();
+      setInput(base ? `${base} ${transcript}` : transcript);
     };
-    recognition.onerror = () => setIsListening(false);
+    recognition.onerror = (event) => {
+      setIsListening(false);
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        showKeyboardDictationTip("Micro refusé. Autorise-le dans les réglages, ou utilise le micro 🎤 du clavier.");
+      } else if (event.error !== 'aborted' && event.error !== 'no-speech') {
+        showKeyboardDictationTip();
+      }
+    };
     recognition.onend = () => setIsListening(false);
 
-    recognition.start();
-    setIsListening(true);
+    try {
+      recognition.start();
+      setIsListening(true);
+    } catch {
+      showKeyboardDictationTip();
+    }
   };
 
   const handleAddAll = async () => {
@@ -338,7 +366,7 @@ export function AIScreen() {
     for (const task of selected) {
       await addTask({
         title: task.title,
-        notes: '',
+        notes: task.notes ?? '',
         date: task.date ?? selectedDate ?? toLocalDateStr(),
         startTime: task.startTime ?? null,
         durationMinutes: task.durationMinutes ?? 45,
@@ -348,9 +376,9 @@ export function AIScreen() {
         color: task.color ?? settings.accentColor,
         icon: task.icon ?? 'CheckCircle2',
         recurrence: task.recurrence ?? 'none',
-        alerts: [],
+        alerts: task.startTime ? [0] : [],
         energyLevel: 1,
-        subtasks: [],
+        subtasks: (task.subtasks ?? []).map(title => ({ id: generateId(), title, completed: false })),
         source: 'ai',
       });
     }
@@ -384,16 +412,33 @@ export function AIScreen() {
           </div>
           <div>
             <h1 className="text-[26px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
-              Structured IA
+              Assistant IA
             </h1>
             <span className="text-[11px] font-semibold" style={{ color: settings.accentColor }}>
-              ★ PRO DÉBLOQUÉ · {settings.apiKey ? `Cloud (${settings.apiProvider})` : 'NLP Local'}
+              {settings.apiKey ? `IA en ligne (${settings.apiProvider === 'openai' ? 'OpenAI' : 'Gemini'})` : 'Analyse locale, sans clé API'}
             </span>
           </div>
         </div>
         <p className="text-sm mt-2" style={{ color: 'var(--text-secondary)' }}>
           Salut ! Quel est ton programme aujourd'hui ?
         </p>
+        {settings.apiKey && (
+          <button
+            type="button"
+            onClick={() => setShowProfile(v => !v)}
+            className="mt-2 rounded-full px-3 py-1.5 text-xs font-semibold"
+            style={{ backgroundColor: `${settings.accentColor}22`, color: settings.accentColor }}
+          >
+            {settings.aiProfile.trim()
+              ? (showProfile ? 'Fermer mon profil' : '👤 Mon profil IA')
+              : '👤 Décris ton niveau et tes objectifs pour des plans sur mesure'}
+          </button>
+        )}
+        {showProfile && (
+          <div className="mt-2 space-y-2 rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-card)' }}>
+            <AIProfileField autoFocus={!settings.aiProfile.trim()} />
+          </div>
+        )}
       </div>
 
       {/* Zone conversation */}
@@ -518,8 +563,17 @@ export function AIScreen() {
                       {task.title}
                     </span>
                     <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      {task.date && task.date !== selectedDate
+                        ? `${new Date(`${task.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} · `
+                        : ''}
                       {task.startTime ?? 'Sans heure'} · {task.durationMinutes ?? 45} min
+                      {task.recurrence && task.recurrence !== 'none' ? ' · ↻' : ''}
                     </span>
+                    {task.subtasks && task.subtasks.length > 0 && (
+                      <span className="mt-0.5 block text-[11px] leading-snug line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
+                        {task.subtasks.join(' · ')}
+                      </span>
+                    )}
                   </div>
 
                   <div
@@ -559,9 +613,15 @@ export function AIScreen() {
 
       {/* Zone de saisie au-dessus de la barre flottante */}
       <div
-        className="flex-shrink-0 px-4 pb-24 pt-2"
-        style={{ backgroundColor: 'var(--bg-app)' }}
+        className="flex-shrink-0 px-4 pt-2"
+        // Au-dessus de la barre de navigation et du bouton + (zone sûre de l'iPhone comprise)
+        style={{ backgroundColor: 'var(--bg-app)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 104px)' }}
       >
+        {voiceTip && (
+          <p className="mb-2 rounded-xl px-3 py-2 text-xs" style={{ backgroundColor: `${settings.accentColor}22`, color: 'var(--text-primary)' }}>
+            {voiceTip}
+          </p>
+        )}
         <input
           ref={fileInputRef}
           type="file"
@@ -589,6 +649,7 @@ export function AIScreen() {
           </motion.button>
 
           <textarea
+            ref={textareaRef}
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => {
@@ -597,7 +658,7 @@ export function AIScreen() {
                 void handleSend();
               }
             }}
-            placeholder="Raconte-moi tes projets..."
+            placeholder="Ta demande…"
             rows={1}
             className="flex-1 resize-none bg-transparent outline-none py-2 px-1"
             style={{ color: 'var(--text-primary)', maxHeight: '100px' }}
@@ -609,15 +670,13 @@ export function AIScreen() {
             onClick={handleVoice}
             className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
             style={{
-              backgroundColor: isListening ? `${settings.accentColor}30` : 'var(--bg-secondary)',
+              backgroundColor: isListening ? 'rgba(242, 121, 121, 0.2)' : 'var(--bg-secondary)',
             }}
-            aria-label="Dictée vocale"
+            animate={isListening ? { scale: [1, 1.12, 1] } : { scale: 1 }}
+            transition={isListening ? { repeat: Infinity, duration: 1 } : undefined}
+            aria-label={isListening ? 'Arrêter la dictée' : 'Dictée vocale'}
           >
-            {isListening ? (
-              <Mic size={18} style={{ color: settings.accentColor }} />
-            ) : (
-              <MicOff size={18} style={{ color: 'var(--text-secondary)' }} />
-            )}
+            <Mic size={18} style={{ color: isListening ? '#F27979' : 'var(--text-secondary)' }} />
           </motion.button>
 
           <motion.button

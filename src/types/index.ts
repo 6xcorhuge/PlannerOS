@@ -13,6 +13,13 @@ export interface SubTask {
   completed: boolean;
 }
 
+export interface FocusSession {
+  date: string; // occurrence concernée (YYYY-MM-DD)
+  plannedMinutes: number;
+  actualMinutes: number;
+  endedAt: number; // timestamp ms
+}
+
 export interface TaskItem {
   id: string;
   title: string;
@@ -23,6 +30,9 @@ export interface TaskItem {
   isAllDay: boolean;
   completed: boolean;
   completedDates?: string[]; // dates YYYY-MM-DD où la tâche récurrente a été complétée
+  excludedDates?: string[]; // occurrences supprimées ou déplacées d'une tâche récurrente
+  focusSessions?: FocusSession[]; // temps réellement passé en mode Focus
+  updatedAt?: number; // dernière modification (synchro entre appareils)
   color: string; // hex
   icon: string; // nom d'icône Lucide
   recurrence: TaskRecurrence;
@@ -56,7 +66,9 @@ export interface AppSettings {
   firstDayOfWeek: 'monday' | 'sunday';
   language: 'fr' | 'en';
   morningPlanEnabled: boolean;
+  morningPlanTime: string; // HH:mm
   overdueRemindersEnabled: boolean;
+  pushEnabled: boolean;
   energyMonitorEnabled: boolean;
   dailyEnergyBudget: number;
   nlpEnabled: boolean;
@@ -68,12 +80,14 @@ export interface AppSettings {
   includeRecurringInReschedule: boolean;
   includeAllDayInReschedule: boolean;
   apiKey: string;
+  aiProfile: string; // ce que l'IA doit savoir (niveau, objectifs, matériel, horaires)
   apiProvider: 'openai' | 'gemini';
   cycleEnabled: boolean;
   cycleLastPeriodStart: string | null; // YYYY-MM-DD
   cycleLength: number; // jours
   periodLength: number; // jours
   calendarFeeds: CalendarFeed[];
+  syncCode: string | null; // code secret partagé entre les appareils synchronisés
 }
 
 export interface FreeTimeSlot {
@@ -94,6 +108,8 @@ export interface NLPResult {
   recurrence?: TaskRecurrence;
   icon?: string;
   color?: string;
+  notes?: string;
+  subtasks?: string[]; // étapes proposées par l'IA (exercices, séries…)
 }
 
 // État de la tâche en cours de création/édition dans la modale

@@ -16,7 +16,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   firstDayOfWeek: 'monday',
   language: 'fr',
   morningPlanEnabled: true,
+  morningPlanTime: '07:30',
   overdueRemindersEnabled: true,
+  pushEnabled: false,
   energyMonitorEnabled: true,
   dailyEnergyBudget: 12,
   nlpEnabled: true,
@@ -28,17 +30,26 @@ const DEFAULT_SETTINGS: AppSettings = {
   includeRecurringInReschedule: false,
   includeAllDayInReschedule: false,
   apiKey: '',
+  aiProfile: '',
   apiProvider: 'gemini',
   cycleEnabled: false,
   cycleLastPeriodStart: null,
   cycleLength: 28,
   periodLength: 5,
   calendarFeeds: [],
+  syncCode: null,
 };
+
+/** Trace d'une tâche supprimée, pour propager la suppression aux autres appareils. */
+export interface TaskDeletion {
+  id: string;
+  deletedAt: number;
+}
 
 class RoutineDB extends Dexie {
   tasks!: Table<TaskItem>;
   settings!: Table<AppSettings & { id: number }>;
+  deletions!: Table<TaskDeletion>;
 
   constructor() {
     super('RoutineDB');
@@ -46,15 +57,35 @@ class RoutineDB extends Dexie {
       tasks: 'id, date, startTime, recurrence, completed, source',
       settings: 'id',
     });
+    this.version(2).stores({
+      tasks: 'id, date, startTime, recurrence, completed, source',
+      settings: 'id',
+      deletions: 'id',
+    });
+
+    // Horodatage de chaque modification (synchro entre appareils : la plus
+    // récente l'emporte). Une écriture qui fournit déjà updatedAt (données
+    // reçues d'un autre appareil) le conserve.
+    this.tasks.hook('creating', (_key, obj) => {
+      if (obj.updatedAt === undefined) obj.updatedAt = Date.now();
+    });
+    this.tasks.hook('updating', (mods) => {
+      if ((mods as Partial<TaskItem>).updatedAt === undefined) return { updatedAt: Date.now() };
+      return undefined;
+    });
   }
 }
 
 export const db = new RoutineDB();
 
-// Initialise les données de démo si la base est vide
-export async function initDemoData(): Promise<void> {
-  const count = await db.tasks.count();
-  if (count > 0) return;
+// Initialise les données de démo au tout premier lancement uniquement.
+// Les paramètres sont créés au premier lancement : s'ils existent, l'utilisateur
+// a déjà utilisé l'app, et une base vide signifie qu'il a tout supprimé.
+export async function initDemoData(force = false): Promise<void> {
+  if (!force) {
+    const [taskCount, settingsCount] = await Promise.all([db.tasks.count(), db.settings.count()]);
+    if (taskCount > 0 || settingsCount > 0) return;
+  }
 
   const today = toLocalDateStr();
 
