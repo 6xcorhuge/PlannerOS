@@ -249,11 +249,13 @@ export function AgendaScreen() {
     // les contient (ce sont des tâches faites, le temps libre vient après)
     for (const task of scheduledTasks.filter(t => earlyDoneUntil.has(t.id))) {
       const start = timeToMinutes(task.startTime!);
-      const idx = items.findIndex(item =>
-        item.type === 'free'
-          ? item.slot.endMinutes > start
-          : (item.type === 'group' ? item.start : timeToMinutes(item.task.startTime!)) > start
-      );
+      // Placées au-dessus des tâches restantes de la même heure (le fait d'abord)
+      const idx = items.findIndex(item => {
+        if (item.type === 'free') return item.slot.endMinutes > start;
+        if (item.type === 'group') return item.start >= start;
+        const s = timeToMinutes(item.task.startTime!);
+        return item.collapsed ? s > start : s >= start;
+      });
       const entry: TimelineItem = { type: 'task', task, collapsed: true };
       if (idx === -1) items.push(entry);
       else items.splice(idx, 0, entry);

@@ -19,16 +19,16 @@ export function CelebrationToast() {
   }, [celebration, clearCelebration]);
 
   return (
-    <div className="fixed top-safe left-0 right-0 z-[61] pointer-events-none flex justify-center px-4 pt-2">
+    <div className="fixed top-safe left-0 right-0 z-[61] pointer-events-none px-4 pt-2">
       <AnimatePresence>
         {celebration && (
           <motion.div
             key={celebration.id}
-            initial={{ opacity: 0, y: -24, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
+            initial={{ opacity: 0, y: -24 }}
+            animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -24 }}
             role="status"
-            className="pointer-events-auto w-full max-w-md flex items-start gap-3 rounded-2xl px-4 py-3 shadow-2xl"
+            className="pointer-events-auto mx-auto w-full max-w-md flex items-start gap-3 rounded-2xl px-4 py-3 shadow-2xl"
             style={{ backgroundColor: '#10B981' }}
           >
             <span className="text-2xl leading-none mt-0.5">🎉</span>
