@@ -10,14 +10,6 @@ import {
   AlignJustify, List, Minus, ChevronRight, ChevronLeft,
   ArrowUpRight, X
 } from 'lucide-react';
-import {
-  DndContext,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import {
@@ -123,7 +115,7 @@ function DensitySelector({
 export function AgendaScreen() {
   const {
     tasks, settings, selectedDate, setSelectedDate,
-    updateSettings, updateTask, setRescheduleOpen, detachOccurrence,
+    updateSettings, setRescheduleOpen,
   } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
@@ -131,9 +123,7 @@ export function AgendaScreen() {
       selectedDate: state.selectedDate,
       setSelectedDate: state.setSelectedDate,
       updateSettings: state.updateSettings,
-      updateTask: state.updateTask,
       setRescheduleOpen: state.setRescheduleOpen,
-      detachOccurrence: state.detachOccurrence,
     }))
   );
 
@@ -146,33 +136,6 @@ export function AgendaScreen() {
   const now = useNow();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
-  // Sensors @dnd-kit pour glisser-déposer tactile sans bloquer le scroll
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } })
-  );
-
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, delta } = event;
-    if (!delta || Math.abs(delta.y) < 12) return;
-
-    const draggedTask = active.data.current?.task as TaskItem | undefined;
-    if (!draggedTask || !draggedTask.startTime) return;
-
-    // Convertir le déplacement vertical (~1px par min, arrondi au quart d'heure)
-    const minuteDelta = Math.round(delta.y / 15) * 15;
-    if (minuteDelta === 0) return;
-
-    const oldMins = timeToMinutes(draggedTask.startTime);
-    const newMins = Math.max(0, Math.min(23 * 60 + 45, oldMins + minuteDelta));
-    const startTime = minutesToTime(newMins);
-    // Glisser une tâche récurrente ne déplace que ce jour-là
-    if (draggedTask.recurrence !== 'none') {
-      await detachOccurrence(draggedTask.id, selectedDate, { startTime });
-    } else {
-      await updateTask(draggedTask.id, { startTime });
-    }
-  };
 
   // Tâches passées non terminées pour la bannière Replanifier
   // Recalculé avec l'horloge : reste juste si l'app reste ouverte après minuit
@@ -391,7 +354,6 @@ export function AgendaScreen() {
           <div className="h-1 w-10 rounded-full opacity-25" style={{ backgroundColor: 'var(--text-secondary)' }} />
         </div>
 
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
           {/* Tâches toute la journée / sans horaire */}
           {allDayOrUnscheduled.length > 0 && (
             <div className="px-2 pb-2">
@@ -460,7 +422,6 @@ export function AgendaScreen() {
               )}
             </div>
           )}
-        </DndContext>
       </div>
 
       {/* Sélecteur mensuel dépliable */}

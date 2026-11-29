@@ -2,7 +2,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useCallback } from 'react';
 import { Check, Repeat, Calendar as CalendarIcon } from 'lucide-react';
-import { useDraggable } from '@dnd-kit/core';
 import type { TaskItem } from '@/types';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -38,12 +37,6 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false }: 
   const { vibrateSuccess } = useHaptics();
   const [completing, setCompleting] = useState(false);
 
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: task.id,
-    data: { task },
-    disabled: !task.startTime || task.source === 'calendar_ics',
-  });
-
   const isCompleted =
     task.recurrence !== 'none'
       ? task.completedDates?.includes(date) ?? false
@@ -69,23 +62,16 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false }: 
   const showNotes = density === 'complete' && Boolean(task.notes) && task.durationMinutes >= 45;
   const isICS = task.source === 'calendar_ics';
 
-  const dragStyle = transform
-    ? { transform: `translate3d(0, ${transform.y}px, 0)`, zIndex: 30 }
-    : undefined;
-
   return (
     <motion.div
-      ref={setNodeRef}
       layout
       initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: isCompleted ? 0.58 : isPast ? 0.5 : 1, x: 0 }}
-      className={`flex items-stretch gap-3 px-3 py-1.5 select-none ${isDragging ? 'opacity-90 scale-[1.02]' : ''}`}
-      onClick={() => {
-        if (!isDragging) onDetailOpen(task);
-      }}
-      style={{ minHeight: `${cardHeight}px`, ...dragStyle }}
-      {...listeners}
-      {...attributes}
+      // Pas de glisser-déposer : sur mobile, faire défiler la liste déplaçait
+      // des tâches par erreur. On décale une tâche depuis sa fiche.
+      className="flex items-stretch gap-3 px-3 py-1.5 select-none"
+      onClick={() => onDetailOpen(task)}
+      style={{ minHeight: `${cardHeight}px` }}
     >
       {/* Colonne horaire à gauche (style Structured) */}
       <div className="w-11 flex-shrink-0 pt-3 text-right">
