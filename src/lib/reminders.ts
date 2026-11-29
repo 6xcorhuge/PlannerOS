@@ -19,6 +19,7 @@ export interface Reminder {
   title: string;
   body: string;
   url: string; // page ouverte au clic sur la notification
+  subject?: string; // titre de la tâche (affichage dans l'app)
 }
 
 export type ReminderOptions = Pick<
@@ -83,7 +84,7 @@ export function computeReminders(
         if (!inRange(fireAt)) continue;
         reminders.push({
           id: `${id}|${date}|${offset}`, kind: 'task', taskId: id, date, fireAt,
-          title: task.title, body: taskAlertBody(task, offset), url: '/',
+          title: task.title, body: taskAlertBody(task, offset), url: '/', subject: task.title,
         });
       }
 
@@ -95,6 +96,7 @@ export function computeReminders(
             title: `« ${task.title} » : c'est fait ?`,
             body: 'Coche-la si tu as fini, sinon replanifie-la en un geste.',
             url: '/',
+            subject: task.title,
           });
         }
       }

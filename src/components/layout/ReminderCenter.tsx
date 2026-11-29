@@ -133,73 +133,87 @@ export function ReminderCenter() {
   return (
     <div className="fixed top-safe left-0 right-0 z-[60] pointer-events-none flex flex-col items-center gap-2 px-4 pt-2">
       <AnimatePresence>
-        {toasts.map(r => (
-          <motion.div
-            key={r.id}
-            initial={{ opacity: 0, y: -24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -24 }}
-            role="alert"
-            className="pointer-events-auto w-full max-w-md flex items-center gap-3 rounded-2xl px-4 py-3 shadow-2xl"
-            style={{ backgroundColor: settings.accentColor }}
-          >
-            {r.kind === 'morning'
-              ? <Sun size={20} color="#FFFFFF" className="flex-shrink-0" />
-              : <Bell size={20} color="#FFFFFF" className="flex-shrink-0" />}
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-white truncate">{r.title}</p>
-              <p className="text-xs text-white/85 line-clamp-2">{r.body}</p>
-            </div>
-            {r.kind === 'task' && r.taskId && (
-              <button
-                type="button"
-                onClick={() => {
-                  startFocus(r.taskId!, r.date);
-                  dismiss(r.id);
-                }}
-                className="flex h-9 items-center gap-1 rounded-full bg-white/20 px-3 text-xs font-semibold text-white"
-                aria-label="Lancer le mode Focus"
-              >
-                <Play size={12} /> Focus
-              </button>
-            )}
-            {r.kind === 'late' && r.taskId && (
-              <button
-                type="button"
-                onClick={() => {
-                  void toggleTaskComplete(r.taskId!, r.date);
-                  dismiss(r.id);
-                }}
-                className="flex h-9 items-center gap-1 rounded-full bg-white/20 px-3 text-xs font-semibold text-white"
-                aria-label="Marquer comme terminée"
-              >
-                <Check size={12} /> Fait
-              </button>
-            )}
-            {(r.kind === 'evening' || r.kind === 'late') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setRescheduleOpen(true);
-                  dismiss(r.id);
-                }}
-                className="flex h-9 items-center gap-1 rounded-full bg-white/20 px-3 text-xs font-semibold text-white"
-                aria-label="Replanifier"
-              >
-                <Forward size={12} /> {r.kind === 'late' ? '' : 'Replanifier'}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => dismiss(r.id)}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-black/15"
-              aria-label="Fermer le rappel"
+        {toasts.map(r => {
+          // Ligne d'en-tête courte, titre de la tâche en entier, puis actions nommées
+          const label = r.kind === 'late'
+            ? 'Tu as terminé ?'
+            : r.kind === 'task'
+              ? r.body
+              : r.kind === 'morning' ? 'Plan du matin' : 'Point du soir';
+          const heading = r.subject ?? r.title;
+          const detail = r.kind === 'morning' || r.kind === 'evening' ? r.body : null;
+          const close = () => dismiss(r.id);
+
+          return (
+            <motion.div
+              key={r.id}
+              initial={{ opacity: 0, y: -24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -24 }}
+              role="alert"
+              className="pointer-events-auto w-full max-w-md rounded-2xl px-4 pt-3 pb-3 shadow-2xl"
+              style={{ backgroundColor: settings.accentColor }}
             >
-              <X size={16} color="#FFFFFF" />
-            </button>
-          </motion.div>
-        ))}
+              <div className="flex items-start gap-3">
+                {r.kind === 'morning'
+                  ? <Sun size={20} color="#FFFFFF" className="mt-0.5 flex-shrink-0" />
+                  : <Bell size={20} color="#FFFFFF" className="mt-0.5 flex-shrink-0" />}
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-white/80">{label}</p>
+                  <p className="text-base font-bold leading-snug text-white line-clamp-2">{heading}</p>
+                  {detail && <p className="mt-0.5 text-xs text-white/85">{detail}</p>}
+                </div>
+                <button
+                  type="button"
+                  onClick={close}
+                  className="-mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-black/15"
+                  aria-label="Fermer le rappel"
+                >
+                  <X size={15} color="#FFFFFF" />
+                </button>
+              </div>
+
+              <div className="mt-3 flex gap-2">
+                {r.kind === 'late' && r.taskId && (
+                  <ToastButton accent={settings.accentColor} primary onClick={() => { void toggleTaskComplete(r.taskId!, r.date); close(); }}>
+                    <Check size={15} /> C'est fait
+                  </ToastButton>
+                )}
+                {(r.kind === 'late' || r.kind === 'evening') && (
+                  <ToastButton accent={settings.accentColor} primary={r.kind === 'evening'} onClick={() => { setRescheduleOpen(true); close(); }}>
+                    <Forward size={15} /> Replanifier
+                  </ToastButton>
+                )}
+                {r.kind === 'task' && r.taskId && (
+                  <ToastButton accent={settings.accentColor} primary onClick={() => { startFocus(r.taskId!, r.date); close(); }}>
+                    <Play size={15} /> Lancer le Focus
+                  </ToastButton>
+                )}
+                {r.kind !== 'late' && r.kind !== 'evening' && r.kind !== 'task' && (
+                  <ToastButton accent={settings.accentColor} primary onClick={close}>OK</ToastButton>
+                )}
+              </div>
+            </motion.div>
+          );
+        })}
       </AnimatePresence>
     </div>
+  );
+}
+
+function ToastButton({
+  children, onClick, accent, primary = false,
+}: { children: React.ReactNode; onClick: () => void; accent: string; primary?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold"
+      style={primary
+        ? { backgroundColor: '#FFFFFF', color: accent }
+        : { backgroundColor: 'rgba(255,255,255,0.2)', color: '#FFFFFF' }}
+    >
+      {children}
+    </button>
   );
 }
