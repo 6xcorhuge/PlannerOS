@@ -1,9 +1,10 @@
 // Écran principal Agenda – timeline heure par heure avec Drag & Drop et sélecteur mensuel
-import { useState, useRef, useEffect, useMemo, forwardRef, Fragment } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
+import { useDaySwipe } from '@/hooks/useDaySwipe';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   format, parseISO, startOfMonth, endOfMonth, startOfWeek,
-  endOfWeek, eachDayOfInterval, isSameMonth, addMonths, subMonths
+  endOfWeek, eachDayOfInterval, isSameMonth, addMonths, subMonths, addDays
 } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import {
@@ -134,6 +135,15 @@ export function AgendaScreen() {
   const [overdueDismissed, setOverdueDismissed] = useState(false);
   const timelineRef = useRef<HTMLDivElement>(null);
   const nowIndicatorRef = useRef<HTMLDivElement>(null);
+
+  // Swipe gauche/droite sur la timeline : jour suivant / précédent
+  const selectedDateRef = useRef(selectedDate);
+  selectedDateRef.current = selectedDate;
+  const handleDaySwipe = useCallback((direction: 1 | -1) => {
+    setSelectedDate(toLocalDateStr(addDays(parseISO(selectedDateRef.current), direction)));
+    timelineRef.current?.scrollTo({ top: 0 });
+  }, [setSelectedDate]);
+  useDaySwipe(timelineRef, handleDaySwipe);
   const now = useNow();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
@@ -420,7 +430,7 @@ export function AgendaScreen() {
       <div
         ref={timelineRef}
         className="flex-1 overflow-y-auto scroll-touch rounded-t-[28px] pb-32 relative"
-        style={{ backgroundColor: 'var(--bg-card)' }}
+        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y' }}
       >
         {/* Poignée discrète */}
         <div className="flex justify-center pt-2.5 pb-1">
