@@ -185,42 +185,40 @@ export function AgendaScreen() {
     return map;
   }, [scheduledTasks, selectedDate, todayStr, nowMinutes]);
 
-  // Durées effectives (temps gagné libéré) utilisées pour les créneaux libres
-  const effectiveTasks = useMemo(
-    () => scheduledTasks.map(t => {
-      const until = earlyDoneUntil.get(t.id);
-      return until === undefined ? t : { ...t, durationMinutes: until - timeToMinutes(t.startTime!) };
-    }),
+  // Tâches encore « actives » dans la journée (hors finies en avance) : ce sont
+  // elles qui occupent le temps. Les tâches finies en avance ne bloquent plus
+  // rien : elles s'affichent réduites, et leur créneau redevient libre en entier.
+  const activeTasks = useMemo(
+    () => scheduledTasks.filter(t => !earlyDoneUntil.has(t.id)),
     [scheduledTasks, earlyDoneUntil]
   );
 
-  const freeSlots = useMemo(() => {
-    if (effectiveTasks.length === 0) return [];
-    const firstStart = timeToMinutes(effectiveTasks[0].startTime!);
-    const lastPlannedEnd = Math.max(...scheduledTasks.map(t => timeToMinutes(t.startTime!) + t.durationMinutes));
-    return computeFreeSlots(effectiveTasks, firstStart, Math.max(lastPlannedEnd, 22 * 60));
-  }, [effectiveTasks, scheduledTasks]);
+  const dayBounds = useMemo(() => {
+    if (scheduledTasks.length === 0) return null;
+    const start = Math.min(...scheduledTasks.map(t => timeToMinutes(t.startTime!)));
+    const end = Math.max(...scheduledTasks.map(t => timeToMinutes(t.startTime!) + t.durationMinutes));
+    return { start, end: Math.max(end, 22 * 60) };
+  }, [scheduledTasks]);
+
+  const freeSlots = useMemo(
+    () => (dayBounds ? computeFreeSlots(activeTasks, dayBounds.start, dayBounds.end) : []),
+    [activeTasks, dayBounds]
+  );
 
   // Tâches qui se chevauchent : regroupées pour être affichées côte à côte
   type TimelineItem =
-    | { type: 'task'; task: TaskItem }
+    | { type: 'task'; task: TaskItem; collapsed?: boolean }
     | { type: 'group'; tasks: TaskItem[]; start: number }
     | { type: 'free'; slot: (typeof freeSlots)[0] };
 
   const timelineItems = useMemo(() => {
     const items: TimelineItem[] = [];
-    if (effectiveTasks.length === 0) return items;
+    if (!dayBounds) return items;
 
     const groups: TaskItem[][] = [];
     let current: TaskItem[] | null = null;
     let groupEnd = -1;
-    for (const task of effectiveTasks) {
-      // Finie en avance : sort du groupe et s'affiche réduite, à part ; les
-      // autres tâches du créneau reprennent leur affichage normal
-      if (earlyDoneUntil.has(task.id)) {
-        groups.push([task]);
-        continue;
-      }
+    for (const task of activeTasks) {
       const start = timeToMinutes(task.startTime!);
       const end = start + Math.max(task.durationMinutes, 1);
       if (current && start < groupEnd) {
@@ -233,26 +231,35 @@ export function AgendaScreen() {
       }
     }
 
-    groups.sort((a, b) => timeToMinutes(a[0].startTime!) - timeToMinutes(b[0].startTime!));
-
-    // On affiche les tâches d'origine (durée prévue), pas les durées raccourcies
-    const original = (t: TaskItem) => scheduledTasks.find(o => o.id === t.id) ?? t;
-    let cursor = timeToMinutes(effectiveTasks[0].startTime!);
+    let cursor = dayBounds.start;
     for (const group of groups) {
       const groupStart = timeToMinutes(group[0].startTime!);
       const slot = freeSlots.find(s => s.startMinutes === cursor && s.endMinutes === groupStart);
       if (slot) items.push({ type: 'free', slot });
-      if (group.length === 1) items.push({ type: 'task', task: original(group[0]) });
-      else items.push({ type: 'group', tasks: group.map(original), start: groupStart });
+      if (group.length === 1) items.push({ type: 'task', task: group[0] });
+      else items.push({ type: 'group', tasks: group, start: groupStart });
       cursor = Math.max(cursor, ...group.map(t => timeToMinutes(t.startTime!) + t.durationMinutes));
     }
-
     const trailingSlot = freeSlots.find(s => s.startMinutes === cursor);
     if (trailingSlot && trailingSlot.durationMinutes >= 15) {
       items.push({ type: 'free', slot: trailingSlot });
     }
+
+    // Tâches finies en avance : insérées à leur heure, avant le temps libre qui
+    // les contient (ce sont des tâches faites, le temps libre vient après)
+    for (const task of scheduledTasks.filter(t => earlyDoneUntil.has(t.id))) {
+      const start = timeToMinutes(task.startTime!);
+      const idx = items.findIndex(item =>
+        item.type === 'free'
+          ? item.slot.endMinutes > start
+          : (item.type === 'group' ? item.start : timeToMinutes(item.task.startTime!)) > start
+      );
+      const entry: TimelineItem = { type: 'task', task, collapsed: true };
+      if (idx === -1) items.push(entry);
+      else items.splice(idx, 0, entry);
+    }
     return items;
-  }, [effectiveTasks, scheduledTasks, freeSlots, earlyDoneUntil]);
+  }, [activeTasks, scheduledTasks, freeSlots, earlyDoneUntil, dayBounds]);
 
   const cyclePhase =
     settings.cycleEnabled && settings.cycleLastPeriodStart
@@ -291,6 +298,8 @@ export function AgendaScreen() {
   // commence après l'heure actuelle (ou en fin de liste si tout est passé).
   const nowInsertIndex = useMemo(() => {
     const idx = displayItems.findIndex(item => {
+      // Les tâches finies en avance sont déjà faites : la barre passe après elles
+      if (item.type === 'task' && item.collapsed) return false;
       const start = item.type === 'task'
         ? timeToMinutes(item.task.startTime!)
         : item.type === 'group' ? item.start : item.slot.startMinutes;
@@ -478,6 +487,11 @@ export function AgendaScreen() {
                       tasks={item.tasks}
                       date={selectedDate}
                       onDetailOpen={setSelectedTask}
+                      compact={
+                        selectedDate < todayStr ||
+                        (isTodaySelected && item.tasks.every(t =>
+                          timeToMinutes(t.startTime!) + t.durationMinutes <= nowMinutes))
+                      }
                     />
                   ) : (
                     <FreeTimeGap

@@ -16,13 +16,23 @@ interface OverlapGroupProps {
   tasks: TaskItem[];
   date: string;
   onDetailOpen: (task: TaskItem) => void;
+  /** Créneau passé ou entièrement fait : cartes réduites et en retrait */
+  compact?: boolean;
+}
+
+/** Hauteur selon la durée : une tâche de 15 min n'a pas besoin d'une grande carte */
+function cardMinHeight(durationMinutes: number, compact: boolean): number {
+  if (compact) return 56;
+  if (durationMinutes <= 20) return 64;
+  if (durationMinutes <= 45) return 78;
+  return 92;
 }
 
 function isDone(task: TaskItem, date: string): boolean {
   return task.recurrence !== 'none' ? task.completedDates?.includes(date) ?? false : task.completed;
 }
 
-export function OverlapGroup({ tasks, date, onDetailOpen }: OverlapGroupProps) {
+export function OverlapGroup({ tasks, date, onDetailOpen, compact = false }: OverlapGroupProps) {
   const toggleTaskComplete = useAppStore(state => state.toggleTaskComplete);
   const settings = useAppStore(state => state.settings);
   const { vibrateSuccess } = useHaptics();
@@ -50,6 +60,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen }: OverlapGroupProps) {
       <div className="flex-1 min-w-0">
         <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
           <Layers size={12} /> {tasks.length} tâches en même temps
+          {compact && tasks.every(t => isDone(t, date)) && ' · toutes faites ✓'}
         </p>
 
         <div className="grid grid-cols-2 gap-2">
@@ -62,11 +73,12 @@ export function OverlapGroup({ tasks, date, onDetailOpen }: OverlapGroupProps) {
                 layout
                 whileTap={{ scale: 0.97 }}
                 onClick={() => onDetailOpen(task)}
-                className="relative flex min-h-[92px] cursor-pointer flex-col gap-1 rounded-2xl p-2.5 select-none"
+                className="relative flex cursor-pointer flex-col gap-1 rounded-2xl p-2.5 select-none"
                 style={{
                   backgroundColor: 'var(--bg-secondary)',
                   borderLeft: `4px solid ${task.color}`,
-                  opacity: done ? 0.58 : 1,
+                  opacity: done ? 0.58 : compact ? 0.5 : 1,
+                  minHeight: cardMinHeight(task.durationMinutes, compact),
                 }}
               >
                 <div className="flex items-center gap-1.5 pr-8">
