@@ -17,6 +17,8 @@ interface TaskCardProps {
   onDetailOpen: (task: TaskItem) => void;
   /** Tâche déjà terminée dans le temps (heure de fin passée) : affichée en retrait */
   isPast?: boolean;
+  /** Finie en avance : carte réduite jusqu'à cette heure de fin prévue (HH:mm) */
+  doneEarlyPlannedEnd?: string;
 }
 
 function getCardHeight(durationMinutes: number, density: 'complete' | 'simplified' | 'minimal'): number {
@@ -26,7 +28,7 @@ function getCardHeight(durationMinutes: number, density: 'complete' | 'simplifie
   return Math.min(240, Math.max(minHeight, durationMinutes * pxPerMinute));
 }
 
-export function TaskCard({ task, date, density, onDetailOpen, isPast = false }: TaskCardProps) {
+export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd }: TaskCardProps) {
   const { toggleTaskComplete, settings } = useAppStore(
     useShallow(state => ({
       toggleTaskComplete: state.toggleTaskComplete,
@@ -61,6 +63,54 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false }: 
   const showDuration = density === 'complete';
   const showNotes = density === 'complete' && Boolean(task.notes) && task.durationMinutes >= 45;
   const isICS = task.source === 'calendar_ics';
+
+  // Finie en avance : une ligne compacte, le temps gagné apparaît en dessous
+  // comme temps libre ; la carte reprend sa taille à l'heure de fin prévue.
+  if (doneEarlyPlannedEnd && isCompleted) {
+    return (
+      <motion.div
+        layout
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className="flex items-center gap-3 px-3 py-1 select-none"
+        onClick={() => onDetailOpen(task)}
+      >
+        <div className="w-11 flex-shrink-0 text-right">
+          <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+            {task.startTime}
+          </span>
+        </div>
+        <div className="flex w-11 flex-shrink-0 justify-center">
+          <div className="flex h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
+            <Check size={15} color="#FFFFFF" strokeWidth={3} />
+          </div>
+        </div>
+        <div
+          className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2 min-w-0 cursor-pointer"
+          style={{ backgroundColor: `${task.color}18`, border: `1px solid ${task.color}40` }}
+        >
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold truncate line-through" style={{ color: 'var(--text-secondary)' }}>
+              {task.title}
+            </p>
+            <p className="text-[11px] font-medium" style={{ color: '#10B981' }}>
+              Finie en avance · fin prévue {doneEarlyPlannedEnd}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleComplete}
+            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
+            aria-label="Marquer comme non terminée"
+          >
+            <div className="flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
+              <Check size={12} color="#FFFFFF" strokeWidth={3} />
+            </div>
+          </button>
+        </div>
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div

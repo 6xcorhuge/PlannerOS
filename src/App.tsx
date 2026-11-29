@@ -32,6 +32,7 @@ import { TaskModal } from '@/components/task/TaskModal';
 import { FocusTimer } from '@/components/focus/FocusTimer';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { SyncManager } from '@/components/layout/SyncManager';
+import { CelebrationToast } from '@/components/layout/CelebrationToast';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 import { importICSFromURL } from '@/lib/icsParser';
@@ -155,6 +156,9 @@ export function App() {
 
       {/* Synchro des tâches entre appareils */}
       <SyncManager />
+
+      {/* Bravo quand une tâche est finie en avance */}
+      <CelebrationToast />
 
       {/* Minuteur Focus plein écran */}
       <AnimatePresence>

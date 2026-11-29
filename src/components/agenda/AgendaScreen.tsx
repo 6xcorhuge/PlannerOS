@@ -19,6 +19,7 @@ import {
 import { WeekStrip } from './WeekStrip';
 import { TaskCard } from './TaskCard';
 import { FreeTimeGap } from './FreeTimeGap';
+import { OverlapGroup } from './OverlapGroup';
 import { TaskDetailSheet } from './TaskDetailSheet';
 import { EnergyMonitor } from './EnergyMonitor';
 import type { TaskItem, DisplayDensity } from '@/types';
@@ -163,34 +164,85 @@ export function AgendaScreen() {
     [dayTasks]
   );
 
+  // Tâche cochée en avance aujourd'hui : tant que son heure de fin prévue n'est
+  // pas atteinte, elle ne « bloque » plus que jusqu'à l'heure où elle a été
+  // finie, et le temps gagné redevient du temps libre.
+  const earlyDoneUntil = useMemo(() => {
+    const map = new Map<string, number>(); // id → minute de fin effective
+    if (selectedDate !== todayStr) return map;
+    for (const t of scheduledTasks) {
+      const done = t.recurrence !== 'none' ? t.completedDates?.includes(selectedDate) : t.completed;
+      const doneAt = t.completionTimes?.[selectedDate];
+      if (!done || !doneAt) continue;
+      const start = timeToMinutes(t.startTime!);
+      const plannedEnd = start + t.durationMinutes;
+      const d = new Date(doneAt);
+      const doneMinutes = Math.max(start, d.getHours() * 60 + d.getMinutes());
+      if (toLocalDateStr(d) === selectedDate && doneMinutes < plannedEnd && nowMinutes < plannedEnd) {
+        map.set(t.id, doneMinutes);
+      }
+    }
+    return map;
+  }, [scheduledTasks, selectedDate, todayStr, nowMinutes]);
+
+  // Durées effectives (temps gagné libéré) utilisées pour les créneaux libres
+  const effectiveTasks = useMemo(
+    () => scheduledTasks.map(t => {
+      const until = earlyDoneUntil.get(t.id);
+      return until === undefined ? t : { ...t, durationMinutes: until - timeToMinutes(t.startTime!) };
+    }),
+    [scheduledTasks, earlyDoneUntil]
+  );
+
   const freeSlots = useMemo(() => {
-    if (scheduledTasks.length === 0) return [];
-    const firstStart = timeToMinutes(scheduledTasks[0].startTime!);
-    const lastTask = scheduledTasks[scheduledTasks.length - 1];
-    const lastEnd = timeToMinutes(lastTask.startTime!) + lastTask.durationMinutes;
-    return computeFreeSlots(scheduledTasks, firstStart, Math.max(lastEnd, 22 * 60));
-  }, [scheduledTasks]);
+    if (effectiveTasks.length === 0) return [];
+    const firstStart = timeToMinutes(effectiveTasks[0].startTime!);
+    const lastPlannedEnd = Math.max(...scheduledTasks.map(t => timeToMinutes(t.startTime!) + t.durationMinutes));
+    return computeFreeSlots(effectiveTasks, firstStart, Math.max(lastPlannedEnd, 22 * 60));
+  }, [effectiveTasks, scheduledTasks]);
+
+  // Tâches qui se chevauchent : regroupées pour être affichées côte à côte
+  type TimelineItem =
+    | { type: 'task'; task: TaskItem }
+    | { type: 'group'; tasks: TaskItem[]; start: number }
+    | { type: 'free'; slot: (typeof freeSlots)[0] };
 
   const timelineItems = useMemo(() => {
-    const items: Array<{ type: 'task'; task: TaskItem } | { type: 'free'; slot: (typeof freeSlots)[0] }> = [];
-    if (scheduledTasks.length === 0) return items;
+    const items: TimelineItem[] = [];
+    if (effectiveTasks.length === 0) return items;
 
-    let cursor = timeToMinutes(scheduledTasks[0].startTime!);
-    for (const task of scheduledTasks) {
-      const taskStart = timeToMinutes(task.startTime!);
-      const slot = freeSlots.find(s => s.startMinutes === cursor && s.endMinutes === taskStart);
+    const groups: TaskItem[][] = [];
+    let groupEnd = -1;
+    for (const task of effectiveTasks) {
+      const start = timeToMinutes(task.startTime!);
+      const end = start + Math.max(task.durationMinutes, 1);
+      if (groups.length > 0 && start < groupEnd) {
+        groups[groups.length - 1].push(task);
+        groupEnd = Math.max(groupEnd, end);
+      } else {
+        groups.push([task]);
+        groupEnd = end;
+      }
+    }
+
+    // On affiche les tâches d'origine (durée prévue), pas les durées raccourcies
+    const original = (t: TaskItem) => scheduledTasks.find(o => o.id === t.id) ?? t;
+    let cursor = timeToMinutes(effectiveTasks[0].startTime!);
+    for (const group of groups) {
+      const groupStart = timeToMinutes(group[0].startTime!);
+      const slot = freeSlots.find(s => s.startMinutes === cursor && s.endMinutes === groupStart);
       if (slot) items.push({ type: 'free', slot });
-      items.push({ type: 'task', task });
-      cursor = Math.max(cursor, taskStart + task.durationMinutes);
+      if (group.length === 1) items.push({ type: 'task', task: original(group[0]) });
+      else items.push({ type: 'group', tasks: group.map(original), start: groupStart });
+      cursor = Math.max(cursor, ...group.map(t => timeToMinutes(t.startTime!) + t.durationMinutes));
     }
 
     const trailingSlot = freeSlots.find(s => s.startMinutes === cursor);
     if (trailingSlot && trailingSlot.durationMinutes >= 15) {
       items.push({ type: 'free', slot: trailingSlot });
     }
-
     return items;
-  }, [scheduledTasks, freeSlots]);
+  }, [effectiveTasks, scheduledTasks, freeSlots]);
 
   const cyclePhase =
     settings.cycleEnabled && settings.cycleLastPeriodStart
@@ -212,7 +264,7 @@ export function AgendaScreen() {
     if (!isTodaySelected) return timelineItems;
     const fromMinutes = Math.ceil(nowMinutes / 5) * 5; // arrondi aux 5 min suivantes
     return timelineItems.flatMap((item): typeof timelineItems => {
-      if (item.type === 'task') return [item];
+      if (item.type !== 'free') return [item];
       const { slot } = item;
       if (slot.endMinutes <= fromMinutes) return [];
       if (slot.startMinutes >= fromMinutes) return [item];
@@ -231,9 +283,9 @@ export function AgendaScreen() {
     const idx = displayItems.findIndex(item => {
       const start = item.type === 'task'
         ? timeToMinutes(item.task.startTime!)
-        : item.slot.startMinutes;
+        : item.type === 'group' ? item.start : item.slot.startMinutes;
       // Un créneau libre qui démarre maintenant passe juste sous la barre
-      return item.type === 'task' ? start > nowMinutes : start >= nowMinutes;
+      return item.type === 'free' ? start >= nowMinutes : start > nowMinutes;
     });
     return idx === -1 ? displayItems.length : idx;
   }, [displayItems, nowMinutes]);
@@ -392,7 +444,7 @@ export function AgendaScreen() {
           ) : (
             <div className="pt-2">
               {displayItems.map((item, index) => (
-                <Fragment key={item.type === 'task' ? item.task.id : `free-${index}`}>
+                <Fragment key={item.type === 'task' ? item.task.id : item.type === 'group' ? `group-${item.tasks[0].id}` : `free-${index}`}>
                   {isTodaySelected && index === nowInsertIndex && (
                     <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
                   )}
@@ -407,6 +459,15 @@ export function AgendaScreen() {
                         (isTodaySelected &&
                           timeToMinutes(item.task.startTime!) + item.task.durationMinutes <= nowMinutes)
                       }
+                      doneEarlyPlannedEnd={earlyDoneUntil.has(item.task.id)
+                        ? minutesToTime(timeToMinutes(item.task.startTime!) + item.task.durationMinutes)
+                        : undefined}
+                    />
+                  ) : item.type === 'group' ? (
+                    <OverlapGroup
+                      tasks={item.tasks}
+                      date={selectedDate}
+                      onDetailOpen={setSelectedTask}
                     />
                   ) : (
                     <FreeTimeGap

@@ -33,6 +33,7 @@ export interface TaskItem {
   excludedDates?: string[]; // occurrences supprimées ou déplacées d'une tâche récurrente
   focusSessions?: FocusSession[]; // temps réellement passé en mode Focus
   updatedAt?: number; // dernière modification (synchro entre appareils)
+  completionTimes?: Record<string, number>; // date (YYYY-MM-DD) → heure à laquelle la tâche a été cochée
   color: string; // hex
   icon: string; // nom d'icône Lucide
   recurrence: TaskRecurrence;
