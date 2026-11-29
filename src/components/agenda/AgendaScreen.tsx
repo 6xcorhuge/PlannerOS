@@ -212,18 +212,28 @@ export function AgendaScreen() {
     if (effectiveTasks.length === 0) return items;
 
     const groups: TaskItem[][] = [];
+    let current: TaskItem[] | null = null;
     let groupEnd = -1;
     for (const task of effectiveTasks) {
+      // Finie en avance : sort du groupe et s'affiche réduite, à part ; les
+      // autres tâches du créneau reprennent leur affichage normal
+      if (earlyDoneUntil.has(task.id)) {
+        groups.push([task]);
+        continue;
+      }
       const start = timeToMinutes(task.startTime!);
       const end = start + Math.max(task.durationMinutes, 1);
-      if (groups.length > 0 && start < groupEnd) {
-        groups[groups.length - 1].push(task);
+      if (current && start < groupEnd) {
+        current.push(task);
         groupEnd = Math.max(groupEnd, end);
       } else {
-        groups.push([task]);
+        current = [task];
+        groups.push(current);
         groupEnd = end;
       }
     }
+
+    groups.sort((a, b) => timeToMinutes(a[0].startTime!) - timeToMinutes(b[0].startTime!));
 
     // On affiche les tâches d'origine (durée prévue), pas les durées raccourcies
     const original = (t: TaskItem) => scheduledTasks.find(o => o.id === t.id) ?? t;
@@ -242,7 +252,7 @@ export function AgendaScreen() {
       items.push({ type: 'free', slot: trailingSlot });
     }
     return items;
-  }, [effectiveTasks, scheduledTasks, freeSlots]);
+  }, [effectiveTasks, scheduledTasks, freeSlots, earlyDoneUntil]);
 
   const cyclePhase =
     settings.cycleEnabled && settings.cycleLastPeriodStart
