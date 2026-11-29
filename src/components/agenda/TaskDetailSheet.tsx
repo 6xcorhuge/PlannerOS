@@ -10,7 +10,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
-import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr } from '@/lib/dateUtils';
+import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
@@ -388,8 +388,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 {liveTask.recurrence !== 'none' && (
                   <div className="flex items-center gap-3">
                     <Clock size={16} style={{ color: 'var(--text-secondary)' }} />
-                    <span className="text-sm capitalize" style={{ color: 'var(--text-primary)' }}>
-                      Récurrence : {liveTask.recurrence}
+                    <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                      Récurrence : {recurrenceLabel(liveTask)}
                     </span>
                   </div>
                 )}

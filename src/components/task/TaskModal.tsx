@@ -13,7 +13,8 @@ import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from 
 import { IconPicker } from './IconPicker';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { TaskRecurrence, EnergyLevel, SubTask, TaskItem } from '@/types';
-import { generateId, toLocalDateStr, formatDuration, timeToMinutes, minutesToTime, getTasksForDate } from '@/lib/dateUtils';
+import { generateId, toLocalDateStr, formatDuration, timeToMinutes, minutesToTime, getTasksForDate, recurrenceWeekdays, recurrenceLabel } from '@/lib/dateUtils';
+import { parseISO } from 'date-fns';
 
 const COLOR_PALETTE = [
   '#F27979', '#F59E0B', '#EAB308', '#65A30D',
@@ -32,9 +33,14 @@ const DURATION_PRESETS = [
 const RECURRENCE_OPTIONS: { label: string; value: TaskRecurrence }[] = [
   { label: 'Aucune', value: 'none' },
   { label: 'Tous les jours', value: 'daily' },
-  { label: 'Lun-Ven', value: 'weekdays' },
-  { label: 'Chaque semaine', value: 'weekly' },
+  { label: 'Jours précis', value: 'custom' },
   { label: 'Chaque mois', value: 'monthly' },
+];
+
+/** Boutons des jours, lundi → dimanche (valeur = getDay()) */
+const WEEK_DAYS = [
+  { label: 'L', value: 1 }, { label: 'M', value: 2 }, { label: 'M', value: 3 },
+  { label: 'J', value: 4 }, { label: 'V', value: 5 }, { label: 'S', value: 6 }, { label: 'D', value: 0 },
 ];
 
 const ALERT_PRESETS = [
@@ -614,28 +620,90 @@ export function TaskModal() {
                       <h4 className="flex items-center gap-2 text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
                         <Repeat size={12} /> Récurrence
                       </h4>
-                      <div className="flex gap-2 flex-wrap">
-                        {RECURRENCE_OPTIONS.map(opt => (
-                          <motion.button
-                            key={opt.value}
-                            type="button"
-                            whileTap={{ scale: 0.92 }}
-                            onClick={() => setTaskDraft({ recurrence: opt.value })}
-                            className="rounded-xl px-3 py-2 min-h-[40px]"
-                            style={{
-                              backgroundColor:
-                                taskDraft.recurrence === opt.value ? taskDraft.color : 'var(--bg-secondary)',
-                            }}
-                          >
-                            <span
-                              className="text-sm font-medium"
-                              style={{ color: taskDraft.recurrence === opt.value ? '#FFFFFF' : 'var(--text-primary)' }}
-                            >
-                              {opt.label}
-                            </span>
-                          </motion.button>
-                        ))}
-                      </div>
+                      {(() => {
+                        // Jours couverts actuellement (les anciennes « Lun-Ven » et « Chaque semaine » s'affichent comme jours précis)
+                        const activeDays = recurrenceWeekdays(taskDraft.recurrence, taskDraft.recurrenceDays, taskDraft.date);
+                        const selectedOption: TaskRecurrence =
+                          taskDraft.recurrence === 'weekdays' || taskDraft.recurrence === 'weekly' ? 'custom' : taskDraft.recurrence;
+                        const defaultDay = (taskDraft.date ? parseISO(taskDraft.date) : new Date()).getDay();
+
+                        const chooseOption = (value: TaskRecurrence) => {
+                          if (value === 'custom') {
+                            const days = activeDays && activeDays.length < 7 ? activeDays : [defaultDay];
+                            setTaskDraft({ recurrence: 'custom', recurrenceDays: days });
+                          } else {
+                            setTaskDraft({ recurrence: value, recurrenceDays: undefined });
+                          }
+                        };
+
+                        const toggleDay = (day: number) => {
+                          const current = activeDays ?? [];
+                          const next = current.includes(day) ? current.filter(d => d !== day) : [...current, day];
+                          if (next.length === 7) setTaskDraft({ recurrence: 'daily', recurrenceDays: undefined });
+                          else setTaskDraft({ recurrence: 'custom', recurrenceDays: next });
+                        };
+
+                        const showDays = selectedOption === 'custom' || selectedOption === 'daily';
+                        return (
+                          <>
+                            <div className="flex gap-2 flex-wrap">
+                              {RECURRENCE_OPTIONS.map(opt => {
+                                const active = selectedOption === opt.value;
+                                return (
+                                  <motion.button
+                                    key={opt.value}
+                                    type="button"
+                                    whileTap={{ scale: 0.92 }}
+                                    onClick={() => chooseOption(opt.value)}
+                                    className="rounded-xl px-3 py-2 min-h-[40px]"
+                                    style={{ backgroundColor: active ? taskDraft.color : 'var(--bg-secondary)' }}
+                                  >
+                                    <span
+                                      className="text-sm font-medium"
+                                      style={{ color: active ? '#FFFFFF' : 'var(--text-primary)' }}
+                                    >
+                                      {opt.label}
+                                    </span>
+                                  </motion.button>
+                                );
+                              })}
+                            </div>
+
+                            {showDays && (
+                              <div className="mt-3">
+                                <div className="flex justify-between gap-1.5">
+                                  {WEEK_DAYS.map(day => {
+                                    const on = activeDays?.includes(day.value) ?? false;
+                                    return (
+                                      <motion.button
+                                        key={day.value}
+                                        type="button"
+                                        whileTap={{ scale: 0.88 }}
+                                        onClick={() => toggleDay(day.value)}
+                                        className="flex h-10 flex-1 items-center justify-center rounded-full text-sm font-bold"
+                                        style={{
+                                          backgroundColor: on ? taskDraft.color : 'var(--bg-secondary)',
+                                          color: on ? '#FFFFFF' : 'var(--text-secondary)',
+                                          border: on ? 'none' : '1px solid var(--border-subtle)',
+                                        }}
+                                        aria-pressed={on}
+                                        aria-label={['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'][day.value]}
+                                      >
+                                        {day.label}
+                                      </motion.button>
+                                    );
+                                  })}
+                                </div>
+                                <p className="mt-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                                  {activeDays && activeDays.length > 0
+                                    ? `Chaque semaine : ${recurrenceLabel(taskDraft).toLowerCase()}`
+                                    : 'Touche au moins un jour'}
+                                </p>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
 
                     {/* Alertes Multiples PRO */}

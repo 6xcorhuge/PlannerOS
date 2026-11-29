@@ -321,6 +321,7 @@ export const useAppStore = create<AppState>()(
         color: original.color,
         icon: original.icon,
         recurrence: original.recurrence,
+        recurrenceDays: original.recurrenceDays,
         alerts: original.alerts,
         energyLevel: original.energyLevel,
         subtasks: original.subtasks,
@@ -346,6 +347,13 @@ export const useAppStore = create<AppState>()(
     setModalStep: (step) => set({ taskModalStep: step }),
 
     saveTaskFromDraft: async () => {
+      // « Jours précis » sans aucun jour coché = pas de récurrence
+      {
+        const d = get().taskDraft;
+        if (d && d.recurrence === 'custom' && !(d.recurrenceDays?.length)) {
+          set({ taskDraft: { ...d, recurrence: 'none', recurrenceDays: undefined } });
+        }
+      }
       const { taskDraft, settings } = get();
       if (!taskDraft) return;
 
@@ -370,6 +378,7 @@ export const useAppStore = create<AppState>()(
           color,
           icon,
           recurrence: taskDraft.recurrence,
+          recurrenceDays: taskDraft.recurrence === 'custom' ? taskDraft.recurrenceDays : undefined,
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,
@@ -387,6 +396,7 @@ export const useAppStore = create<AppState>()(
           color,
           icon,
           recurrence: taskDraft.recurrence,
+          recurrenceDays: taskDraft.recurrence === 'custom' ? taskDraft.recurrenceDays : undefined,
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,

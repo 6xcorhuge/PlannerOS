@@ -126,6 +126,8 @@ export function getTasksForDate(allTasks: TaskItem[], dateStr: string): TaskItem
 
   return allTasks.filter(task => {
     if (task.recurrence !== 'none' && task.excludedDates?.includes(dateStr)) return false;
+    // Jours choisis : même le jour de départ doit être un jour coché
+    if (task.recurrence === 'custom' && !(task.recurrenceDays ?? []).includes(dayOfWeek)) return false;
     if (task.date === dateStr) return true;
     if (!task.date) return false;
 
@@ -139,6 +141,8 @@ export function getTasksForDate(allTasks: TaskItem[], dateStr: string): TaskItem
         return taskDate <= date && dayOfWeek >= 1 && dayOfWeek <= 5;
       case 'weekly':
         return taskDate <= date && date.getDay() === taskDate.getDay();
+      case 'custom':
+        return taskDate <= date; // le jour de la semaine est déjà vérifié plus haut
       case 'monthly':
         // Le 31 tombe le dernier jour des mois plus courts (30, 28/29 février)
         return taskDate <= date &&
@@ -203,3 +207,33 @@ export function getCyclePhase(
 }
 
 export { isToday, format };
+
+/** Jours (0 = dim … 6 = sam) couverts par une récurrence hebdomadaire, ou null si elle n'en a pas. */
+export function recurrenceWeekdays(
+  recurrence: TaskItem['recurrence'],
+  recurrenceDays: number[] | undefined,
+  date: string | null
+): number[] | null {
+  if (recurrence === 'custom') return [...(recurrenceDays ?? [])].sort();
+  if (recurrence === 'weekdays') return [1, 2, 3, 4, 5];
+  if (recurrence === 'daily') return [0, 1, 2, 3, 4, 5, 6];
+  if (recurrence === 'weekly' && date) return [parseISO(date).getDay()];
+  return null;
+}
+
+/** Libellé lisible d'une récurrence (« Lun, Mer, Ven », « Tous les jours »…). */
+export function recurrenceLabel(task: Pick<TaskItem, 'recurrence' | 'recurrenceDays' | 'date'>): string {
+  const SHORT = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+  switch (task.recurrence) {
+    case 'none': return 'Aucune';
+    case 'daily': return 'Tous les jours';
+    case 'weekdays': return 'Du lundi au vendredi';
+    case 'monthly': return 'Chaque mois';
+    default: {
+      const days = recurrenceWeekdays(task.recurrence, task.recurrenceDays, task.date) ?? [];
+      if (days.length === 7) return 'Tous les jours';
+      // Ordre lundi → dimanche
+      return [1, 2, 3, 4, 5, 6, 0].filter(d => days.includes(d)).map(d => SHORT[d]).join(', ') || 'Aucun jour';
+    }
+  }
+}
