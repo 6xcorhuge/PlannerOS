@@ -7,7 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
-import { formatDuration } from '@/lib/dateUtils';
+import { formatDuration, subtaskDoneCount } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 
 interface TaskCardProps {
@@ -255,13 +255,13 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
                 <div
                   className="h-full rounded-full transition-all duration-300"
                   style={{
-                    width: `${Math.round((task.subtasks.filter(s => s.completed).length / task.subtasks.length) * 100)}%`,
+                    width: `${Math.round((subtaskDoneCount(task, date) / task.subtasks.length) * 100)}%`,
                     backgroundColor: task.color,
                   }}
                 />
               </div>
               <span className="text-[10px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                {task.subtasks.filter(s => s.completed).length}/{task.subtasks.length}
+                {subtaskDoneCount(task, date)}/{task.subtasks.length}
               </span>
             </div>
           )}

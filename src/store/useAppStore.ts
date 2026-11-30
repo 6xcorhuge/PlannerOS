@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { TaskItem, AppSettings, TabId, TaskDraft } from '@/types';
 import { db, initDemoData, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
-import { generateId, toLocalDateStr } from '@/lib/dateUtils';
+import { generateId, toLocalDateStr, isSubtaskDone } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 
 interface AppState {
@@ -315,7 +315,8 @@ export const useAppStore = create<AppState>()(
         completed: series.completedDates?.includes(date) ?? false,
         completedDates: [],
         excludedDates: undefined,
-        subtasks: series.subtasks.map(s => ({ ...s, id: generateId() })),
+        subtasks: series.subtasks.map(s => ({ ...s, id: generateId(), completed: isSubtaskDone(series, s.id, date) })),
+        subtaskDates: undefined,
         createdAt: Date.now(),
         ...updates,
       };

@@ -10,7 +10,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
-import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel } from '@/lib/dateUtils';
+import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
@@ -189,7 +189,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
     setSplitting(true);
     vibrateMedium();
     // Les étapes déjà cochées sont gardées ; les autres sont remplacées
-    const done = liveTask.subtasks.filter(st => st.completed);
+    const done = liveTask.subtasks.filter(st => isSubtaskDone(liveTask, st.id, occurrenceDate));
     const { steps, source } = await breakdownTask(
       {
         title: liveTask.title,
@@ -205,7 +205,15 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
     const fresh = steps
       .filter(title => !doneTitles.has(title.toLowerCase()))
       .map(title => ({ id: generateId(), title, completed: false }));
-    await updateTask(liveTask.id, { subtasks: [...done, ...fresh] });
+    if (liveTask.recurrence !== 'none') {
+      // Garde les coches de cette occurrence ; les étapes partagées restent décochées
+      await updateTask(liveTask.id, {
+        subtasks: [...done.map(st => ({ ...st, completed: false })), ...fresh],
+        subtaskDates: { ...(liveTask.subtaskDates ?? {}), [occurrenceDate]: done.map(st => st.id) },
+      });
+    } else {
+      await updateTask(liveTask.id, { subtasks: [...done, ...fresh] });
+    }
     setSplitNote(source === 'ai'
       ? `${fresh.length} étapes proposées par l'IA${settings.aiProfile.trim() ? ' selon ton profil' : ''}.` +
         (settings.aiProfile.trim() ? '' : " Décris ton niveau et tes objectifs dans l'onglet IA › Mon profil pour des étapes sur mesure.")
@@ -214,6 +222,13 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   };
 
   const handleSubtaskToggle = async (subtask: SubTask) => {
+    if (liveTask.recurrence !== 'none') {
+      // Tâche récurrente : la coche ne vaut que pour cette occurrence
+      const current = liveTask.subtasks.filter(s => isSubtaskDone(liveTask, s.id, occurrenceDate)).map(s => s.id);
+      const next = current.includes(subtask.id) ? current.filter(id => id !== subtask.id) : [...current, subtask.id];
+      await updateTask(liveTask.id, { subtaskDates: { ...(liveTask.subtaskDates ?? {}), [occurrenceDate]: next } });
+      return;
+    }
     const updatedSubtasks = liveTask.subtasks.map(s =>
       s.id === subtask.id ? { ...s, completed: !s.completed } : s
     );
@@ -420,7 +435,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                         className="flex w-full items-center gap-3 rounded-xl p-3 min-h-[44px]"
                         style={{ backgroundColor: 'var(--bg-secondary)' }}
                       >
-                        {subtask.completed ? (
+                        {isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? (
                           <CheckSquare size={18} style={{ color: liveTask.color }} />
                         ) : (
                           <Square size={18} style={{ color: 'var(--text-secondary)' }} />
@@ -428,8 +443,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                         <span
                           className="text-sm text-left flex-1"
                           style={{
-                            color: subtask.completed ? 'var(--text-secondary)' : 'var(--text-primary)',
-                            textDecoration: subtask.completed ? 'line-through' : 'none',
+                            color: isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? 'var(--text-secondary)' : 'var(--text-primary)',
+                            textDecoration: isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? 'line-through' : 'none',
                           }}
                         >
                           {subtask.title}

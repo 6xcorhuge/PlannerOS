@@ -30,6 +30,8 @@ export interface TaskItem {
   isAllDay: boolean;
   completed: boolean;
   completedDates?: string[]; // dates YYYY-MM-DD où la tâche récurrente a été complétée
+  /** Tâche récurrente : sous-tâches cochées par occurrence (date → ids) */
+  subtaskDates?: Record<string, string[]>;
   excludedDates?: string[]; // occurrences supprimées ou déplacées d'une tâche récurrente
   focusSessions?: FocusSession[]; // temps réellement passé en mode Focus
   /** Dernier choix du mode Focus quand la tâche a déjà commencé */
