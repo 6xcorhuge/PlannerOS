@@ -1,5 +1,5 @@
 // Racine de l'application Routine (clone complet Structured PWA)
-import { useEffect, useState, lazy, Suspense } from 'react';
+import { useEffect, lazy, Suspense } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -124,47 +124,21 @@ export function App() {
     return () => mq.removeEventListener('change', applyTheme);
   }, [settings.themeMode, settings.fontFamily, settings.accentColor]);
 
-  // App installée sur iOS (barre d'état translucide) : la hauteur annoncée par
-  // Safari oublie la zone de la barre d'état, d'où une bande noire en bas de la
-  // même hauteur. On rajoute cette zone, sans jamais dépasser la taille de l'écran.
-  const [appHeight, setAppHeight] = useState<number | null>(null);
+  // App installée sur iOS : une bande en bas de l'écran (hauteur de la barre
+  // d'état) est hors de la page ; iOS la peint avec la couleur de fond du
+  // document. On lui donne la couleur du bas de l'écran affiché pour qu'elle
+  // se fonde dans l'app (carte grise de l'agenda, fond noir ailleurs).
   useEffect(() => {
-    const standalone = window.matchMedia('(display-mode: standalone)').matches
-      || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    if (!standalone) return;
-    const probe = document.createElement('div');
-    probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none';
-    document.body.appendChild(probe);
-    const measure = () => {
-      const insetTop = probe.getBoundingClientRect().height;
-      const screenH = Math.max(window.screen.height, window.screen.width) === window.screen.height
-        ? window.screen.height : window.screen.width; // portrait
-      const target = Math.min(screenH, window.innerHeight + insetTop);
-      setAppHeight(target > window.innerHeight ? target : null);
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    window.addEventListener('orientationchange', measure);
-    return () => {
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('orientationchange', measure);
-      probe.remove();
-    };
-  }, []);
-
-  // iOS 26.1+ : l'app installée ne descend plus toujours jusqu'en bas de l'écran.
-  // Si la bande du bas appartient à la page, on la peint de la couleur du fond de
-  // l'écran affiché (carte grise de l'agenda), pour qu'elle se fonde dans l'app.
-  useEffect(() => {
-    const bottom = activeTab === 'agenda' ? 'var(--bg-card)' : 'var(--bg-app)';
-    document.documentElement.style.background = `linear-gradient(to bottom, var(--bg-app) 50%, ${bottom} 50%)`;
-    document.body.style.background = 'transparent';
+    const root = document.documentElement;
+    root.style.background = '';
+    root.style.backgroundColor = activeTab === 'agenda' ? 'var(--bg-card)' : 'var(--bg-app)';
+    document.body.style.background = '';
   }, [activeTab]);
 
   return (
     <div
       className="fixed top-0 left-0 right-0 w-full mx-auto max-w-md overflow-hidden flex flex-col"
-      style={{ backgroundColor: 'var(--bg-app)', height: appHeight ?? '100%' }}
+      style={{ backgroundColor: 'var(--bg-app)', height: '100%' }}
     >
       <main className="flex-1 h-full overflow-hidden">
         {activeTab === 'inbox' && <InboxScreen />}
