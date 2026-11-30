@@ -278,14 +278,24 @@ export function AgendaScreen() {
 
     // Tâches finies en avance : insérées à leur heure, avant le temps libre qui
     // les contient (ce sont des tâches faites, le temps libre vient après)
+    const itemEnd = (item: TimelineItem) =>
+      item.type === 'group'
+        ? Math.max(...item.tasks.map(t => timeToMinutes(t.startTime!) + t.durationMinutes))
+        : item.type === 'task'
+          ? timeToMinutes(item.task.startTime!) + item.task.durationMinutes
+          : item.slot.endMinutes;
+
     for (const task of scheduledTasks.filter(t => earlyDoneUntil.has(t.id))) {
       const start = timeToMinutes(task.startTime!);
-      // Placées au-dessus des tâches restantes de la même heure (le fait d'abord)
+      const plannedEnd = start + task.durationMinutes;
+      // Placées au-dessus des tâches restantes de la même heure (le fait d'abord),
+      // et au-dessus d'une tâche plus longue qui la chevauche et finit après elle
       const idx = items.findIndex(item => {
         if (item.type === 'free') return item.slot.endMinutes > start;
-        if (item.type === 'group') return item.start >= start;
-        const s = timeToMinutes(item.task.startTime!);
-        return item.collapsed ? s > start : s >= start;
+        const s = item.type === 'group' ? item.start : timeToMinutes(item.task.startTime!);
+        if (item.type === 'task' && item.collapsed) return s > start;
+        if (s >= start) return true;
+        return itemEnd(item) >= plannedEnd; // commence avant, finit après : elle la contient
       });
       const entry: TimelineItem = { type: 'task', task, collapsed: true };
       if (idx === -1) items.push(entry);
@@ -531,7 +541,7 @@ export function AgendaScreen() {
                     <FreeTimeGap
                       slot={item.slot}
                       density={settings.displayDensity}
-                      current={isTodaySelected && index === nowInsertIndex}
+                      current={isTodaySelected && index === nowInsertIndex && item.slot.startMinutes <= Math.ceil(nowMinutes / 5) * 5}
                     />
                   )}
                 </Fragment>
