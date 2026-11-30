@@ -200,6 +200,23 @@ export function AgendaScreen() {
   // finie, et le temps gagné redevient du temps libre.
   const earlyDoneUntil = useMemo(() => {
     const map = new Map<string, number>(); // id → minute de fin effective
+    const isDone = (t: TaskItem) => (t.recurrence !== 'none' ? t.completedDates?.includes(selectedDate) : t.completed);
+    const range = (t: TaskItem) => {
+      const s = timeToMinutes(t.startTime!);
+      return { s, e: s + t.durationMinutes };
+    };
+    // Tâche faite contenue dans une tâche plus longue pas encore faite : elle reste
+    // réduite au-dessus tant que l'autre n'est pas cochée (au lieu d'un groupe côte à côte)
+    for (const t of scheduledTasks) {
+      if (!isDone(t)) continue;
+      const { s, e } = range(t);
+      const container = scheduledTasks.some(o => {
+        if (o.id === t.id || isDone(o)) return false;
+        const r = range(o);
+        return r.s < e && r.e > s && r.e >= e;
+      });
+      if (container) map.set(t.id, e);
+    }
     if (selectedDate !== todayStr) return map;
     for (const t of scheduledTasks) {
       const done = t.recurrence !== 'none' ? t.completedDates?.includes(selectedDate) : t.completed;
@@ -523,6 +540,10 @@ export function AgendaScreen() {
                       }
                       doneEarlyPlannedEnd={earlyDoneUntil.has(item.task.id)
                         ? minutesToTime(timeToMinutes(item.task.startTime!) + item.task.durationMinutes)
+                        : undefined}
+                      collapsedLabel={earlyDoneUntil.has(item.task.id) && (!isTodaySelected
+                        || timeToMinutes(item.task.startTime!) + item.task.durationMinutes <= nowMinutes)
+                        ? 'Faite'
                         : undefined}
                     />
                   ) : item.type === 'group' ? (
