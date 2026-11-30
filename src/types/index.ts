@@ -32,6 +32,8 @@ export interface TaskItem {
   completedDates?: string[]; // dates YYYY-MM-DD où la tâche récurrente a été complétée
   excludedDates?: string[]; // occurrences supprimées ou déplacées d'une tâche récurrente
   focusSessions?: FocusSession[]; // temps réellement passé en mode Focus
+  /** Dernier choix du mode Focus quand la tâche a déjà commencé */
+  focusMode?: 'remaining' | 'full';
   updatedAt?: number; // dernière modification (synchro entre appareils)
   completionTimes?: Record<string, number>; // date (YYYY-MM-DD) → heure à laquelle la tâche a été cochée
   color: string; // hex

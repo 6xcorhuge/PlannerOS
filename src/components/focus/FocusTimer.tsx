@@ -1,4 +1,5 @@
-// Minuteur Focus plein écran : respiration de 5 s, décompte, puis dépassement.
+// Minuteur Focus plein écran : choix de la durée si la tâche a déjà commencé,
+// respiration de 5 s, décompte, puis dépassement.
 // Le temps est calculé à partir de l'heure réelle (pas d'un compteur) : il reste
 // exact même si le téléphone se verrouille ou si l'app passe en arrière-plan.
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -7,12 +8,13 @@ import { X, Play, Pause, Check } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { playFocusEndSound } from '@/lib/audio';
-import { toLocalDateStr } from '@/lib/dateUtils';
+import { toLocalDateStr, timeToMinutes, minutesToTime, getTasksForDate } from '@/lib/dateUtils';
 import { getEstimationStats, isSignificant, formatRatio } from '@/lib/estimation';
 import { useHaptics } from '@/hooks/useHaptics';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 
-type FocusPhase = 'breathing' | 'running' | 'done';
+type FocusPhase = 'choose' | 'breathing' | 'running' | 'done';
+type FocusMode = 'remaining' | 'full';
 
 const BREATH_SECONDS = 5;
 
@@ -42,6 +44,9 @@ export function FocusTimer() {
   const task = tasks.find(t => t.id === focusTaskId);
 
   const [phase, setPhase] = useState<FocusPhase>('breathing');
+  const [mode, setMode] = useState<FocusMode>('full');
+  /** Durée visée (s), fixée au démarrage du chrono */
+  const [targetSeconds, setTargetSeconds] = useState<number | null>(null);
   const [phaseStartedAt, setPhaseStartedAt] = useState(() => Date.now());
   const [pausedAt, setPausedAt] = useState<number | null>(null);
   const [pausedTotal, setPausedTotal] = useState(0);
@@ -49,16 +54,63 @@ export function FocusTimer() {
   const [now, setNow] = useState(() => Date.now());
   const endAlertedRef = useRef(false);
 
+  // Fin prévue (ms) de l'occurrence lancée, si la tâche est déjà en cours aujourd'hui
+  const occurrenceDate = focusDate ?? task?.date ?? toLocalDateStr();
+  const plannedEndMs = (() => {
+    if (!task?.startTime || task.isAllDay || occurrenceDate !== toLocalDateStr()) return null;
+    const [y, m, d] = occurrenceDate.split('-').map(Number);
+    const start = new Date(y, m - 1, d, 0, 0, 0, 0).getTime() + timeToMinutes(task.startTime) * 60_000;
+    if (Date.now() < start) return null; // pas encore commencée : durée complète
+    return start + task.durationMinutes * 60_000;
+  })();
+  const minutesLeftAtOpen = plannedEndMs ? Math.floor((plannedEndMs - Date.now()) / 60_000) : null;
+  // Proposer le choix seulement si du temps a vraiment été perdu (≥ 2 min) et qu'il en reste
+  const offerChoice = minutesLeftAtOpen !== null && task
+    && minutesLeftAtOpen >= 1 && minutesLeftAtOpen <= task.durationMinutes - 2;
+
+  // Tâche suivante ce jour-là (pour expliquer pourquoi s'arrêter à l'heure)
+  const nextTask = (() => {
+    if (!task?.startTime || !plannedEndMs) return null;
+    const endMin = timeToMinutes(task.startTime) + task.durationMinutes;
+    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    return getTasksForDate(tasks, occurrenceDate)
+      .filter(t => t.id !== task.id && t.startTime && !t.isAllDay)
+      .filter(t => timeToMinutes(t.startTime!) >= nowMin && timeToMinutes(t.startTime!) <= endMin + 30)
+      .sort((a, b) => timeToMinutes(a.startTime!) - timeToMinutes(b.startTime!))[0] ?? null;
+  })();
+
   // Nouvelle session à chaque ouverture
   useEffect(() => {
     if (!focusTaskId) return;
-    setPhase('breathing');
+    setPhase(offerChoice ? 'choose' : 'breathing');
+    setMode('full');
+    setTargetSeconds(null);
     setPhaseStartedAt(Date.now());
     setPausedAt(null);
     setPausedTotal(0);
     setEndedAt(null);
     endAlertedRef.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTaskId]);
+
+  const startRunning = () => {
+    const startedAt = Date.now();
+    const full = Math.max(60, (task?.durationMinutes || 25) * 60);
+    setTargetSeconds(
+      mode === 'remaining' && plannedEndMs
+        ? Math.max(60, Math.round((plannedEndMs - startedAt) / 1000))
+        : full
+    );
+    setPhase('running');
+    setPhaseStartedAt(startedAt);
+  };
+
+  const chooseMode = (m: FocusMode) => {
+    setMode(m);
+    if (task && task.focusMode !== m) void updateTask(task.id, { focusMode: m });
+    setPhase('breathing');
+    setPhaseStartedAt(Date.now());
+  };
 
   // Rafraîchit l'affichage ; l'heure réelle fait foi
   useEffect(() => {
@@ -72,7 +124,8 @@ export function FocusTimer() {
     };
   }, [focusTaskId, phase]);
 
-  const plannedSeconds = Math.max(60, (task?.durationMinutes || 25) * 60);
+  const plannedSeconds = targetSeconds ?? Math.max(60, (task?.durationMinutes || 25) * 60);
+  const plannedMinutes = Math.round(plannedSeconds / 60);
   const elapsedMs = phase === 'breathing'
     ? 0
     : (endedAt ?? pausedAt ?? now) - phaseStartedAt - pausedTotal;
@@ -83,10 +136,8 @@ export function FocusTimer() {
 
   // Fin de la respiration
   useEffect(() => {
-    if (phase === 'breathing' && focusTaskId && breathLeft === 0) {
-      setPhase('running');
-      setPhaseStartedAt(Date.now());
-    }
+    if (phase === 'breathing' && focusTaskId && breathLeft === 0) startRunning();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, breathLeft, focusTaskId]);
 
   // Signal sonore une seule fois quand le temps prévu est écoulé (on continue
@@ -123,12 +174,13 @@ export function FocusTimer() {
     if (!task || actualMinutes < 1) return;
     const session = {
       date: focusDate ?? task.date ?? toLocalDateStr(),
-      plannedMinutes: task.durationMinutes,
+      // En mode « temps restant », on compare au temps visé (sinon l'estimation serait faussée)
+      plannedMinutes,
       actualMinutes,
       endedAt: Date.now(),
     };
     await updateTask(task.id, { focusSessions: [...(task.focusSessions ?? []), session].slice(-50) });
-  }, [task, focusDate, actualMinutes, updateTask]);
+  }, [task, focusDate, actualMinutes, plannedMinutes, updateTask]);
 
   const handleComplete = async () => {
     if (!task) return;
@@ -154,7 +206,7 @@ export function FocusTimer() {
   const ringColor = isOvertime ? '#F5B731' : task.color;
 
   const stats = getEstimationStats(tasks);
-  const diffMinutes = actualMinutes - task.durationMinutes;
+  const diffMinutes = actualMinutes - plannedMinutes;
 
   return (
     <motion.div
@@ -182,7 +234,7 @@ export function FocusTimer() {
         >
           <DynamicIcon name={task.icon} size={16} color={task.color} />
           <span className="text-xs font-semibold" style={{ color: task.color }}>
-            Mode Focus · {task.durationMinutes} min prévues
+            Mode Focus · {phase === 'choose' ? `${task.durationMinutes} min prévues` : `${plannedMinutes} min${mode === 'remaining' ? ` · fin ${minutesToTime(timeToMinutes(task.startTime!) + task.durationMinutes)}` : ''}`}
           </span>
         </div>
         <h1 className="text-2xl font-bold text-white">{task.title}</h1>
@@ -207,6 +259,15 @@ export function FocusTimer() {
             />
           )}
         </svg>
+
+        {phase === 'choose' && minutesLeftAtOpen !== null && (
+          <div className="h-44 w-44 flex flex-col items-center justify-center text-center">
+            <span className="text-sm" style={{ color: '#8E8E93' }}>Déjà commencée depuis</span>
+            <span className="text-3xl font-bold text-white tabular-nums">
+              {task.durationMinutes - minutesLeftAtOpen} min
+            </span>
+          </div>
+        )}
 
         {phase === 'breathing' && (
           <motion.div
@@ -242,7 +303,7 @@ export function FocusTimer() {
             <span className="text-5xl">🎉</span>
             <span className="text-base mt-2 font-semibold text-white">Session terminée !</span>
             <span className="text-xs mt-1" style={{ color: '#8E8E93' }}>
-              Prévu {task.durationMinutes} min · réel {actualMinutes} min
+              Visé {plannedMinutes} min · réel {actualMinutes} min
             </span>
           </motion.div>
         )}
@@ -252,7 +313,7 @@ export function FocusTimer() {
         <div className="mt-6 px-8 text-center text-sm max-w-sm" style={{ color: '#C7C7CC' }}>
           {actualMinutes < 1
             ? 'Session trop courte pour être comptée.'
-            : Math.abs(diffMinutes) <= Math.max(2, task.durationMinutes * 0.1)
+            : Math.abs(diffMinutes) <= Math.max(2, plannedMinutes * 0.1)
               ? 'Pile dans les temps, bien estimé !'
               : diffMinutes > 0
                 ? `${diffMinutes} min de plus que prévu.`
@@ -266,6 +327,48 @@ export function FocusTimer() {
       )}
 
       <div className="mt-8 flex flex-col items-center gap-4">
+        {phase === 'choose' && minutesLeftAtOpen !== null && task.startTime && (
+          <div className="flex w-[300px] flex-col gap-3">
+            {([
+              {
+                m: 'remaining' as const,
+                title: `Temps restant · ${minutesLeftAtOpen} min`,
+                sub: nextTask
+                  ? `Fini à ${minutesToTime(timeToMinutes(task.startTime) + task.durationMinutes)}, avant « ${nextTask.title} » (${nextTask.startTime})`
+                  : `Fini à l'heure prévue, ${minutesToTime(timeToMinutes(task.startTime) + task.durationMinutes)}`,
+              },
+              {
+                m: 'full' as const,
+                title: `Durée complète · ${task.durationMinutes} min`,
+                sub: `Fini vers ${(() => { const d = new Date(Date.now() + task.durationMinutes * 60_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })()}, quitte à déborder`,
+              },
+            ]).map(opt => {
+              const usual = task.focusMode === opt.m;
+              return (
+                <motion.button
+                  key={opt.m}
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => chooseMode(opt.m)}
+                  className="rounded-2xl px-4 py-3 text-left"
+                  style={{
+                    backgroundColor: usual ? `${task.color}30` : '#1C1C1E',
+                    border: `2px solid ${usual ? task.color : 'transparent'}`,
+                  }}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-white">{opt.title}</span>
+                    {usual && (
+                      <span className="text-[10px] font-semibold uppercase" style={{ color: task.color }}>Habituel</span>
+                    )}
+                  </span>
+                  <span className="mt-0.5 block text-xs" style={{ color: '#8E8E93' }}>{opt.sub}</span>
+                </motion.button>
+              );
+            })}
+          </div>
+        )}
+
         {phase === 'running' && (
           <div className="flex items-center gap-6">
             <motion.button
@@ -317,10 +420,7 @@ export function FocusTimer() {
         {phase === 'breathing' && (
           <button
             type="button"
-            onClick={() => {
-              setPhase('running');
-              setPhaseStartedAt(Date.now());
-            }}
+            onClick={startRunning}
             className="text-sm font-medium"
             style={{ color: '#8E8E93' }}
           >
