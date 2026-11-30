@@ -124,6 +124,15 @@ export function App() {
     return () => mq.removeEventListener('change', applyTheme);
   }, [settings.themeMode, settings.fontFamily, settings.accentColor]);
 
+  // iOS 26.1+ : l'app installée ne descend plus toujours jusqu'en bas de l'écran.
+  // Si la bande du bas appartient à la page, on la peint de la couleur du fond de
+  // l'écran affiché (carte grise de l'agenda), pour qu'elle se fonde dans l'app.
+  useEffect(() => {
+    const bottom = activeTab === 'agenda' ? 'var(--bg-card)' : 'var(--bg-app)';
+    document.documentElement.style.background = `linear-gradient(to bottom, var(--bg-app) 50%, ${bottom} 50%)`;
+    document.body.style.background = 'transparent';
+  }, [activeTab]);
+
   return (
     <div
       // fixed + inset-0 : occupe tout l'écran dans l'app installée (100dvh y est
