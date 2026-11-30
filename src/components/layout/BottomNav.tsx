@@ -1,7 +1,7 @@
 // Barre de navigation flottante en bas – pilule à gauche + FAB + à droite (style Structured)
 import type { ComponentType, CSSProperties } from 'react';
 import { motion } from 'framer-motion';
-import { Inbox, Sparkles, Settings, ListTodo, Plus } from 'lucide-react';
+import { Inbox, Sparkles, Settings, ListTodo, Plus, Flame } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import type { TabId } from '@/types';
@@ -17,6 +17,7 @@ interface TabConfig {
 const TABS: TabConfig[] = [
   { id: 'inbox', labelFr: 'Boîte', labelEn: 'Inbox', icon: Inbox },
   { id: 'agenda', labelFr: 'Agenda', labelEn: 'Timeline', icon: ListTodo },
+  { id: 'sport', labelFr: 'Sport', labelEn: 'Sport', icon: Flame },
   { id: 'ai', labelFr: 'IA', labelEn: 'AI', icon: Sparkles },
   { id: 'settings', labelFr: 'Paramètres', labelEn: 'Settings', icon: Settings },
 ];
@@ -103,8 +104,8 @@ export function BottomNav() {
           })}
         </nav>
 
-        {/* Bouton d'action flottant (FAB) à droite */}
-        <motion.button
+        {/* Bouton d'action flottant (FAB) à droite — pas sur l'onglet Sport */}
+        {activeTab !== 'sport' && (<motion.button
           type="button"
           onClick={handleFabPress}
           whileTap={{ scale: 0.88 }}
@@ -117,7 +118,7 @@ export function BottomNav() {
           aria-label="Ajouter une tâche"
         >
           <Plus size={28} className="text-white" strokeWidth={2.5} />
-        </motion.button>
+        </motion.button>)}
       </div>
     </div>
   );

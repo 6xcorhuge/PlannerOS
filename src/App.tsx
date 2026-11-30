@@ -25,6 +25,7 @@ function lazyWithReload<T>(load: () => Promise<T>, pick: (m: T) => React.Compone
   });
 }
 const AIScreen = lazyWithReload(() => import('@/components/ai/AIScreen'), m => m.AIScreen);
+const SportScreen = lazyWithReload(() => import('@/components/sport/SportScreen'), m => m.SportScreen);
 const SettingsScreen = lazyWithReload(() => import('@/components/settings/SettingsScreen'), m => m.SettingsScreen);
 const RescheduleScreen = lazyWithReload(() => import('@/components/reschedule/RescheduleScreen'), m => m.RescheduleScreen);
 import { BottomNav } from '@/components/layout/BottomNav';
@@ -131,7 +132,7 @@ export function App() {
   useEffect(() => {
     const root = document.documentElement;
     root.style.background = '';
-    root.style.backgroundColor = activeTab === 'agenda' ? 'var(--bg-card)' : 'var(--bg-app)';
+    root.style.backgroundColor = activeTab === 'agenda' ? 'var(--bg-card)' : activeTab === 'sport' ? '#0b0604' : 'var(--bg-app)';
     document.body.style.background = '';
   }, [activeTab]);
 
@@ -144,6 +145,7 @@ export function App() {
         {activeTab === 'inbox' && <InboxScreen />}
         {activeTab === 'agenda' && <AgendaScreen />}
         <Suspense fallback={null}>
+          {activeTab === 'sport' && <SportScreen />}
           {activeTab === 'ai' && <AIScreen />}
           {activeTab === 'settings' && <SettingsScreen />}
         </Suspense>

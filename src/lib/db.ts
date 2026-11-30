@@ -50,6 +50,8 @@ class RoutineDB extends Dexie {
   tasks!: Table<TaskItem>;
   settings!: Table<AppSettings & { id: number }>;
   deletions!: Table<TaskDeletion>;
+  /** Onglet Sport : un seul enregistrement { id: 'state', ... } */
+  sport!: Table<{ id: string; data: unknown }>;
 
   constructor() {
     super('RoutineDB');
@@ -61,6 +63,13 @@ class RoutineDB extends Dexie {
       tasks: 'id, date, startTime, recurrence, completed, source',
       settings: 'id',
       deletions: 'id',
+    });
+
+    this.version(3).stores({
+      tasks: 'id, date, startTime, recurrence, completed, source',
+      settings: 'id',
+      deletions: 'id',
+      sport: 'id',
     });
 
     // Horodatage de chaque modification (synchro entre appareils : la plus
