@@ -12,8 +12,9 @@ import { parseTaskTitle } from '@/lib/nlp';
 import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from '@/lib/estimation';
 import { IconPicker } from './IconPicker';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
-import type { TaskRecurrence, EnergyLevel, SubTask } from '@/types';
-import { generateId, toLocalDateStr, formatDuration, timeToMinutes, minutesToTime } from '@/lib/dateUtils';
+import type { TaskRecurrence, EnergyLevel, SubTask, TaskItem } from '@/types';
+import { generateId, toLocalDateStr, formatDuration, timeToMinutes, minutesToTime, getTasksForDate, recurrenceWeekdays, recurrenceLabel } from '@/lib/dateUtils';
+import { parseISO } from 'date-fns';
 
 const COLOR_PALETTE = [
   '#F27979', '#F59E0B', '#EAB308', '#65A30D',
@@ -32,9 +33,14 @@ const DURATION_PRESETS = [
 const RECURRENCE_OPTIONS: { label: string; value: TaskRecurrence }[] = [
   { label: 'Aucune', value: 'none' },
   { label: 'Tous les jours', value: 'daily' },
-  { label: 'Lun-Ven', value: 'weekdays' },
-  { label: 'Chaque semaine', value: 'weekly' },
+  { label: 'Jours précis', value: 'custom' },
   { label: 'Chaque mois', value: 'monthly' },
+];
+
+/** Boutons des jours, lundi → dimanche (valeur = getDay()) */
+const WEEK_DAYS = [
+  { label: 'L', value: 1 }, { label: 'M', value: 2 }, { label: 'M', value: 3 },
+  { label: 'J', value: 4 }, { label: 'V', value: 5 }, { label: 'S', value: 6 }, { label: 'D', value: 0 },
 ];
 
 const ALERT_PRESETS = [
@@ -52,18 +58,12 @@ const ENERGY_OPTIONS: { label: string; value: EnergyLevel }[] = [
   { label: '🔥🔥🔥 Élevé', value: 3 },
 ];
 
-const TASK_SUGGESTIONS = [
-  { title: 'Répondre aux e-mails', startTime: '10:00', endTime: '10:15', durationMinutes: 15, icon: 'AtSign', color: '#F27979' },
-  { title: 'Regarder un film', startTime: '20:00', endTime: '21:30', durationMinutes: 90, icon: 'Tv', color: '#60A5FA' },
-  { title: 'Aller courir', startTime: '12:00', endTime: '13:00', durationMinutes: 60, icon: 'Footprints', color: '#F27979' },
-  { title: 'Faire les courses', startTime: '17:00', endTime: '18:00', durationMinutes: 60, icon: 'ShoppingCart', color: '#F27979' },
-];
 
 export function TaskModal() {
   const {
     taskModalOpen, taskDraft, taskModalStep,
     closeModal, setTaskDraft, setModalStep,
-    saveTaskFromDraft, settings, tasks,
+    saveTaskFromDraft, settings, tasks, openEditModal,
   } = useAppStore(
     useShallow(state => ({
       taskModalOpen: state.taskModalOpen,
@@ -75,6 +75,7 @@ export function TaskModal() {
       saveTaskFromDraft: state.saveTaskFromDraft,
       settings: state.settings,
       tasks: state.tasks,
+      openEditModal: state.openEditModal,
     }))
   );
 
@@ -169,6 +170,27 @@ export function TaskModal() {
   };
 
   if (!taskDraft) return null;
+
+  // Suggestions = tâches de la Boîte de réception, celles qui tiennent dans le
+  // temps libre à partir de l'heure choisie en premier (puis les plus anciennes)
+  const inboxTasks = tasks.filter(t => t.date === null && !t.completed);
+  // Heure de référence : celle choisie, sinon maintenant (arrondi au quart d'heure) si c'est aujourd'hui
+  const nowRounded = minutesToTime(Math.min(23 * 60 + 45, Math.ceil((new Date().getHours() * 60 + new Date().getMinutes()) / 15) * 15));
+  const refStart = taskDraft.startTime ?? (taskDraft.date === toLocalDateStr() ? nowRounded : null);
+  let freeMinutes: number | null = null;
+  if (taskDraft.date && refStart) {
+    const start = timeToMinutes(refStart);
+    const timed = getTasksForDate(tasks, taskDraft.date)
+      .filter(t => t.startTime && !t.isAllDay && !t.completed)
+      .map(t => ({ start: timeToMinutes(t.startTime!), end: timeToMinutes(t.startTime!) + t.durationMinutes }));
+    const busyNow = timed.some(t => t.start <= start && t.end > start);
+    const nextStart = Math.min(24 * 60, ...timed.filter(t => t.start > start).map(t => t.start));
+    freeMinutes = busyNow ? 0 : nextStart - start;
+  }
+  const fits = (t: TaskItem) => freeMinutes === null || t.durationMinutes <= freeMinutes;
+  const inboxSuggestions = [...inboxTasks].sort((a, b) =>
+    Number(fits(b)) - Number(fits(a)) || a.createdAt - b.createdAt
+  );
 
   // Conseil de durée basé sur le temps réellement passé en mode Focus
   const estimation = getEstimationStats(tasks);
@@ -350,51 +372,64 @@ export function TaskModal() {
                       </div>
                     </div>
 
-                    {/* Suggestions intelligentes (comme dans la capture 2) */}
-                    {settings.smartSuggestionsEnabled && !taskDraft.title && (
+                    {/* Suggestions : tâches en attente dans la Boîte de réception */}
+                    {settings.smartSuggestionsEnabled && !taskDraft.title && !taskDraft.id && taskDraft.date && (
                       <div>
-                        <h4 className="text-sm font-medium mb-2.5" style={{ color: 'var(--text-secondary)' }}>
-                          Suggestions
+                        <h4 className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
+                          Depuis ta boîte de réception
                         </h4>
-                        <div
-                          className="rounded-2xl overflow-hidden"
-                          style={{ backgroundColor: 'var(--bg-secondary)' }}
-                        >
-                          {TASK_SUGGESTIONS.map((s, idx) => (
-                            <motion.button
-                              key={s.title}
-                              type="button"
-                              whileTap={{ scale: 0.98 }}
-                              onClick={() => {
-                                colorTouchedRef.current = true;
-                                iconTouchedRef.current = true;
-                                setTaskDraft({
-                                  title: s.title,
-                                  startTime: s.startTime,
-                                  durationMinutes: s.durationMinutes,
-                                  icon: s.icon,
-                                  color: s.color,
-                                });
-                              }}
-                              className="flex w-full items-center gap-3.5 px-4 py-3 text-left"
-                              style={{
-                                borderTop: idx > 0 ? '1px solid var(--border-subtle)' : 'none',
-                              }}
-                            >
-                              <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center">
-                                <DynamicIcon name={s.icon} size={22} color={s.color} />
-                              </div>
-                              <div className="flex-1">
-                                <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                                  {s.startTime}–{s.endTime} ({formatDuration(s.durationMinutes)})
-                                </div>
-                                <div className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                  {s.title}
-                                </div>
-                              </div>
-                            </motion.button>
-                          ))}
-                        </div>
+                        {freeMinutes !== null && refStart && (
+                          <p className="text-xs mt-0.5 mb-2.5" style={{ color: 'var(--text-secondary)' }}>
+                            {freeMinutes > 0
+                              ? `${formatDuration(freeMinutes)} de libre à partir de ${refStart}`
+                              : `Une autre tâche est déjà prévue à ${refStart}`}
+                          </p>
+                        )}
+                        {inboxSuggestions.length === 0 ? (
+                          <p className="rounded-2xl px-4 py-3 text-xs leading-relaxed" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
+                            Ta boîte de réception est vide. Les idées que tu y notes apparaîtront ici,
+                            celles qui tiennent dans ton temps libre en premier.
+                          </p>
+                        ) : (
+                          <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                            {inboxSuggestions.slice(0, 5).map((t, idx) => {
+                              const ok = fits(t);
+                              return (
+                                <motion.button
+                                  key={t.id}
+                                  type="button"
+                                  whileTap={{ scale: 0.98 }}
+                                  // Planifie la tâche existante (pas de doublon) : étape date/heure
+                                  onClick={() => openEditModal(t, {
+                                    date: taskDraft.date,
+                                    startTime: refStart,
+                                    isAllDay: false,
+                                  })}
+                                  className="flex w-full items-center gap-3.5 px-4 py-3 text-left"
+                                  style={{ borderTop: idx > 0 ? '1px solid var(--border-subtle)' : 'none', opacity: ok ? 1 : 0.55 }}
+                                >
+                                  <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center">
+                                    <DynamicIcon name={t.icon} size={22} color={t.color} />
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-xs" style={{ color: ok ? '#10B981' : 'var(--text-secondary)' }}>
+                                      {formatDuration(t.durationMinutes)}
+                                      {freeMinutes !== null && (ok ? ' · tient dans ton créneau' : ' · plus long que ton créneau')}
+                                    </div>
+                                    <div className="text-[15px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                                      {t.title}
+                                    </div>
+                                  </div>
+                                </motion.button>
+                              );
+                            })}
+                            {inboxSuggestions.length > 5 && (
+                              <p className="px-4 py-2 text-xs" style={{ color: 'var(--text-secondary)', borderTop: '1px solid var(--border-subtle)' }}>
+                                + {inboxSuggestions.length - 5} autre{inboxSuggestions.length - 5 > 1 ? 's' : ''} dans la Boîte
+                              </p>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -585,28 +620,90 @@ export function TaskModal() {
                       <h4 className="flex items-center gap-2 text-xs font-semibold uppercase mb-2" style={{ color: 'var(--text-secondary)' }}>
                         <Repeat size={12} /> Récurrence
                       </h4>
-                      <div className="flex gap-2 flex-wrap">
-                        {RECURRENCE_OPTIONS.map(opt => (
-                          <motion.button
-                            key={opt.value}
-                            type="button"
-                            whileTap={{ scale: 0.92 }}
-                            onClick={() => setTaskDraft({ recurrence: opt.value })}
-                            className="rounded-xl px-3 py-2 min-h-[40px]"
-                            style={{
-                              backgroundColor:
-                                taskDraft.recurrence === opt.value ? taskDraft.color : 'var(--bg-secondary)',
-                            }}
-                          >
-                            <span
-                              className="text-sm font-medium"
-                              style={{ color: taskDraft.recurrence === opt.value ? '#FFFFFF' : 'var(--text-primary)' }}
-                            >
-                              {opt.label}
-                            </span>
-                          </motion.button>
-                        ))}
-                      </div>
+                      {(() => {
+                        // Jours couverts actuellement (les anciennes « Lun-Ven » et « Chaque semaine » s'affichent comme jours précis)
+                        const activeDays = recurrenceWeekdays(taskDraft.recurrence, taskDraft.recurrenceDays, taskDraft.date);
+                        const selectedOption: TaskRecurrence =
+                          taskDraft.recurrence === 'weekdays' || taskDraft.recurrence === 'weekly' ? 'custom' : taskDraft.recurrence;
+                        const defaultDay = (taskDraft.date ? parseISO(taskDraft.date) : new Date()).getDay();
+
+                        const chooseOption = (value: TaskRecurrence) => {
+                          if (value === 'custom') {
+                            const days = activeDays && activeDays.length < 7 ? activeDays : [defaultDay];
+                            setTaskDraft({ recurrence: 'custom', recurrenceDays: days });
+                          } else {
+                            setTaskDraft({ recurrence: value, recurrenceDays: undefined });
+                          }
+                        };
+
+                        const toggleDay = (day: number) => {
+                          const current = activeDays ?? [];
+                          const next = current.includes(day) ? current.filter(d => d !== day) : [...current, day];
+                          if (next.length === 7) setTaskDraft({ recurrence: 'daily', recurrenceDays: undefined });
+                          else setTaskDraft({ recurrence: 'custom', recurrenceDays: next });
+                        };
+
+                        const showDays = selectedOption === 'custom' || selectedOption === 'daily';
+                        return (
+                          <>
+                            <div className="flex gap-2 flex-wrap">
+                              {RECURRENCE_OPTIONS.map(opt => {
+                                const active = selectedOption === opt.value;
+                                return (
+                                  <motion.button
+                                    key={opt.value}
+                                    type="button"
+                                    whileTap={{ scale: 0.92 }}
+                                    onClick={() => chooseOption(opt.value)}
+                                    className="rounded-xl px-3 py-2 min-h-[40px]"
+                                    style={{ backgroundColor: active ? taskDraft.color : 'var(--bg-secondary)' }}
+                                  >
+                                    <span
+                                      className="text-sm font-medium"
+                                      style={{ color: active ? '#FFFFFF' : 'var(--text-primary)' }}
+                                    >
+                                      {opt.label}
+                                    </span>
+                                  </motion.button>
+                                );
+                              })}
+                            </div>
+
+                            {showDays && (
+                              <div className="mt-3">
+                                <div className="flex justify-between gap-1.5">
+                                  {WEEK_DAYS.map(day => {
+                                    const on = activeDays?.includes(day.value) ?? false;
+                                    return (
+                                      <motion.button
+                                        key={day.value}
+                                        type="button"
+                                        whileTap={{ scale: 0.88 }}
+                                        onClick={() => toggleDay(day.value)}
+                                        className="flex h-10 flex-1 items-center justify-center rounded-full text-sm font-bold"
+                                        style={{
+                                          backgroundColor: on ? taskDraft.color : 'var(--bg-secondary)',
+                                          color: on ? '#FFFFFF' : 'var(--text-secondary)',
+                                          border: on ? 'none' : '1px solid var(--border-subtle)',
+                                        }}
+                                        aria-pressed={on}
+                                        aria-label={['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'][day.value]}
+                                      >
+                                        {day.label}
+                                      </motion.button>
+                                    );
+                                  })}
+                                </div>
+                                <p className="mt-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                                  {activeDays && activeDays.length > 0
+                                    ? `Chaque semaine : ${recurrenceLabel(taskDraft).toLowerCase()}`
+                                    : 'Touche au moins un jour'}
+                                </p>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
 
                     {/* Alertes Multiples PRO */}

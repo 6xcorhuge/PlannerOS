@@ -2,7 +2,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useCallback } from 'react';
 import { Check, Repeat, Calendar as CalendarIcon } from 'lucide-react';
-import { useDraggable } from '@dnd-kit/core';
 import type { TaskItem } from '@/types';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -18,16 +17,17 @@ interface TaskCardProps {
   onDetailOpen: (task: TaskItem) => void;
   /** Tâche déjà terminée dans le temps (heure de fin passée) : affichée en retrait */
   isPast?: boolean;
+  /** Finie en avance : carte réduite jusqu'à cette heure de fin prévue (HH:mm) */
+  doneEarlyPlannedEnd?: string;
 }
 
 function getCardHeight(durationMinutes: number, density: 'complete' | 'simplified' | 'minimal'): number {
-  if (density === 'minimal') return 56;
-  const minHeight = 62;
-  const pxPerMinute = 1.05;
-  return Math.min(240, Math.max(minHeight, durationMinutes * pxPerMinute));
+  if (density === 'minimal') return 44;
+  if (density === 'simplified') return Math.min(110, Math.max(54, durationMinutes * 0.5));
+  return Math.min(240, Math.max(62, durationMinutes * 1.05));
 }
 
-export function TaskCard({ task, date, density, onDetailOpen, isPast = false }: TaskCardProps) {
+export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd }: TaskCardProps) {
   const { toggleTaskComplete, settings } = useAppStore(
     useShallow(state => ({
       toggleTaskComplete: state.toggleTaskComplete,
@@ -37,12 +37,6 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false }: 
 
   const { vibrateSuccess } = useHaptics();
   const [completing, setCompleting] = useState(false);
-
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: task.id,
-    data: { task },
-    disabled: !task.startTime || task.source === 'calendar_ics',
-  });
 
   const isCompleted =
     task.recurrence !== 'none'
@@ -65,27 +59,114 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false }: 
   }, [task.id, date, completing, toggleTaskComplete, vibrateSuccess, settings.soundEnabled, settings.soundPreset]);
 
   const cardHeight = getCardHeight(task.durationMinutes, density);
-  const showDuration = density === 'complete';
+  const showDuration = density !== 'minimal';
   const showNotes = density === 'complete' && Boolean(task.notes) && task.durationMinutes >= 45;
   const isICS = task.source === 'calendar_ics';
 
-  const dragStyle = transform
-    ? { transform: `translate3d(0, ${transform.y}px, 0)`, zIndex: 30 }
-    : undefined;
+  // Finie en avance : une ligne compacte, le temps gagné apparaît en dessous
+  // comme temps libre ; la carte reprend sa taille à l'heure de fin prévue.
+  if (doneEarlyPlannedEnd && isCompleted) {
+    return (
+      <motion.div
+        layout
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className="flex items-center gap-3 px-3 py-1 select-none"
+        onClick={() => onDetailOpen(task)}
+      >
+        <div className="w-11 flex-shrink-0 text-right">
+          <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+            {task.startTime}
+          </span>
+        </div>
+        <div className="flex w-11 flex-shrink-0 justify-center">
+          <div className="flex h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
+            <Check size={15} color="#FFFFFF" strokeWidth={3} />
+          </div>
+        </div>
+        <div
+          className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2 min-w-0 cursor-pointer"
+          style={{ backgroundColor: `${task.color}18`, border: `1px solid ${task.color}40` }}
+        >
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold truncate line-through" style={{ color: 'var(--text-secondary)' }}>
+              {task.title}
+            </p>
+            <p className="text-[11px] font-medium" style={{ color: '#10B981' }}>
+              Finie en avance · fin prévue {doneEarlyPlannedEnd}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleComplete}
+            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
+            aria-label="Marquer comme non terminée"
+          >
+            <div className="flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
+              <Check size={12} color="#FFFFFF" strokeWidth={3} />
+            </div>
+          </button>
+        </div>
+      </motion.div>
+    );
+  }
+
+  // Minimaliste : une ligne par tâche (heure · titre · case)
+  if (density === 'minimal') {
+    return (
+      <motion.div
+        layout
+        className="flex items-center gap-3 px-3 py-0.5 select-none"
+        style={{ opacity: isCompleted ? 0.58 : isPast ? 0.5 : 1 }}
+        onClick={() => onDetailOpen(task)}
+      >
+        <div className="w-11 flex-shrink-0 text-right">
+          <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+            {task.startTime ?? (task.isAllDay ? 'Jour' : '')}
+          </span>
+        </div>
+        <div
+          className="flex flex-1 items-center gap-2.5 rounded-xl pl-3 pr-1 min-w-0 cursor-pointer"
+          style={{ backgroundColor: 'var(--bg-secondary)', borderLeft: `3px solid ${task.color}`, minHeight: 44 }}
+        >
+          <DynamicIcon name={task.icon} size={15} color={task.color} />
+          <span
+            className="flex-1 truncate text-sm font-semibold"
+            style={{
+              color: isCompleted ? 'var(--text-secondary)' : 'var(--text-primary)',
+              textDecoration: isCompleted ? 'line-through' : 'none',
+            }}
+          >
+            {task.title}
+          </span>
+          <button
+            type="button"
+            onClick={handleComplete}
+            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
+            aria-label={isCompleted ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
+          >
+            <div
+              className="flex h-5 w-5 items-center justify-center rounded-full border-2"
+              style={{ borderColor: task.color, backgroundColor: isCompleted ? task.color : 'transparent' }}
+            >
+              {isCompleted && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
+            </div>
+          </button>
+        </div>
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div
-      ref={setNodeRef}
       layout
       initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: isCompleted ? 0.58 : isPast ? 0.5 : 1, x: 0 }}
-      className={`flex items-stretch gap-3 px-3 py-1.5 select-none ${isDragging ? 'opacity-90 scale-[1.02]' : ''}`}
-      onClick={() => {
-        if (!isDragging) onDetailOpen(task);
-      }}
-      style={{ minHeight: `${cardHeight}px`, ...dragStyle }}
-      {...listeners}
-      {...attributes}
+      // Pas de glisser-déposer : sur mobile, faire défiler la liste déplaçait
+      // des tâches par erreur. On décale une tâche depuis sa fiche.
+      className="flex items-stretch gap-3 px-3 py-1.5 select-none"
+      onClick={() => onDetailOpen(task)}
+      style={{ minHeight: `${cardHeight}px` }}
     >
       {/* Colonne horaire à gauche (style Structured) */}
       <div className="w-11 flex-shrink-0 pt-3 text-right">
@@ -122,14 +203,9 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false }: 
         whileTap={{ scale: 0.985 }}
       >
         <div className="flex flex-1 flex-col gap-0.5 overflow-hidden">
-          {/* Ligne horaire + récurrence + durée + énergie */}
-          {density !== 'minimal' && (
+          {/* Ligne durée + récurrence + énergie (l'heure est dans la colonne de gauche) */}
+          {(
             <div className="flex items-center gap-1.5 flex-wrap">
-              {task.startTime && (
-                <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                  {task.startTime}
-                </span>
-              )}
               {task.recurrence !== 'none' && (
                 <Repeat size={11} style={{ color: 'var(--text-secondary)' }} />
               )}

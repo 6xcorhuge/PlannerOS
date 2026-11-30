@@ -1,23 +1,16 @@
 // Écran principal Agenda – timeline heure par heure avec Drag & Drop et sélecteur mensuel
-import { useState, useRef, useEffect, useMemo, forwardRef, Fragment } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
+import { useDaySwipe } from '@/hooks/useDaySwipe';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   format, parseISO, startOfMonth, endOfMonth, startOfWeek,
-  endOfWeek, eachDayOfInterval, isSameMonth, addMonths, subMonths
+  endOfWeek, eachDayOfInterval, isSameMonth, addMonths, subMonths, addDays
 } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import {
   AlignJustify, List, Minus, ChevronRight, ChevronLeft,
   ArrowUpRight, X
 } from 'lucide-react';
-import {
-  DndContext,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import {
@@ -27,6 +20,7 @@ import {
 import { WeekStrip } from './WeekStrip';
 import { TaskCard } from './TaskCard';
 import { FreeTimeGap } from './FreeTimeGap';
+import { OverlapGroup } from './OverlapGroup';
 import { TaskDetailSheet } from './TaskDetailSheet';
 import { EnergyMonitor } from './EnergyMonitor';
 import type { TaskItem, DisplayDensity } from '@/types';
@@ -95,27 +89,48 @@ function DensitySelector({
     { value: 'minimal', label: 'Minimaliste', icon: Minus },
   ];
 
+  // Nom de la vue affiché brièvement au changement
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!flash) return;
+    const id = window.setTimeout(() => setFlash(null), 1300);
+    return () => window.clearTimeout(id);
+  }, [flash]);
+
   return (
-    <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-      {options.map(({ value, label, icon: Icon }) => {
-        const active = density === value;
-        return (
-          <motion.button
-            key={value}
-            type="button"
-            whileTap={{ scale: 0.88 }}
-            onClick={() => onChange(value)}
-            className="flex h-8 w-8 items-center justify-center rounded-lg"
-            style={{
-              backgroundColor: active ? accentColor : 'transparent',
-            }}
-            aria-label={label}
-            title={label}
+    <div className="relative">
+      <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+        {options.map(({ value, label, icon: Icon }) => {
+          const active = density === value;
+          return (
+            <motion.button
+              key={value}
+              type="button"
+              whileTap={{ scale: 0.88 }}
+              onClick={() => { onChange(value); setFlash(label); }}
+              className="flex h-8 w-8 items-center justify-center rounded-lg"
+              style={{ backgroundColor: active ? accentColor : 'transparent' }}
+              aria-label={label}
+              title={label}
+            >
+              <Icon size={14} color={active ? '#FFFFFF' : 'var(--text-secondary)'} />
+            </motion.button>
+          );
+        })}
+      </div>
+      <AnimatePresence>
+        {flash && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="pointer-events-none absolute right-0 top-full z-20 mt-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-lg"
+            style={{ backgroundColor: accentColor }}
           >
-            <Icon size={14} color={active ? '#FFFFFF' : 'var(--text-secondary)'} />
-          </motion.button>
-        );
-      })}
+            {flash === 'Complet' ? 'Vue complète' : flash === 'Simplifié' ? 'Vue simplifiée' : 'Vue minimaliste'}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -123,7 +138,7 @@ function DensitySelector({
 export function AgendaScreen() {
   const {
     tasks, settings, selectedDate, setSelectedDate,
-    updateSettings, updateTask, setRescheduleOpen, detachOccurrence,
+    updateSettings, setRescheduleOpen,
   } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
@@ -131,9 +146,7 @@ export function AgendaScreen() {
       selectedDate: state.selectedDate,
       setSelectedDate: state.setSelectedDate,
       updateSettings: state.updateSettings,
-      updateTask: state.updateTask,
       setRescheduleOpen: state.setRescheduleOpen,
-      detachOccurrence: state.detachOccurrence,
     }))
   );
 
@@ -143,36 +156,18 @@ export function AgendaScreen() {
   const [overdueDismissed, setOverdueDismissed] = useState(false);
   const timelineRef = useRef<HTMLDivElement>(null);
   const nowIndicatorRef = useRef<HTMLDivElement>(null);
+
+  // Swipe gauche/droite sur la timeline : jour suivant / précédent
+  const selectedDateRef = useRef(selectedDate);
+  selectedDateRef.current = selectedDate;
+  const handleDaySwipe = useCallback((direction: 1 | -1) => {
+    setSelectedDate(toLocalDateStr(addDays(parseISO(selectedDateRef.current), direction)));
+    timelineRef.current?.scrollTo({ top: 0 });
+  }, [setSelectedDate]);
+  useDaySwipe(timelineRef, handleDaySwipe);
   const now = useNow();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
-  // Sensors @dnd-kit pour glisser-déposer tactile sans bloquer le scroll
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } })
-  );
-
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, delta } = event;
-    if (!delta || Math.abs(delta.y) < 12) return;
-
-    const draggedTask = active.data.current?.task as TaskItem | undefined;
-    if (!draggedTask || !draggedTask.startTime) return;
-
-    // Convertir le déplacement vertical (~1px par min, arrondi au quart d'heure)
-    const minuteDelta = Math.round(delta.y / 15) * 15;
-    if (minuteDelta === 0) return;
-
-    const oldMins = timeToMinutes(draggedTask.startTime);
-    const newMins = Math.max(0, Math.min(23 * 60 + 45, oldMins + minuteDelta));
-    const startTime = minutesToTime(newMins);
-    // Glisser une tâche récurrente ne déplace que ce jour-là
-    if (draggedTask.recurrence !== 'none') {
-      await detachOccurrence(draggedTask.id, selectedDate, { startTime });
-    } else {
-      await updateTask(draggedTask.id, { startTime });
-    }
-  };
 
   // Tâches passées non terminées pour la bannière Replanifier
   // Recalculé avec l'horloge : reste juste si l'app reste ouverte après minuit
@@ -200,34 +195,104 @@ export function AgendaScreen() {
     [dayTasks]
   );
 
-  const freeSlots = useMemo(() => {
-    if (scheduledTasks.length === 0) return [];
-    const firstStart = timeToMinutes(scheduledTasks[0].startTime!);
-    const lastTask = scheduledTasks[scheduledTasks.length - 1];
-    const lastEnd = timeToMinutes(lastTask.startTime!) + lastTask.durationMinutes;
-    return computeFreeSlots(scheduledTasks, firstStart, Math.max(lastEnd, 22 * 60));
+  // Tâche cochée en avance aujourd'hui : tant que son heure de fin prévue n'est
+  // pas atteinte, elle ne « bloque » plus que jusqu'à l'heure où elle a été
+  // finie, et le temps gagné redevient du temps libre.
+  const earlyDoneUntil = useMemo(() => {
+    const map = new Map<string, number>(); // id → minute de fin effective
+    if (selectedDate !== todayStr) return map;
+    for (const t of scheduledTasks) {
+      const done = t.recurrence !== 'none' ? t.completedDates?.includes(selectedDate) : t.completed;
+      const doneAt = t.completionTimes?.[selectedDate];
+      if (!done || !doneAt) continue;
+      const start = timeToMinutes(t.startTime!);
+      const plannedEnd = start + t.durationMinutes;
+      const d = new Date(doneAt);
+      const doneMinutes = Math.max(start, d.getHours() * 60 + d.getMinutes());
+      if (toLocalDateStr(d) === selectedDate && doneMinutes < plannedEnd && nowMinutes < plannedEnd) {
+        map.set(t.id, doneMinutes);
+      }
+    }
+    return map;
+  }, [scheduledTasks, selectedDate, todayStr, nowMinutes]);
+
+  // Tâches encore « actives » dans la journée (hors finies en avance) : ce sont
+  // elles qui occupent le temps. Les tâches finies en avance ne bloquent plus
+  // rien : elles s'affichent réduites, et leur créneau redevient libre en entier.
+  const activeTasks = useMemo(
+    () => scheduledTasks.filter(t => !earlyDoneUntil.has(t.id)),
+    [scheduledTasks, earlyDoneUntil]
+  );
+
+  const dayBounds = useMemo(() => {
+    if (scheduledTasks.length === 0) return null;
+    const start = Math.min(...scheduledTasks.map(t => timeToMinutes(t.startTime!)));
+    const end = Math.max(...scheduledTasks.map(t => timeToMinutes(t.startTime!) + t.durationMinutes));
+    return { start, end: Math.max(end, 22 * 60) };
   }, [scheduledTasks]);
 
-  const timelineItems = useMemo(() => {
-    const items: Array<{ type: 'task'; task: TaskItem } | { type: 'free'; slot: (typeof freeSlots)[0] }> = [];
-    if (scheduledTasks.length === 0) return items;
+  const freeSlots = useMemo(
+    () => (dayBounds ? computeFreeSlots(activeTasks, dayBounds.start, dayBounds.end) : []),
+    [activeTasks, dayBounds]
+  );
 
-    let cursor = timeToMinutes(scheduledTasks[0].startTime!);
-    for (const task of scheduledTasks) {
-      const taskStart = timeToMinutes(task.startTime!);
-      const slot = freeSlots.find(s => s.startMinutes === cursor && s.endMinutes === taskStart);
-      if (slot) items.push({ type: 'free', slot });
-      items.push({ type: 'task', task });
-      cursor = Math.max(cursor, taskStart + task.durationMinutes);
+  // Tâches qui se chevauchent : regroupées pour être affichées côte à côte
+  type TimelineItem =
+    | { type: 'task'; task: TaskItem; collapsed?: boolean }
+    | { type: 'group'; tasks: TaskItem[]; start: number }
+    | { type: 'free'; slot: (typeof freeSlots)[0] };
+
+  const timelineItems = useMemo(() => {
+    const items: TimelineItem[] = [];
+    if (!dayBounds) return items;
+
+    const groups: TaskItem[][] = [];
+    let current: TaskItem[] | null = null;
+    let groupEnd = -1;
+    for (const task of activeTasks) {
+      const start = timeToMinutes(task.startTime!);
+      const end = start + Math.max(task.durationMinutes, 1);
+      if (current && start < groupEnd) {
+        current.push(task);
+        groupEnd = Math.max(groupEnd, end);
+      } else {
+        current = [task];
+        groups.push(current);
+        groupEnd = end;
+      }
     }
 
+    let cursor = dayBounds.start;
+    for (const group of groups) {
+      const groupStart = timeToMinutes(group[0].startTime!);
+      const slot = freeSlots.find(s => s.startMinutes === cursor && s.endMinutes === groupStart);
+      if (slot) items.push({ type: 'free', slot });
+      if (group.length === 1) items.push({ type: 'task', task: group[0] });
+      else items.push({ type: 'group', tasks: group, start: groupStart });
+      cursor = Math.max(cursor, ...group.map(t => timeToMinutes(t.startTime!) + t.durationMinutes));
+    }
     const trailingSlot = freeSlots.find(s => s.startMinutes === cursor);
     if (trailingSlot && trailingSlot.durationMinutes >= 15) {
       items.push({ type: 'free', slot: trailingSlot });
     }
 
+    // Tâches finies en avance : insérées à leur heure, avant le temps libre qui
+    // les contient (ce sont des tâches faites, le temps libre vient après)
+    for (const task of scheduledTasks.filter(t => earlyDoneUntil.has(t.id))) {
+      const start = timeToMinutes(task.startTime!);
+      // Placées au-dessus des tâches restantes de la même heure (le fait d'abord)
+      const idx = items.findIndex(item => {
+        if (item.type === 'free') return item.slot.endMinutes > start;
+        if (item.type === 'group') return item.start >= start;
+        const s = timeToMinutes(item.task.startTime!);
+        return item.collapsed ? s > start : s >= start;
+      });
+      const entry: TimelineItem = { type: 'task', task, collapsed: true };
+      if (idx === -1) items.push(entry);
+      else items.splice(idx, 0, entry);
+    }
     return items;
-  }, [scheduledTasks, freeSlots]);
+  }, [activeTasks, scheduledTasks, freeSlots, earlyDoneUntil, dayBounds]);
 
   const cyclePhase =
     settings.cycleEnabled && settings.cycleLastPeriodStart
@@ -249,7 +314,7 @@ export function AgendaScreen() {
     if (!isTodaySelected) return timelineItems;
     const fromMinutes = Math.ceil(nowMinutes / 5) * 5; // arrondi aux 5 min suivantes
     return timelineItems.flatMap((item): typeof timelineItems => {
-      if (item.type === 'task') return [item];
+      if (item.type !== 'free') return [item];
       const { slot } = item;
       if (slot.endMinutes <= fromMinutes) return [];
       if (slot.startMinutes >= fromMinutes) return [item];
@@ -266,11 +331,13 @@ export function AgendaScreen() {
   // commence après l'heure actuelle (ou en fin de liste si tout est passé).
   const nowInsertIndex = useMemo(() => {
     const idx = displayItems.findIndex(item => {
+      // Les tâches finies en avance sont déjà faites : la barre passe après elles
+      if (item.type === 'task' && item.collapsed) return false;
       const start = item.type === 'task'
         ? timeToMinutes(item.task.startTime!)
-        : item.slot.startMinutes;
+        : item.type === 'group' ? item.start : item.slot.startMinutes;
       // Un créneau libre qui démarre maintenant passe juste sous la barre
-      return item.type === 'task' ? start > nowMinutes : start >= nowMinutes;
+      return item.type === 'free' ? start >= nowMinutes : start > nowMinutes;
     });
     return idx === -1 ? displayItems.length : idx;
   }, [displayItems, nowMinutes]);
@@ -384,14 +451,13 @@ export function AgendaScreen() {
       <div
         ref={timelineRef}
         className="flex-1 overflow-y-auto scroll-touch rounded-t-[28px] pb-32 relative"
-        style={{ backgroundColor: 'var(--bg-card)' }}
+        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y' }}
       >
         {/* Poignée discrète */}
         <div className="flex justify-center pt-2.5 pb-1">
           <div className="h-1 w-10 rounded-full opacity-25" style={{ backgroundColor: 'var(--text-secondary)' }} />
         </div>
 
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
           {/* Tâches toute la journée / sans horaire */}
           {allDayOrUnscheduled.length > 0 && (
             <div className="px-2 pb-2">
@@ -430,7 +496,7 @@ export function AgendaScreen() {
           ) : (
             <div className="pt-2">
               {displayItems.map((item, index) => (
-                <Fragment key={item.type === 'task' ? item.task.id : `free-${index}`}>
+                <Fragment key={item.type === 'task' ? item.task.id : item.type === 'group' ? `group-${item.tasks[0].id}` : `free-${index}`}>
                   {isTodaySelected && index === nowInsertIndex && (
                     <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
                   )}
@@ -444,6 +510,21 @@ export function AgendaScreen() {
                         selectedDate < todayStr ||
                         (isTodaySelected &&
                           timeToMinutes(item.task.startTime!) + item.task.durationMinutes <= nowMinutes)
+                      }
+                      doneEarlyPlannedEnd={earlyDoneUntil.has(item.task.id)
+                        ? minutesToTime(timeToMinutes(item.task.startTime!) + item.task.durationMinutes)
+                        : undefined}
+                    />
+                  ) : item.type === 'group' ? (
+                    <OverlapGroup
+                      tasks={item.tasks}
+                      date={selectedDate}
+                      onDetailOpen={setSelectedTask}
+                      density={settings.displayDensity}
+                      compact={
+                        selectedDate < todayStr ||
+                        (isTodaySelected && item.tasks.every(t =>
+                          timeToMinutes(t.startTime!) + t.durationMinutes <= nowMinutes))
                       }
                     />
                   ) : (
@@ -460,7 +541,6 @@ export function AgendaScreen() {
               )}
             </div>
           )}
-        </DndContext>
       </div>
 
       {/* Sélecteur mensuel dépliable */}

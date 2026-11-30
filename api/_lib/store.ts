@@ -45,6 +45,10 @@ export interface PushStore {
   claimDue(now: number, limit: number): Promise<DueReminder[]>;
   syncGetAll(spaceId: string): Promise<Record<string, SyncRecord>>;
   syncPut(spaceId: string, records: Record<string, SyncRecord>): Promise<void>;
+  /** Adresse calendrier (lecture seule) : jeton → espace, et espace → jeton */
+  feedGetSpace(token: string): Promise<string | null>;
+  feedGetToken(spaceId: string): Promise<string | null>;
+  feedSet(spaceId: string, token: string | null): Promise<void>;
 }
 
 const SYNC_TTL_SECONDS = 60 * 60 * 24 * 365; // espace oublié après 1 an sans synchro
@@ -57,6 +61,8 @@ const key = {
   rem: (id: string) => `planneros:rem:${id}`,
   due: 'planneros:due',
   sync: (id: string) => `planneros:sync:${id}`,
+  feed: (token: string) => `planneros:feed:${token}`,
+  feedOf: (space: string) => `planneros:feedof:${space}`,
 };
 
 function dueMember(subId: string, reminderId: string): string {
@@ -116,6 +122,27 @@ class RedisStore implements PushStore {
     await tx.exec();
   }
 
+  async feedGetSpace(token: string) {
+    return (await this.redis.get<string>(key.feed(token))) ?? null;
+  }
+
+  async feedGetToken(spaceId: string) {
+    return (await this.redis.get<string>(key.feedOf(spaceId))) ?? null;
+  }
+
+  async feedSet(spaceId: string, token: string | null) {
+    const old = await this.feedGetToken(spaceId);
+    const tx = this.redis.multi();
+    if (old) tx.del(key.feed(old));
+    if (token) {
+      tx.set(key.feed(token), spaceId, { ex: SYNC_TTL_SECONDS });
+      tx.set(key.feedOf(spaceId), token, { ex: SYNC_TTL_SECONDS });
+    } else {
+      tx.del(key.feedOf(spaceId));
+    }
+    await tx.exec();
+  }
+
   async claimDue(now: number, limit: number) {
     const members = await this.redis.zrange<string[]>(key.due, 0, now, {
       byScore: true,
@@ -143,6 +170,27 @@ class RedisStore implements PushStore {
 
 class MemoryStore implements PushStore {
   private spaces = new Map<string, Record<string, SyncRecord>>();
+  private feeds = new Map<string, string>();
+  private feedOf = new Map<string, string>();
+
+  async feedGetSpace(token: string) {
+    return this.feeds.get(token) ?? null;
+  }
+
+  async feedGetToken(spaceId: string) {
+    return this.feedOf.get(spaceId) ?? null;
+  }
+
+  async feedSet(spaceId: string, token: string | null) {
+    const old = this.feedOf.get(spaceId);
+    if (old) this.feeds.delete(old);
+    if (token) {
+      this.feeds.set(token, spaceId);
+      this.feedOf.set(spaceId, token);
+    } else {
+      this.feedOf.delete(spaceId);
+    }
+  }
 
   async syncGetAll(spaceId: string) {
     return { ...(this.spaces.get(spaceId) ?? {}) };

@@ -124,7 +124,7 @@ export function AIScreen() {
       ` (ou durée) et repos, adaptés au niveau, avec une progression d'une séance à l'autre. Pas d'étapes génériques (« boire de l'eau »).\n` +
       `- Blocs de 15 à 90 min ; une tâche par séance avec sa date si la demande couvre plusieurs jours ;` +
       ` jamais dans le passé ; respecte les horaires du profil et laisse des jours de repos pour le sport.\n` +
-      `- recurrence parmi none, daily, weekdays, weekly, monthly, seulement pour une habitude sans fin ; 40 tâches maximum.\n` +
+      `- recurrence parmi none, daily, weekdays, weekly, monthly, custom, seulement pour une habitude sans fin ; avec custom, ajoute \"recurrenceDays\" (0 = dimanche … 6 = samedi, ex. [1,3,5] pour lundi, mercredi, vendredi) ; 40 tâches maximum.\n` +
       `Demande : ${message || 'Extrais les tâches visibles sur cette image et planifie-les.'}`;
 
     let image: { mimeType: string; base64: string } | undefined;
@@ -139,7 +139,7 @@ export function AIScreen() {
     if (jsonMatch) {
       try {
         const parsed = JSON.parse(jsonMatch[0]) as { reply?: string; tasks?: NLPResult[] };
-        const RECURRENCES = ['none', 'daily', 'weekdays', 'weekly', 'monthly'];
+        const RECURRENCES = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'custom'];
         const enriched = (parsed.tasks ?? [])
           .filter(t => typeof t.title === 'string' && t.title.trim())
           .slice(0, 40)
@@ -154,7 +154,15 @@ export function AIScreen() {
               date: validDate ? t.date : selectedDate,
               icon: local?.icon ?? 'CheckCircle2',
               color: local?.color ?? settings.accentColor,
-              recurrence: RECURRENCES.includes(t.recurrence ?? '') ? t.recurrence : 'none',
+              ...(() => {
+                const days = Array.isArray(t.recurrenceDays)
+                  ? [...new Set(t.recurrenceDays.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))]
+                  : [];
+                if (t.recurrence === 'custom') {
+                  return days.length ? { recurrence: 'custom' as const, recurrenceDays: days } : { recurrence: 'none' as const };
+                }
+                return { recurrence: RECURRENCES.includes(t.recurrence ?? '') ? t.recurrence : 'none' };
+              })(),
               notes: typeof t.notes === 'string' ? t.notes.slice(0, 300) : undefined,
               subtasks: Array.isArray(t.subtasks)
                 ? t.subtasks.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
@@ -376,6 +384,7 @@ export function AIScreen() {
         color: task.color ?? settings.accentColor,
         icon: task.icon ?? 'CheckCircle2',
         recurrence: task.recurrence ?? 'none',
+        recurrenceDays: task.recurrence === 'custom' ? task.recurrenceDays : undefined,
         alerts: task.startTime ? [0] : [],
         energyLevel: 1,
         subtasks: (task.subtasks ?? []).map(title => ({ id: generateId(), title, completed: false })),

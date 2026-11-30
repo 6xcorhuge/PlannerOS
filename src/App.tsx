@@ -5,15 +5,34 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { AgendaScreen } from '@/components/agenda/AgendaScreen';
 import { InboxScreen } from '@/components/inbox/InboxScreen';
-// Écrans secondaires chargés à la demande : l'agenda s'affiche plus vite
-const AIScreen = lazy(() => import('@/components/ai/AIScreen').then(m => ({ default: m.AIScreen })));
-const SettingsScreen = lazy(() => import('@/components/settings/SettingsScreen').then(m => ({ default: m.SettingsScreen })));
-const RescheduleScreen = lazy(() => import('@/components/reschedule/RescheduleScreen').then(m => ({ default: m.RescheduleScreen })));
+// Écrans secondaires chargés à la demande : l'agenda s'affiche plus vite.
+// Après une mise à jour, l'app encore ouverte peut réclamer un ancien fichier
+// qui n'existe plus : on recharge alors une fois pour prendre la nouvelle version.
+function lazyWithReload<T>(load: () => Promise<T>, pick: (m: T) => React.ComponentType<any>) {
+  return lazy(async () => {
+    try {
+      const module = await load();
+      sessionStorage.removeItem('planneros.chunkReload');
+      return { default: pick(module) };
+    } catch (err) {
+      if (!sessionStorage.getItem('planneros.chunkReload')) {
+        sessionStorage.setItem('planneros.chunkReload', '1');
+        window.location.reload();
+        return new Promise<never>(() => undefined);
+      }
+      throw err;
+    }
+  });
+}
+const AIScreen = lazyWithReload(() => import('@/components/ai/AIScreen'), m => m.AIScreen);
+const SettingsScreen = lazyWithReload(() => import('@/components/settings/SettingsScreen'), m => m.SettingsScreen);
+const RescheduleScreen = lazyWithReload(() => import('@/components/reschedule/RescheduleScreen'), m => m.RescheduleScreen);
 import { BottomNav } from '@/components/layout/BottomNav';
 import { TaskModal } from '@/components/task/TaskModal';
 import { FocusTimer } from '@/components/focus/FocusTimer';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { SyncManager } from '@/components/layout/SyncManager';
+import { CelebrationToast } from '@/components/layout/CelebrationToast';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 import { importICSFromURL } from '@/lib/icsParser';
@@ -137,6 +156,9 @@ export function App() {
 
       {/* Synchro des tâches entre appareils */}
       <SyncManager />
+
+      {/* Bravo quand une tâche est finie en avance */}
+      <CelebrationToast />
 
       {/* Minuteur Focus plein écran */}
       <AnimatePresence>

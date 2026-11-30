@@ -25,6 +25,10 @@ interface AppState {
   taskDraft: TaskDraft | null;
   taskModalStep: 1 | 2;
 
+  // Bravo affiché quand une tâche est finie en avance
+  celebration: Celebration | null;
+  clearCelebration: () => void;
+
   // Synchro entre appareils
   syncStatus: SyncStatus;
   setSyncStatus: (status: Partial<SyncStatus>) => void;
@@ -77,6 +81,12 @@ interface AppState {
   initialize: () => Promise<void>;
 }
 
+export interface Celebration {
+  id: number;
+  title: string;
+  aheadMinutes: number;
+}
+
 export interface SyncStatus {
   state: 'off' | 'idle' | 'syncing' | 'error';
   message: string | null;
@@ -110,6 +120,8 @@ export const useAppStore = create<AppState>()(
     taskModalOpen: false,
     taskDraft: null,
     taskModalStep: 1,
+    celebration: null,
+    clearCelebration: () => set({ celebration: null }),
     syncStatus: { state: 'off', message: null, lastSyncedAt: null },
     setSyncStatus: (status) => set(state => ({ syncStatus: { ...state.syncStatus, ...status } })),
     focusTaskId: null,
@@ -176,17 +188,36 @@ export const useAppStore = create<AppState>()(
       if (!task) return;
 
       let updates: Partial<TaskItem>;
+      const wasCompleted = task.recurrence !== 'none'
+        ? (task.completedDates ?? []).includes(date)
+        : task.completed;
 
       if (task.recurrence !== 'none') {
         const completedDates = task.completedDates ?? [];
-        const isCompleted = completedDates.includes(date);
         updates = {
-          completedDates: isCompleted
+          completedDates: wasCompleted
             ? completedDates.filter(d => d !== date)
             : [...completedDates, date],
         };
       } else {
         updates = { completed: !task.completed };
+      }
+
+      // Heure de complétion : sert à libérer le temps gagné dans l'agenda
+      const completionTimes = { ...(task.completionTimes ?? {}) };
+      if (wasCompleted) delete completionTimes[date];
+      else completionTimes[date] = Date.now();
+      updates.completionTimes = completionTimes;
+
+      // Finie en avance aujourd'hui (au moins 5 min) : petit bravo
+      if (!wasCompleted && task.startTime && !task.isAllDay && date === toLocalDateStr()) {
+        const [h, m] = task.startTime.split(':').map(Number);
+        const plannedEnd = new Date();
+        plannedEnd.setHours(h ?? 0, (m ?? 0) + task.durationMinutes, 0, 0);
+        const aheadMinutes = Math.round((plannedEnd.getTime() - Date.now()) / 60_000);
+        if (aheadMinutes >= 5) {
+          set({ celebration: { id: Date.now(), title: task.title, aheadMinutes } });
+        }
       }
 
       await db.tasks.update(baseId, updates);
@@ -290,6 +321,7 @@ export const useAppStore = create<AppState>()(
         color: original.color,
         icon: original.icon,
         recurrence: original.recurrence,
+        recurrenceDays: original.recurrenceDays,
         alerts: original.alerts,
         energyLevel: original.energyLevel,
         subtasks: original.subtasks,
@@ -315,6 +347,13 @@ export const useAppStore = create<AppState>()(
     setModalStep: (step) => set({ taskModalStep: step }),
 
     saveTaskFromDraft: async () => {
+      // « Jours précis » sans aucun jour coché = pas de récurrence
+      {
+        const d = get().taskDraft;
+        if (d && d.recurrence === 'custom' && !(d.recurrenceDays?.length)) {
+          set({ taskDraft: { ...d, recurrence: 'none', recurrenceDays: undefined } });
+        }
+      }
       const { taskDraft, settings } = get();
       if (!taskDraft) return;
 
@@ -339,6 +378,7 @@ export const useAppStore = create<AppState>()(
           color,
           icon,
           recurrence: taskDraft.recurrence,
+          recurrenceDays: taskDraft.recurrence === 'custom' ? taskDraft.recurrenceDays : undefined,
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,
@@ -356,6 +396,7 @@ export const useAppStore = create<AppState>()(
           color,
           icon,
           recurrence: taskDraft.recurrence,
+          recurrenceDays: taskDraft.recurrence === 'custom' ? taskDraft.recurrenceDays : undefined,
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,

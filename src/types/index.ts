@@ -1,6 +1,6 @@
 // Types principaux de l'application Routine
 
-export type TaskRecurrence = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly';
+export type TaskRecurrence = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'custom';
 export type EnergyLevel = 0 | 1 | 2 | 3 | -1;
 export type DisplayDensity = 'complete' | 'simplified' | 'minimal';
 export type CyclePhase = 'menstrual' | 'follicular' | 'ovulatory' | 'luteal';
@@ -32,10 +32,15 @@ export interface TaskItem {
   completedDates?: string[]; // dates YYYY-MM-DD où la tâche récurrente a été complétée
   excludedDates?: string[]; // occurrences supprimées ou déplacées d'une tâche récurrente
   focusSessions?: FocusSession[]; // temps réellement passé en mode Focus
+  /** Dernier choix du mode Focus quand la tâche a déjà commencé */
+  focusMode?: 'remaining' | 'full';
   updatedAt?: number; // dernière modification (synchro entre appareils)
+  completionTimes?: Record<string, number>; // date (YYYY-MM-DD) → heure à laquelle la tâche a été cochée
   color: string; // hex
   icon: string; // nom d'icône Lucide
   recurrence: TaskRecurrence;
+  /** Jours choisis pour la récurrence 'custom' (0 = dimanche … 6 = samedi) */
+  recurrenceDays?: number[];
   alerts: number[]; // minutes avant (0 = au début)
   energyLevel: EnergyLevel;
   subtasks: SubTask[];
@@ -106,6 +111,7 @@ export interface NLPResult {
   durationMinutes?: number;
   date?: string;
   recurrence?: TaskRecurrence;
+  recurrenceDays?: number[];
   icon?: string;
   color?: string;
   notes?: string;
@@ -124,6 +130,7 @@ export interface TaskDraft {
   color: string;
   icon: string;
   recurrence: TaskRecurrence;
+  recurrenceDays?: number[];
   alerts: number[];
   energyLevel: EnergyLevel;
   subtasks: SubTask[];

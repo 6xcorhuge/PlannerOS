@@ -1,6 +1,8 @@
 // Interface Replanifier – swipe cards + boutons rapides pour les tâches passées non terminées
 import { useState, useMemo } from 'react';
-import { motion, useMotionValue, useTransform, AnimatePresence } from 'framer-motion';
+import { format, isToday, isTomorrow, parseISO } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import { motion, useMotionValue, useTransform, useMotionValueEvent, AnimatePresence } from 'framer-motion';
 import { Check, Inbox, ArrowUp, Trash2, Sparkles, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -46,15 +48,34 @@ function findNextSlot(
   return { date: toLocalDateStr(addDays(now, 1)), startTime: '09:00' };
 }
 
+/** « aujourd'hui à 23:15 », « demain à 09:00 », « lundi 30 nov. à 09:00 » */
+function humanSlot(date: string, time: string | null): string {
+  const d = parseISO(date);
+  const day = isToday(d) ? "aujourd'hui" : isTomorrow(d) ? 'demain' : format(d, 'EEEE d MMM', { locale: fr });
+  return time ? `${day} à ${time}` : day;
+}
+
+const SWIPE_THRESHOLD = 75;
+type SwipeDir = 'right' | 'left' | 'up' | 'down';
+
+/** Même règle que le lâcher : l'axe dominant l'emporte, une seule action possible. */
+function dirFrom(ox: number, oy: number): SwipeDir | null {
+  if (Math.abs(ox) < 12 && Math.abs(oy) < 12) return null;
+  if (Math.abs(oy) > Math.abs(ox)) return oy < 0 ? 'up' : 'down';
+  return ox > 0 ? 'right' : 'left';
+}
+
 interface SwipeCardProps {
   task: TaskItem;
   onSwipeRight: () => void;
   onSwipeLeft: () => void;
   onSwipeUp: () => void;
   onSwipeDown: () => void;
+  /** Créneau où « Replanifier » placera la tâche */
+  nextSlot: { date: string; startTime: string };
 }
 
-function SwipeCard({ task, onSwipeRight, onSwipeLeft, onSwipeUp, onSwipeDown }: SwipeCardProps) {
+function SwipeCard({ task, onSwipeRight, onSwipeLeft, onSwipeUp, onSwipeDown, nextSlot }: SwipeCardProps) {
   const settings = useAppStore(state => state.settings);
   const { vibrateSuccess, vibrateError, vibrateMedium } = useHaptics();
 
@@ -62,14 +83,35 @@ function SwipeCard({ task, onSwipeRight, onSwipeLeft, onSwipeUp, onSwipeDown }: 
   const y = useMotionValue(0);
 
   const rotate = useTransform(x, [-150, 150], [-14, 14]);
-  const rightOpacity = useTransform(x, [30, 100], [0, 1]);
-  const leftOpacity = useTransform(x, [-100, -30], [1, 0]);
-  const upOpacity = useTransform(y, [-100, -30], [1, 0]);
-  const downOpacity = useTransform(y, [30, 100], [0, 1]);
+  const [drag, setDrag] = useState<{ dir: SwipeDir | null; armed: boolean; progress: number }>(
+    { dir: null, armed: false, progress: 0 }
+  );
+  const update = () => {
+    const ox = x.get(), oy = y.get();
+    const dir = dirFrom(ox, oy);
+    const dist = dir === 'up' || dir === 'down' ? Math.abs(oy) : Math.abs(ox);
+    const armed = dir !== null && dist > SWIPE_THRESHOLD;
+    const progress = dir ? Math.min(1, dist / SWIPE_THRESHOLD) : 0;
+    setDrag(prev => {
+      if (armed && !prev.armed) vibrateMedium();
+      if (prev.dir === dir && prev.armed === armed && Math.abs(prev.progress - progress) < 0.05) return prev;
+      return { dir, armed, progress };
+    });
+  };
+  useMotionValueEvent(x, 'change', update);
+  useMotionValueEvent(y, 'change', update);
+
+  const actions: Record<SwipeDir, { label: string; detail: string; icon: typeof Check; color: string }> = {
+    right: { label: 'Terminée', detail: 'Cochée comme faite', icon: Check, color: '#22C55E' },
+    left: { label: 'Boîte', detail: 'Rangée dans ta Boîte, sans date', icon: Inbox, color: '#9CA3AF' },
+    up: { label: 'Replanifier', detail: `Déplacée ${humanSlot(nextSlot.date, nextSlot.startTime)}`, icon: ArrowUp, color: '#3B82F6' },
+    down: { label: 'Supprimer', detail: 'Supprimée définitivement', icon: Trash2, color: '#EF4444' },
+  };
+  const active = drag.dir ? actions[drag.dir] : null;
 
   const handleDragEnd = (_: unknown, info: { offset: { x: number; y: number } }) => {
     const { x: ox, y: oy } = info.offset;
-    const threshold = 75;
+    const threshold = SWIPE_THRESHOLD;
 
     if (Math.abs(oy) > Math.abs(ox)) {
       if (oy < -threshold) {
@@ -104,37 +146,33 @@ function SwipeCard({ task, onSwipeRight, onSwipeLeft, onSwipeUp, onSwipeDown }: 
       whileTap={{ scale: 1.02 }}
       className="absolute inset-0 cursor-grab active:cursor-grabbing"
     >
-      <motion.div
-        style={{ opacity: rightOpacity }}
-        className="absolute top-6 left-6 flex items-center gap-2 rounded-2xl bg-green-500/20 px-4 py-2 border-2 border-green-500 z-10 pointer-events-none"
-      >
-        <Check size={18} className="text-green-500" />
-        <span className="font-bold text-green-500 text-sm">Terminée</span>
-      </motion.div>
-
-      <motion.div
-        style={{ opacity: leftOpacity }}
-        className="absolute top-6 right-6 flex items-center gap-2 rounded-2xl bg-gray-500/20 px-4 py-2 border-2 border-gray-400 z-10 pointer-events-none"
-      >
-        <Inbox size={18} className="text-gray-400" />
-        <span className="font-bold text-gray-400 text-sm">Boîte</span>
-      </motion.div>
-
-      <motion.div
-        style={{ opacity: upOpacity }}
-        className="absolute top-6 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-2xl bg-blue-500/20 px-4 py-2 border-2 border-blue-500 z-10 pointer-events-none"
-      >
-        <ArrowUp size={18} className="text-blue-500" />
-        <span className="font-bold text-blue-500 text-sm">Replanifier</span>
-      </motion.div>
-
-      <motion.div
-        style={{ opacity: downOpacity }}
-        className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-2xl bg-red-500/20 px-4 py-2 border-2 border-red-500 z-10 pointer-events-none"
-      >
-        <Trash2 size={18} className="text-red-500" />
-        <span className="font-bold text-red-500 text-sm">Supprimer</span>
-      </motion.div>
+      {/* Une seule action affichée, au centre : celle qui aura lieu au lâcher */}
+      {active && (
+        <div
+          className="absolute inset-x-0 top-0 h-64 z-10 flex items-center justify-center rounded-3xl pointer-events-none"
+          style={{ backgroundColor: `rgba(0,0,0,${0.25 + 0.4 * drag.progress})` }}
+        >
+          <div
+            className="mx-6 flex flex-col items-center gap-1.5 rounded-2xl border-2 px-5 py-3 text-center"
+            style={{
+              borderColor: active.color,
+              backgroundColor: `${active.color}26`,
+              opacity: 0.35 + 0.65 * drag.progress,
+              transform: `scale(${drag.armed ? 1.06 : 0.92 + 0.08 * drag.progress})`,
+              transition: 'transform 120ms ease-out',
+            }}
+          >
+            <div className="flex items-center gap-2">
+              <active.icon size={22} color={active.color} />
+              <span className="text-lg font-bold" style={{ color: active.color }}>{active.label}</span>
+            </div>
+            <span className="text-sm font-medium text-white">{active.detail}</span>
+            <span className="text-xs text-white/70">
+              {drag.armed ? 'Lâche pour valider' : 'Continue à glisser…'}
+            </span>
+          </div>
+        </div>
+      )}
 
       <div
         className="rounded-3xl p-6 h-64 flex flex-col justify-between shadow-2xl"
@@ -155,7 +193,7 @@ function SwipeCard({ task, onSwipeRight, onSwipeLeft, onSwipeUp, onSwipeDown }: 
               {task.title}
             </h2>
             <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-              {task.date} · {task.startTime ?? 'Sans heure'}
+              {task.date ? (h => h[0].toUpperCase() + h.slice(1))(humanSlot(task.date, task.startTime)) : 'Sans date'}
             </p>
           </div>
         </div>
@@ -244,6 +282,10 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
   };
 
   const currentTask = pendingTasks[0];
+  const nextSlot = useMemo(
+    () => (currentTask ? findNextSlot(tasks, [], currentTask.durationMinutes) : null),
+    [currentTask, tasks]
+  );
   const totalCount = handledIds.size + pendingTasks.length;
 
   return (
@@ -320,6 +362,7 @@ export function RescheduleScreen({ onClose }: { onClose: () => void }) {
                     onSwipeLeft={() => void handleSwipeLeft(currentTask)}
                     onSwipeUp={() => void handleSwipeUp(currentTask)}
                     onSwipeDown={() => void handleSwipeDown(currentTask)}
+                    nextSlot={nextSlot!}
                   />
                 )}
               </AnimatePresence>
