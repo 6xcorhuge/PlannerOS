@@ -112,6 +112,8 @@ export function App() {
             : 'light'
           : settings.themeMode;
       document.documentElement.setAttribute('data-theme', resolved);
+      // Couleur de la barre d'état iOS assortie au thème (sinon bande noire en mode clair)
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'light' ? '#F2F2F7' : '#000000');
       document.documentElement.setAttribute('data-font', settings.fontFamily);
       document.documentElement.style.setProperty('--accent-color', settings.accentColor);
     };
@@ -124,7 +126,9 @@ export function App() {
 
   return (
     <div
-      className="h-[100dvh] w-full mx-auto max-w-md overflow-hidden relative flex flex-col"
+      // fixed + inset-0 : occupe tout l'écran dans l'app installée (100dvh y est
+      // parfois plus court que l'écran sur iOS, d'où une bande noire en bas)
+      className="fixed inset-0 w-full mx-auto max-w-md overflow-hidden flex flex-col"
       style={{ backgroundColor: 'var(--bg-app)' }}
     >
       <main className="flex-1 h-full overflow-hidden">
