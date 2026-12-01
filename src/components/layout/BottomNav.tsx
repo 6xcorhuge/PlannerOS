@@ -1,7 +1,8 @@
 // Barre de navigation flottante en bas – pilule à gauche + FAB + à droite (style Structured)
 import type { ComponentType, CSSProperties } from 'react';
 import { motion } from 'framer-motion';
-import { Inbox, Sparkles, Settings, ListTodo, Plus } from 'lucide-react';
+import { Inbox, Sparkles, Settings, ListTodo, Plus, Dumbbell } from 'lucide-react';
+import { useSportStore } from '@/sport/useSportStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import type { TabId } from '@/types';
@@ -17,6 +18,7 @@ interface TabConfig {
 const TABS: TabConfig[] = [
   { id: 'inbox', labelFr: 'Boîte', labelEn: 'Inbox', icon: Inbox },
   { id: 'agenda', labelFr: 'Agenda', labelEn: 'Timeline', icon: ListTodo },
+  { id: 'sport', labelFr: 'Sport', labelEn: 'Sport', icon: Dumbbell },
   { id: 'ai', labelFr: 'IA', labelEn: 'AI', icon: Sparkles },
   { id: 'settings', labelFr: 'Paramètres', labelEn: 'Settings', icon: Settings },
 ];
@@ -33,9 +35,9 @@ export function BottomNav() {
   );
   const { vibrateLight, vibrateMedium } = useHaptics();
 
-  const visibleTabs = settings.aiAssistantVisible
-    ? TABS
-    : TABS.filter(t => t.id !== 'ai');
+  const sportConnected = useSportStore(state => state.connected);
+  const visibleTabs = TABS.filter(t =>
+    (t.id !== 'ai' || settings.aiAssistantVisible) && (t.id !== 'sport' || sportConnected));
 
   const handleTabPress = (tabId: TabId) => {
     vibrateLight();

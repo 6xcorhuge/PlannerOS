@@ -24,6 +24,7 @@ function lazyWithReload<T>(load: () => Promise<T>, pick: (m: T) => React.Compone
     }
   });
 }
+const SportScreen = lazyWithReload(() => import('@/components/sport/SportScreen'), m => m.SportScreen);
 const AIScreen = lazyWithReload(() => import('@/components/ai/AIScreen'), m => m.AIScreen);
 const SettingsScreen = lazyWithReload(() => import('@/components/settings/SettingsScreen'), m => m.SettingsScreen);
 const RescheduleScreen = lazyWithReload(() => import('@/components/reschedule/RescheduleScreen'), m => m.RescheduleScreen);
@@ -32,6 +33,7 @@ import { TaskModal } from '@/components/task/TaskModal';
 import { FocusTimer } from '@/components/focus/FocusTimer';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { SyncManager } from '@/components/layout/SyncManager';
+import { HevyManager } from '@/components/sport/HevyManager';
 import { CelebrationToast } from '@/components/layout/CelebrationToast';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
@@ -144,6 +146,7 @@ export function App() {
         {activeTab === 'inbox' && <InboxScreen />}
         {activeTab === 'agenda' && <AgendaScreen />}
         <Suspense fallback={null}>
+          {activeTab === 'sport' && <SportScreen />}
           {activeTab === 'ai' && <AIScreen />}
           {activeTab === 'settings' && <SettingsScreen />}
         </Suspense>
@@ -169,6 +172,7 @@ export function App() {
 
       {/* Synchro des tâches entre appareils */}
       <SyncManager />
+      <HevyManager />
 
       {/* Bravo quand une tâche est finie en avance */}
       <CelebrationToast />

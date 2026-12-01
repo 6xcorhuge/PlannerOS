@@ -32,6 +32,8 @@ export interface TaskItem {
   completedDates?: string[]; // dates YYYY-MM-DD où la tâche récurrente a été complétée
   /** Tâche récurrente : sous-tâches cochées par occurrence (date → ids) */
   subtaskDates?: Record<string, string[]>;
+  /** Dates où la tâche a été cochée automatiquement par une séance Hevy */
+  sportAutoDates?: string[];
   excludedDates?: string[]; // occurrences supprimées ou déplacées d'une tâche récurrente
   focusSessions?: FocusSession[]; // temps réellement passé en mode Focus
   /** Dernier choix du mode Focus quand la tâche a déjà commencé */
@@ -105,7 +107,7 @@ export interface FreeTimeSlot {
   endTime: string; // HH:mm
 }
 
-export type TabId = 'inbox' | 'agenda' | 'ai' | 'settings';
+export type TabId = 'inbox' | 'agenda' | 'sport' | 'ai' | 'settings';
 
 export interface NLPResult {
   title: string;
