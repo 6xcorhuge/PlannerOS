@@ -1,7 +1,7 @@
 // Statistiques par exercice : liste filtrable, tendance par rapport à la séance précédente,
 // et fiche avec courbe (semaines / mois / année) et records datés.
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, BarChart3, ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, ArrowUp, BarChart3, ChevronDown } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useAppStore } from '@/store/useAppStore';
@@ -118,7 +118,7 @@ function ExerciseDetail({ ex, onClose }: { ex: ExerciseInfo | null; onClose: () 
             ))}
           </div>
 
-          <div className="mt-3 flex gap-2 overflow-x-auto pb-1 scroll-touch">
+          <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1 scroll-touch">
             {metrics.map(m => {
               const on = m.id === metric.id;
               const up = improved.includes(m.id);
@@ -171,13 +171,16 @@ type Filter = { kind: 'all' } | { kind: 'cat'; value: ExCategory } | { kind: 'mu
 
 export function ExerciseStats({ exercises, openKey, onOpen }: { exercises: ExerciseInfo[]; openKey: string | null; onOpen: (key: string | null) => void }) {
   const accent = useAppStore(s => s.settings.accentColor);
-  const [showFilters, setShowFilters] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState<Filter>({ kind: 'all' });
   const [all, setAll] = useState(false);
 
   const cats = useMemo(() => [...new Set(exercises.map(e => e.category))], [exercises]);
   const muscles = useMemo(() => [...new Set(exercises.map(e => e.muscle).filter((m): m is string => !!m))].sort(), [exercises]);
-  const list = exercises.filter(e => filter.kind === 'all' || (filter.kind === 'cat' ? e.category === filter.value : e.muscle === filter.value));
+  // Du plus récent au plus ancien (dernière séance de chaque exercice)
+  const list = exercises
+    .filter(e => filter.kind === 'all' || (filter.kind === 'cat' ? e.category === filter.value : e.muscle === filter.value))
+    .sort((a, b) => (b.points[b.points.length - 1]?.start ?? '').localeCompare(a.points[a.points.length - 1]?.start ?? ''));
   const shown = all ? list : list.slice(0, 8);
   const open = exercises.find(e => e.key === openKey) ?? null;
 
@@ -191,25 +194,25 @@ export function ExerciseStats({ exercises, openKey, onOpen }: { exercises: Exerc
 
   return (
     <div className="rounded-2xl" style={{ backgroundColor: 'var(--bg-card)' }}>
-      <button type="button" onClick={() => setShowFilters(v => !v)} className="flex w-full items-center gap-3 p-4 text-left">
+      <button type="button" onClick={() => setExpanded(v => !v)} className="flex w-full items-center gap-3 p-4 text-left">
         <BarChart3 size={18} style={{ color: accent }} />
         <span className="flex-1 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Statistiques par exercice</span>
-        <SlidersHorizontal size={16} style={{ color: filter.kind !== 'all' ? accent : 'var(--text-secondary)' }} />
+        <ChevronDown size={16} className="transition-transform" style={{ color: 'var(--text-secondary)', transform: expanded ? 'rotate(180deg)' : 'none' }} />
       </button>
-      {showFilters && (
+      {expanded && (
         <div className="space-y-2 px-4 pb-3">
-          <div className="flex gap-2 overflow-x-auto scroll-touch">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto scroll-touch">
             {chip(filter.kind === 'all', 'Tout', () => setFilter({ kind: 'all' }))}
             {cats.map(c => chip(filter.kind === 'cat' && filter.value === c, CATEGORY_LABEL[c], () => setFilter({ kind: 'cat', value: c })))}
           </div>
           {muscles.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto scroll-touch">
+            <div className="no-scrollbar flex gap-2 overflow-x-auto scroll-touch">
               {muscles.map(m => chip(filter.kind === 'muscle' && filter.value === m, m, () => setFilter({ kind: 'muscle', value: m })))}
             </div>
           )}
         </div>
       )}
-      <div className="space-y-2 px-3 pb-3">
+      {expanded && <div className="space-y-2 px-3 pb-3">
         {shown.map(ex => (
           <button key={ex.key} type="button" onClick={() => onOpen(ex.key)}
             className="flex h-[64px] w-full items-center gap-3 rounded-xl px-3 text-left" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -230,7 +233,7 @@ export function ExerciseStats({ exercises, openKey, onOpen }: { exercises: Exerc
             <ChevronDown size={14} style={{ transform: all ? 'rotate(180deg)' : 'none' }} />
           </button>
         )}
-      </div>
+      </div>}
       <ExerciseDetail ex={open} onClose={() => onOpen(null)} />
     </div>
   );

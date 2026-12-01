@@ -28,11 +28,14 @@ import { GlanceEditor } from './GlanceEditor';
 import { GlanceTileView } from './GlanceTile';
 import { NotificationsSheet } from './NotificationsSheet';
 import { ExerciseStats } from './ExerciseStats';
+import { SyncSheet } from './SyncSheet';
 import { planSession } from './sportActions';
 
 const GREEN = '#30D158';
 const RED = '#F27979';
 const FLAME = '#FF9F0A';
+/** Durée commune (s) : cartes et séances suivantes bougent ensemble */
+const GROUP_ANIM = 0.28;
 
 const shortDay = (d: string) => format(parseISO(d), 'EEE d MMM', { locale: fr });
 const km = (w: HevyWorkout) => (w.garmin?.distance ? ` · ${(w.garmin.distance / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km` : '');
@@ -91,21 +94,27 @@ function GroupRow({ w, onOpenMember, onUngroup }: { w: HevyWorkout; onOpenMember
           </span>
         </button>
       </div>
+      {/* Le bloc s'ouvre et se referme en hauteur en même temps que les cartes glissent :
+          les séances en dessous suivent sans attendre la fin de l'animation */}
       <AnimatePresence initial={false}>
         {open && (
-          <motion.div className="mt-2 space-y-2 pl-4" initial={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.15 } }}>
-            {members.map((m, i) => (
-              <motion.div key={m.id}
-                initial={{ y: -(i + 1) * 74, scale: 0.94, opacity: 0 }}
-                animate={{ y: 0, scale: 1, opacity: 1 }}
-                exit={{ y: -(i + 1) * 74, scale: 0.94, opacity: 0 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 34, delay: i * 0.03 }}>
-                <DoneRow w={m} onOpen={() => onOpenMember(m)} />
-              </motion.div>
-            ))}
-            <button type="button" onClick={onUngroup} className="ml-auto block px-2 py-1 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              Dissocier
-            </button>
+          <motion.div className="overflow-hidden"
+            initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }}
+            transition={{ duration: GROUP_ANIM, ease: [0.32, 0.72, 0, 1] }}>
+            <div className="space-y-2 pl-4 pt-2">
+              {members.map((m, i) => (
+                <motion.div key={m.id}
+                  initial={{ y: -(i + 1) * 74, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: -(i + 1) * 74, opacity: 0 }}
+                  transition={{ duration: GROUP_ANIM, ease: [0.32, 0.72, 0, 1] }}>
+                  <DoneRow w={m} onOpen={() => onOpenMember(m)} />
+                </motion.div>
+              ))}
+              <button type="button" onClick={onUngroup} className="ml-auto block px-2 py-1 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Dissocier
+              </button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -165,6 +174,7 @@ export function SportScreen() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
   const [exerciseKey, setExerciseKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -296,8 +306,8 @@ export function SportScreen() {
                   style={{ backgroundColor: RED }}>{badge}</span>
               )}
             </button>
-            <button type="button" aria-label="Actualiser" disabled={syncing || !code}
-              onClick={() => code && void pull(code)}
+            <button type="button" aria-label="Synchronisation"
+              onClick={() => { vibrateLight(); setSyncOpen(true); if (code && !syncing) void pull(code); }}
               className="flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-60"
               style={{ backgroundColor: 'var(--bg-secondary)' }}>
               <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} style={{ color: 'var(--text-primary)' }} />
@@ -376,7 +386,8 @@ export function SportScreen() {
         messages={messages} onClearMessages={clearMessages}
         onOpenExercise={key => { setNotifOpen(false); setExerciseKey(key); }}
         onTab={t => { if (t === 'messages') markRead(); }} />
-      <MatchDialog question={planOpen || openKey || openWorkout || editorOpen || notifOpen ? null : question} onAnswer={answer} />
+      <SyncSheet open={syncOpen} onClose={() => setSyncOpen(false)} />
+      <MatchDialog question={planOpen || openKey || openWorkout || editorOpen || notifOpen || syncOpen ? null : question} onAnswer={answer} />
     </div>
   );
 }

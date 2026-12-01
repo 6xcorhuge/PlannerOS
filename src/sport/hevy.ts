@@ -44,6 +44,7 @@ export async function callHevy(code: string, action: HevyAction, apiKey?: string
     webhook?: boolean; workouts?: HevyWorkout[]; connectedAt?: number; changed?: number;
     templates?: Record<string, HevyTemplate>; plan?: unknown; garmin?: boolean;
     garminWatch?: HevyWorkout[]; health?: Record<string, HealthDay>; garminReport?: Record<string, string> | null;
+    sources?: { hevy: { at: number; error: string | null } | null; garmin: { at: number; healthAt: number | null; error: string | null } | null };
   };
   if (!res.ok) throw new Error(data.error ?? `Erreur ${res.status}`);
   return data;

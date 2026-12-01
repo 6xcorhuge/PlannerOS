@@ -27,6 +27,9 @@ function withDefaults(stored: Partial<SportPlan>): SportPlan {
   return { ...plan, glance: [...base, ...old.filter(id => !base.includes(id))], glanceV: 3 };
 }
 
+export interface SyncSource { at: number | null; healthAt?: number | null; error: string | null; tried: number }
+const SRC_KEY = 'planneros:sport:sources';
+
 export interface SportMessage { id: string; at: number; text: string; exerciseKey: string; read: boolean }
 const MSG_KEY = 'planneros:sport:messages';
 const SEEN_KEY = 'planneros:sport:seen';
@@ -47,6 +50,8 @@ interface SportState {
   error: string | null;
   focusDate: string | null;
   messages: SportMessage[];
+  /** Dernière synchro réussie et dernière erreur, par source */
+  sources: { hevy?: SyncSource; garmin?: SyncSource };
   /** Séances déjà analysées pour les messages de progrès (null = jamais) */
   seen: string[] | null;
   addMessages: (msgs: SportMessage[], seen: string[]) => void;
@@ -79,6 +84,7 @@ export const useSportStore = create<SportState>((set, get) => ({
   error: null,
   focusDate: null,
   messages: readJson<SportMessage[]>(MSG_KEY, []),
+  sources: readJson<SportState['sources']>(SRC_KEY, {}),
   seen: readJson<string[] | null>(SEEN_KEY, null),
 
   addMessages: (msgs, seen) => {
@@ -143,10 +149,19 @@ export const useSportStore = create<SportState>((set, get) => ({
       await get().replaceAll(r.workouts ?? [], r.templates, r.garmin
         ? { watch: r.garminWatch ?? [], health: r.health ?? {}, report: r.garminReport ?? null }
         : { watch: [], health: {}, report: null });
-      set({ syncing: false, lastPulledAt: Date.now(), error: r.error ?? null });
+      // Une erreur ne remplace pas l'heure de la dernière synchro réussie
+      const prev = get().sources;
+      const next = (old: SyncSource | undefined, src: { at: number; healthAt?: number | null; error: string | null } | null | undefined) =>
+        src ? { at: src.error ? old?.at ?? null : src.at, healthAt: src.healthAt ?? old?.healthAt ?? null, error: src.error, tried: Date.now() } : undefined;
+      const sources = { hevy: next(prev.hevy, r.sources?.hevy), garmin: next(prev.garmin, r.sources?.garmin) };
+      localStorage.setItem(SRC_KEY, JSON.stringify(sources));
+      set({ syncing: false, lastPulledAt: Date.now(), error: r.error ?? null, sources });
       return r.changed ?? 0;
     } catch (err) {
-      set({ syncing: false, error: err instanceof Error ? err.message : 'Synchro impossible' });
+      const msg = err instanceof Error ? err.message : 'Synchro impossible';
+      const offline = !navigator.onLine ? 'Pas de connexion internet' : msg;
+      const mark = (o?: SyncSource) => (o ? { ...o, error: offline, tried: Date.now() } : undefined);
+      set(s => ({ syncing: false, error: offline, sources: { hevy: mark(s.sources.hevy), garmin: mark(s.sources.garmin) } }));
       return 0;
     }
   },

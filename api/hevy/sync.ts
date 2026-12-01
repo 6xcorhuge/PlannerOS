@@ -25,8 +25,9 @@ export const POST = handle(async (req) => {
       case 'pull': {
         // Hevy et Garmin : une source en panne n'empêche pas l'autre
         const errors: string[] = [];
-        const h = await pull(space).catch((e: Error) => { errors.push(e.message); return { connected: true as const, changed: 0 }; });
-        const g = await garminPull(space).catch((e: Error) => { errors.push(e.message); return { connected: true, changed: 0 }; });
+        let hevyError: string | null = null, garminError: string | null = null;
+        const h = await pull(space).catch((e: Error) => { hevyError = e.message; errors.push(e.message); return { connected: true as const, changed: 0 }; });
+        const g = await garminPull(space).catch((e: Error) => { garminError = e.message; errors.push(e.message); return { connected: true, changed: 0, healthAt: null }; });
         return json({
           connected: h.connected, garmin: g.connected,
           changed: (h.connected ? h.changed : 0) + g.changed,
@@ -34,6 +35,11 @@ export const POST = handle(async (req) => {
           templates: await listTemplates(space), plan: await getPlan(space),
           ...(g.connected ? await garminExtras(space) : {}),
           error: errors[0],
+          // État de chaque source, pour l'écran « Synchronisation »
+          sources: {
+            hevy: h.connected ? { at: Date.now(), error: hevyError } : null,
+            garmin: g.connected ? { at: Date.now(), healthAt: g.healthAt, error: garminError } : null,
+          },
         });
       }
       case 'garmin-connect': {

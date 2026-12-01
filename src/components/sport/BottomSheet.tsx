@@ -1,6 +1,7 @@
 // Feuille qui monte du bas, même allure que la feuille de l'Agenda (coins arrondis, poignée).
 // Se ferme en glissant la poignée vers le bas, ou en touchant le fond.
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 
 export function BottomSheet({ open, onClose, children, header, height = '92dvh', z = 50 }: {
@@ -9,7 +10,8 @@ export function BottomSheet({ open, onClose, children, header, height = '92dvh',
   header?: ReactNode;
 }) {
   const controls = useDragControls();
-  return (
+  // Rendu à la racine de la page : rien (défilement, barre d'onglets) ne peut la couper
+  return createPortal(
     <AnimatePresence>
       {open && (
         <>
@@ -43,6 +45,7 @@ export function BottomSheet({ open, onClose, children, header, height = '92dvh',
           </motion.div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }

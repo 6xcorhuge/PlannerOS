@@ -272,7 +272,7 @@ export async function garminDisconnect(space: string) {
 export async function garminPull(space: string) {
   const store = getStore();
   let acct = await store.kvGet<GarminAccount>(k.account(space));
-  if (!acct) return { connected: false, changed: 0 };
+  if (!acct) return { connected: false, changed: 0, healthAt: null };
   acct = await getToken(acct);
   const full = (acct.schema ?? 1) < SCHEMA;
   const from = full ? new Date(Date.now() - 365 * 86_400_000) : new Date(Date.parse(acct.since) - 3 * 86_400_000);
@@ -282,7 +282,7 @@ export async function garminPull(space: string) {
   await store.hashSet(k.watch(space), watch);
   acct = await refreshHealth(space, acct, full).catch(() => acct!);
   await store.kvSet(k.account(space), { ...acct, since: startedAt, schema: SCHEMA });
-  return { connected: true, changed: Object.keys(out).length };
+  return { connected: true, changed: Object.keys(out).length, healthAt: acct.healthAt ?? null };
 }
 
 export async function garminStatus(space: string) {
