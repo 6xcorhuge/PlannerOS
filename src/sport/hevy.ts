@@ -12,9 +12,15 @@ export interface HevyTemplate { primary: string | null; secondary: string[] }
 export interface HevyWorkout {
   id: string; title: string; description: string | null;
   start_time: string; end_time: string; updated_at: string; exercises: HevyExercise[];
+  /** Activité venue de Garmin (course, vélo…) : résumé sans exercices */
+  garmin?: GarminSummary;
+}
+export interface GarminSummary {
+  type: string; distance: number | null; duration: number; movingDuration: number | null;
+  avgHr: number | null; maxHr: number | null; calories: number | null; elevationGain: number | null; avgSpeed: number | null;
 }
 
-export type HevyAction = 'status' | 'connect' | 'disconnect' | 'pull' | 'plan' | 'plan-save';
+export type HevyAction = 'status' | 'connect' | 'disconnect' | 'pull' | 'plan' | 'plan-save' | 'garmin-connect' | 'garmin-disconnect';
 
 export async function callHevy(code: string, action: HevyAction, apiKey?: string, plan?: unknown) {
   const res = await fetch('/api/hevy/sync', {
@@ -25,7 +31,7 @@ export async function callHevy(code: string, action: HevyAction, apiKey?: string
   const data = (await res.json().catch(() => ({}))) as {
     error?: string; connected?: boolean; count?: number; userName?: string | null;
     webhook?: boolean; workouts?: HevyWorkout[]; connectedAt?: number; changed?: number;
-    templates?: Record<string, HevyTemplate>; plan?: unknown;
+    templates?: Record<string, HevyTemplate>; plan?: unknown; garmin?: boolean;
   };
   if (!res.ok) throw new Error(data.error ?? `Erreur ${res.status}`);
   return data;
@@ -46,6 +52,7 @@ export function workoutStats(w: HevyWorkout) {
     volume += (s.weight_kg ?? 0) * (s.reps ?? 0);
     meters += s.distance_meters ?? 0;
   }
+  meters += w.garmin?.distance ?? 0;
   return { sets, reps, volume: Math.round(volume), km: Math.round(meters / 100) / 10, minutes: durationMin(w), exercises: w.exercises.length };
 }
 

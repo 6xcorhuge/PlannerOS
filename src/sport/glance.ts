@@ -13,7 +13,7 @@ export const GLANCE_TILES: GlanceTile[] = [
   { id: 'reps', label: 'Répétitions', value: c => String(sum(c.week, s => s.reps)) },
   { id: 'volume', label: 'Volume', value: c => `${sum(c.week, s => s.volume).toLocaleString('fr-FR')} kg` },
   { id: 'sets', label: 'Séries', value: c => String(sum(c.week, s => s.sets)) },
-  { id: 'distance', label: 'Distance', value: c => `${Math.round(sum(c.week, s => s.km) * 10) / 10} km` },
+  { id: 'distance', label: 'Distance', value: c => `${(Math.round(sum(c.week, s => s.km) * 10) / 10).toLocaleString('fr-FR')} km` },
   { id: 'exercises', label: 'Exercices', value: c => String(new Set(c.week.flatMap(w => w.exercises.map(e => e.exercise_template_id))).size) },
   { id: 'avgDuration', label: 'Durée moy.', value: c => c.week.length ? formatMinutes(Math.round(sum(c.week, s => s.minutes) / c.week.length)) : '—' },
   { id: 'month', label: 'Séances du mois', value: c => String(c.all.filter(w => workoutDate(w).startsWith(c.today.slice(0, 7))).length) },

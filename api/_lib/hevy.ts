@@ -21,6 +21,10 @@ export interface HevyWorkout {
   start_time: string;
   end_time: string;
   updated_at: string;
+  garmin?: {
+    type: string; distance: number | null; duration: number; movingDuration: number | null;
+    avgHr: number | null; maxHr: number | null; calories: number | null; elevationGain: number | null; avgSpeed: number | null;
+  };
   exercises: { index: number; title: string; notes: string | null; exercise_template_id: string; superset_id?: number | null; sets: HevySet[] }[];
 }
 interface HevyAccount { apiKey: string; token: string; since: string; connectedAt: number; userName?: string }

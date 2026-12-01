@@ -21,7 +21,7 @@ export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
   useEffect(() => {
     if (!code) return;
     callHevy(code, 'status')
-      .then(r => { setConnected(!!r.connected); setUserName(r.userName ?? null); })
+      .then(r => { setConnected(!!r.connected); useSportStore.getState().setGarminConnected(!!r.garmin); setUserName(r.userName ?? null); })
       .catch(() => undefined);
   }, [code, setConnected]);
 
@@ -46,8 +46,8 @@ export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
     if (!code) return;
     setBusy(true);
     try {
-      await callHevy(code, 'disconnect');
-      await replaceAll([]);
+      const r = await callHevy(code, 'disconnect');
+      await replaceAll(r.workouts ?? []);
       setConnected(false);
       onStatus('Hevy déconnecté. La clé a été effacée du serveur.');
     } catch (err) {

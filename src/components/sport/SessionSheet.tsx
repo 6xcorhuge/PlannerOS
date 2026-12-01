@@ -5,7 +5,7 @@ import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
-import { workoutStats, type HevySet, type HevyTemplate, type HevyWorkout } from '@/sport/hevy';
+import { formatMinutes, workoutStats, type HevySet, type HevyTemplate, type HevyWorkout } from '@/sport/hevy';
 import { sportMeta } from '@/sport/icons';
 import type { Session } from '@/sport/plan';
 import { BottomSheet } from './BottomSheet';
@@ -171,12 +171,57 @@ function WorkoutDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
   );
 }
 
+function pace(sec: number, meters: number) {
+  if (!meters) return '—';
+  const p = sec / (meters / 1000);
+  return `${Math.floor(p / 60)}:${String(Math.round(p % 60)).padStart(2, '0')} /km`;
+}
+
+/** Activité Garmin : résumé (distance, allure, cardio…) */
+function GarminDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
+  const g = w.garmin!;
+  const km = (g.distance ?? 0) / 1000;
+  const moving = g.movingDuration ?? g.duration;
+  const isRun = /run|walk|hik|trail/.test(g.type);
+  const cells = [
+    { l: 'Distance', v: km ? `${km.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km` : '—' },
+    { l: 'Durée', v: formatMinutes(Math.round(g.duration / 60)) },
+    isRun ? { l: 'Allure', v: pace(moving, g.distance ?? 0) }
+      : { l: 'Vitesse', v: g.avgSpeed ? `${(g.avgSpeed * 3.6).toFixed(1)} km/h` : '—' },
+    { l: 'FC moyenne', v: g.avgHr ? `${Math.round(g.avgHr)} bpm` : '—' },
+    { l: 'FC max', v: g.maxHr ? `${Math.round(g.maxHr)} bpm` : '—' },
+    { l: g.elevationGain ? 'Dénivelé +' : 'Calories', v: g.elevationGain ? `${Math.round(g.elevationGain)} m` : g.calories ? `${Math.round(g.calories)} kcal` : '—' },
+  ];
+  return (
+    <div className="px-5 pb-10">
+      <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+        {format(parseISO(w.start_time), "EEEE d MMM yyyy 'à' HH:mm", { locale: fr })} · Garmin
+      </p>
+      <h2 className="mt-1 text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>{w.title}</h2>
+      {w.description && <p className="mt-2 text-[15px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>{w.description}</p>}
+      <div className="mt-4 grid grid-cols-3 gap-x-2 gap-y-4">
+        {cells.map(c => (
+          <div key={c.l}>
+            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{c.l}</p>
+            <p className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>{c.v}</p>
+          </div>
+        ))}
+      </div>
+      <a href={`https://connect.garmin.com/modern/activity/${w.id.replace(/^g-/, '')}`} target="_blank" rel="noreferrer"
+        className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
+        style={{ backgroundColor: 'var(--bg-secondary)', color: accent }}>
+        Ouvrir dans Garmin Connect <ExternalLink size={16} />
+      </a>
+    </div>
+  );
+}
+
 export function SessionSheet({ session, onClose }: { session: Session | null; onClose: () => void }) {
   const accent = useAppStore(s => s.settings.accentColor);
   const meta = sportMeta(session?.type);
   return (
     <BottomSheet open={!!session} onClose={onClose}>
-      {session?.workout ? <WorkoutDetail w={session.workout} accent={accent} /> : session && (
+      {session?.workout ? (session.workout.garmin ? <GarminDetail w={session.workout} accent={accent} /> : <WorkoutDetail w={session.workout} accent={accent} />) : session && (
         <div className="px-5 pb-10">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl" style={{ backgroundColor: `${accent}26` }}>

@@ -81,7 +81,13 @@ export function dayStates(plan: SportPlan, workouts: HevyWorkout[], dates: strin
   return out;
 }
 
+const GARMIN_TYPES: [RegExp, SportType][] = [
+  [/run|trail|treadmill/, 'run'], [/cycl|bik|ride/, 'bike'], [/swim/, 'swim'], [/hik|walk/, 'hike'],
+  [/yoga|pilates/, 'yoga'], [/climb|boulder/, 'climb'], [/soccer|football|basket|volley|tennis|padel|rugby|hand/, 'team'],
+];
+
 export function inferType(w: HevyWorkout, fallback?: SportType): SportType {
+  if (w.garmin) return GARMIN_TYPES.find(([re]) => re.test(w.garmin!.type))?.[1] ?? 'other';
   const t = w.title.toLowerCase();
   if (/street|calisth|traction|pull/.test(t)) return 'street';
   if (/run|course|footing|jog/.test(t) || w.exercises.some(e => e.sets.some(s => (s.distance_meters ?? 0) > 0))) return 'run';

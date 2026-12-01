@@ -19,6 +19,7 @@ import { PushSettingsCard } from './PushSettingsCard';
 import { SyncSettingsCard } from './SyncSettingsCard';
 import { CalendarFeedCard } from './CalendarFeedCard';
 import { HevyCard } from './HevyCard';
+import { GarminCard } from './GarminCard';
 import { AIProfileField } from '@/components/ai/AIProfileField';
 import type { SoundPreset, AppIconTheme, DisplayDensity, TaskItem } from '@/types';
 
@@ -532,6 +533,8 @@ export function SettingsScreen() {
                 <CalendarFeedCard onStatus={flashStatus} />
 
                 <HevyCard onStatus={flashStatus} />
+
+                <GarminCard onStatus={flashStatus} />
 
                 <input ref={jsonInputRef} type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
 

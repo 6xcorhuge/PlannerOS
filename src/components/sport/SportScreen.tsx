@@ -17,6 +17,7 @@ import { tileById, type GlanceCtx } from '@/sport/glance';
 import { useHaptics } from '@/hooks/useHaptics';
 import { WeekStrip } from '@/components/agenda/WeekStrip';
 import { HevyCard } from '@/components/settings/HevyCard';
+import { GarminCard } from '@/components/settings/GarminCard';
 import { SessionSheet } from './SessionSheet';
 import { PlanSheet } from './PlanSheet';
 import { MatchDialog } from './MatchDialog';
@@ -40,7 +41,8 @@ function SessionRow({ s, accent, onOpen }: { s: Session; accent: string; onOpen:
   let minutes: number;
   if (w) {
     title = w.title || meta.title;
-    info = `${shortDay(workoutDate(w))} · ${format(parseISO(w.start_time), 'HH:mm')}`;
+    const km = w.garmin?.distance ? ` · ${(w.garmin.distance / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km` : '';
+    info = `${shortDay(workoutDate(w))} · ${format(parseISO(w.start_time), 'HH:mm')}${km}`;
     minutes = workoutStats(w).minutes;
   } else {
     title = task?.title ?? meta.title;
@@ -81,7 +83,7 @@ function SessionRow({ s, accent, onOpen }: { s: Session; accent: string; onOpen:
 export function SportScreen() {
   const { tasks, settings } = useAppStore(useShallow(s => ({ tasks: s.tasks, settings: s.settings })));
   const { workouts, syncing, pull, connected, plan, updatePlan, focusDate, setFocusDate } = useSportStore(useShallow(s => ({
-    workouts: s.workouts, syncing: s.syncing, pull: s.pull, connected: s.connected,
+    workouts: s.workouts, syncing: s.syncing, pull: s.pull, connected: s.connected || s.garminConnected,
     plan: s.plan, updatePlan: s.updatePlan, focusDate: s.focusDate, setFocusDate: s.setFocusDate,
   })));
   const { vibrateLight } = useHaptics();
@@ -151,6 +153,7 @@ export function SportScreen() {
         <div className="flex-shrink-0 px-4 pt-safe pb-1"><div className="mb-2">{header}</div></div>
         <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-32 space-y-3">
           <HevyCard onStatus={setNotice} />
+          <GarminCard onStatus={setNotice} />
           {notice && <p className="px-2 text-xs" style={{ color: 'var(--text-secondary)' }}>{notice}</p>}
         </div>
       </div>
@@ -194,7 +197,7 @@ export function SportScreen() {
             {[
               { label: 'Séances', value: plannedCount ? `${weekWorkouts.length}/${plannedCount}` : String(weekWorkouts.length) },
               { label: 'Durée', value: formatMinutes(totals.min) },
-              totals.km ? { label: 'Distance', value: `${Math.round(totals.km * 10) / 10} km` } : { label: 'Séries', value: String(totals.sets) },
+              totals.km ? { label: 'Distance', value: `${(Math.round(totals.km * 10) / 10).toLocaleString('fr-FR')} km` } : { label: 'Séries', value: String(totals.sets) },
             ].map(t => (
               <div key={t.label} className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-card)' }}>
                 <p className="text-[11px] uppercase font-semibold" style={{ color: 'var(--text-secondary)' }}>{t.label}</p>

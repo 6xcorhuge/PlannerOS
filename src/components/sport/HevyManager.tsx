@@ -22,7 +22,7 @@ const isDone = (t: TaskItem, date: string) =>
 export function HevyManager() {
   const { syncCode, tasks } = useAppStore(useShallow(s => ({ syncCode: s.settings.syncCode, tasks: s.tasks })));
   const { connected, workouts, load, pull } = useSportStore(
-    useShallow(s => ({ connected: s.connected, workouts: s.workouts, load: s.load, pull: s.pull }))
+    useShallow(s => ({ connected: s.connected || s.garminConnected, workouts: s.workouts, load: s.load, pull: s.pull }))
   );
 
   useEffect(() => { void load(); }, [load]);

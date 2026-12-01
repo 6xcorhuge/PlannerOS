@@ -5,6 +5,7 @@ import { callHevy, type HevyTemplate, type HevyWorkout } from './hevy';
 import { emptyPlan, type SportPlan } from './plan';
 
 const CONNECTED_KEY = 'planneros:hevy:connected';
+const GARMIN_KEY = 'planneros:garmin:connected';
 const PLAN_KEY = 'planneros:sport:plan';
 const TPL_KEY = 'planneros:hevy:templates';
 
@@ -17,6 +18,8 @@ interface SportState {
   templates: Record<string, HevyTemplate>;
   plan: SportPlan;
   connected: boolean;
+  garminConnected: boolean;
+  setGarminConnected: (v: boolean) => void;
   syncing: boolean;
   lastPulledAt: number | null;
   error: string | null;
@@ -40,6 +43,7 @@ export const useSportStore = create<SportState>((set, get) => ({
   templates: readJson(TPL_KEY, {}),
   plan: { ...emptyPlan(), ...readJson<Partial<SportPlan>>(PLAN_KEY, {}) },
   connected: localStorage.getItem(CONNECTED_KEY) === '1',
+  garminConnected: localStorage.getItem(GARMIN_KEY) === '1',
   syncing: false,
   lastPulledAt: null,
   error: null,
@@ -64,19 +68,22 @@ export const useSportStore = create<SportState>((set, get) => ({
     set({ connected: v });
   },
 
+  setGarminConnected: (v) => {
+    if (v) localStorage.setItem(GARMIN_KEY, '1');
+    else localStorage.removeItem(GARMIN_KEY);
+    set({ garminConnected: v });
+  },
+
   pull: async (code) => {
     if (get().syncing) return 0;
     set({ syncing: true, error: null });
     try {
       const r = await callHevy(code, 'pull');
       if (r.plan) get().mergePlan(r.plan);
-      if (!r.connected) {
-        get().setConnected(false);
-        set({ syncing: false });
-        return 0;
-      }
+      get().setConnected(!!r.connected);
+      get().setGarminConnected(!!r.garmin);
       await get().replaceAll(r.workouts ?? [], r.templates);
-      set({ syncing: false, lastPulledAt: Date.now() });
+      set({ syncing: false, lastPulledAt: Date.now(), error: r.error ?? null });
       return r.changed ?? 0;
     } catch (err) {
       set({ syncing: false, error: err instanceof Error ? err.message : 'Synchro Hevy impossible' });

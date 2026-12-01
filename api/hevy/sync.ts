@@ -2,6 +2,7 @@
 // pull : récupère les nouveautés chez Hevy puis renvoie toutes les séances.
 import { handle, json, readJson } from '../_lib/push.js';
 import { normalizeCode, spaceId } from '../_lib/space.js';
+import { garminConnect, garminDisconnect, GarminError, garminPull, garminStatus, garminWorkouts } from '../_lib/garmin.js';
 import { connect, disconnect, getPlan, HevyError, listTemplates, listWorkouts, pull, savePlan, status } from '../_lib/hevy.js';
 
 export const POST = handle(async (req) => {
@@ -16,16 +17,33 @@ export const POST = handle(async (req) => {
         if (!/^[A-Za-z0-9_-]{16,128}$/.test(apiKey)) return json({ error: 'Clé API Hevy invalide' }, 400);
         const origin = new URL(req.url).origin;
         const r = await connect(space, apiKey, origin);
-        return json({ ...r, workouts: await listWorkouts(space), templates: await listTemplates(space) });
+        return json({ ...r, garmin: (await garminStatus(space)).connected, workouts: [...await listWorkouts(space), ...await garminWorkouts(space)], templates: await listTemplates(space) });
       }
       case 'disconnect':
         await disconnect(space);
-        return json({ connected: false });
+        return json({ connected: false, garmin: (await garminStatus(space)).connected, workouts: await garminWorkouts(space) });
       case 'pull': {
-        const r = await pull(space);
-        if (!r.connected) return json({ connected: false, workouts: [] });
-        return json({ connected: true, changed: r.changed, workouts: await listWorkouts(space), templates: await listTemplates(space), plan: await getPlan(space) });
+        // Hevy et Garmin : une source en panne n'empêche pas l'autre
+        const errors: string[] = [];
+        const h = await pull(space).catch((e: Error) => { errors.push(e.message); return { connected: true as const, changed: 0 }; });
+        const g = await garminPull(space).catch((e: Error) => { errors.push(e.message); return { connected: true, changed: 0 }; });
+        return json({
+          connected: h.connected, garmin: g.connected,
+          changed: (h.connected ? h.changed : 0) + g.changed,
+          workouts: [...await listWorkouts(space), ...await garminWorkouts(space)],
+          templates: await listTemplates(space), plan: await getPlan(space),
+          error: errors[0],
+        });
       }
+      case 'garmin-connect': {
+        const apiKey = typeof data.apiKey === 'string' ? data.apiKey.trim() : '';
+        if (apiKey.length < 16 || apiKey.length > 512 || /\s/.test(apiKey)) return json({ error: 'Clé Garmin invalide' }, 400);
+        const r = await garminConnect(space, apiKey);
+        return json({ ...r, garmin: true, workouts: [...await listWorkouts(space), ...await garminWorkouts(space)] });
+      }
+      case 'garmin-disconnect':
+        await garminDisconnect(space);
+        return json({ garmin: false, workouts: await listWorkouts(space) });
       case 'plan':
         return json({ plan: await getPlan(space) });
       case 'plan-save': {
@@ -34,10 +52,10 @@ export const POST = handle(async (req) => {
         return json({ plan: await savePlan(space, plan as Record<string, unknown>) });
       }
       default:
-        return json(await status(space));
+        return json({ ...await status(space), garmin: (await garminStatus(space)).connected });
     }
   } catch (err) {
-    if (err instanceof HevyError) return json({ error: err.message }, err.status === 401 ? 400 : 502);
+    if (err instanceof HevyError || err instanceof GarminError) return json({ error: err.message }, err.status === 401 ? 400 : 502);
     throw err;
   }
 });
