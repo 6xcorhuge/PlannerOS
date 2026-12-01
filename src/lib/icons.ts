@@ -64,6 +64,10 @@ import {
   Video,
   Wallet,
   Waves,
+  PersonStanding,
+  MountainSnow,
+  Mountain,
+  Volleyball,
   Wind,
   Zap,
 } from 'lucide-react';
@@ -137,6 +141,10 @@ export const TASK_ICONS: Record<string, TaskIconComponent> = {
   Video,
   Wallet,
   Waves,
+  PersonStanding,
+  MountainSnow,
+  Mountain,
+  Volleyball,
   Wind,
   Zap,
 };

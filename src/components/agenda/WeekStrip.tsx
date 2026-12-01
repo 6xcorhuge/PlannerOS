@@ -7,8 +7,20 @@ import { useAppStore } from '@/store/useAppStore';
 import { getWeekDays, getTasksForDate, toLocalDateStr } from '@/lib/dateUtils';
 import { format, isToday, parseISO, differenceInCalendarWeeks } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
+import type { DayState } from '@/sport/plan';
 
-export function WeekStrip() {
+/** Variante de l'onglet Sport : même bandeau, mais les ronds montrent les séances */
+export interface SportStripProps {
+  weekOffset: number;
+  onWeekOffsetChange: (offset: number) => void;
+  states: Record<string, DayState>;
+  onPress: () => void;
+}
+
+const GREY = '#8E8E93';
+const hatch = (c: string) => `repeating-linear-gradient(135deg, ${c}66 0 2px, transparent 2px 5px)`;
+
+export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
   const { selectedDate, setSelectedDate, tasks, settings } = useAppStore(
     useShallow(state => ({
       selectedDate: state.selectedDate,
@@ -18,14 +30,19 @@ export function WeekStrip() {
     }))
   );
 
-  const [weekOffset, setWeekOffset] = useState(0);
+  const [internalOffset, setInternalOffset] = useState(0);
+  const weekOffset = sport ? sport.weekOffset : internalOffset;
+  const setWeekOffset = (fn: (w: number) => number) =>
+    sport ? sport.onWeekOffsetChange(fn(sport.weekOffset)) : setInternalOffset(fn);
 
   // Synchroniser le bandeau si selectedDate change via le sélecteur mensuel
   useEffect(() => {
+    if (sport) return;
     const diff = differenceInCalendarWeeks(parseISO(selectedDate), new Date(), {
       weekStartsOn: settings.firstDayOfWeek === 'monday' ? 1 : 0,
     });
-    setWeekOffset(diff);
+    setInternalOffset(diff);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate, settings.firstDayOfWeek]);
 
   const referenceDate = new Date();
@@ -35,7 +52,8 @@ export function WeekStrip() {
   const locale = settings.language === 'en' ? enUS : fr;
 
   const handleDayPress = (date: Date) => {
-    setSelectedDate(toLocalDateStr(date));
+    if (sport) sport.onPress();
+    else setSelectedDate(toLocalDateStr(date));
   };
 
   return (
@@ -64,10 +82,20 @@ export function WeekStrip() {
       <div className="flex flex-1 items-center justify-around">
         {weekDays.map((day, idx) => {
           const dateStr = toLocalDateStr(day);
-          const isSelected = dateStr === selectedDate;
+          const isSelected = !sport && dateStr === selectedDate;
           const isTodayDay = isToday(day);
-          const dayTasks = getTasksForDate(tasks, dateStr);
+          const dayTasks = sport ? [] : getTasksForDate(tasks, dateStr);
           const taskColors = [...new Set(dayTasks.slice(0, 3).map(t => t.color))];
+          const state = sport?.states[dateStr] ?? 'none';
+          const accent = settings.accentColor;
+          const circle = !sport
+            ? { backgroundColor: isSelected ? accent : 'transparent' }
+            : state === 'done' ? { backgroundColor: accent }
+            : state === 'planned' ? { boxShadow: `inset 0 0 0 2px ${accent}` }
+            : state === 'missed' ? { backgroundImage: hatch(accent), boxShadow: `inset 0 0 0 2px ${accent}` }
+            : state === 'moved' ? { backgroundImage: hatch(GREY), boxShadow: `inset 0 0 0 1.5px ${GREY}99` }
+            : {};
+          const filled = isSelected || state === 'done';
           const dayLabel = format(day, 'EEE', { locale }).replace('.', '');
           const dayNum = format(day, 'd');
 
@@ -92,14 +120,12 @@ export function WeekStrip() {
               {/* Numéro du jour dans cercle si sélectionné */}
               <div
                 className="flex h-8 w-8 items-center justify-center rounded-full transition-colors"
-                style={{
-                  backgroundColor: isSelected ? settings.accentColor : 'transparent',
-                }}
+                style={circle}
               >
                 <span
                   className="text-[15px] font-bold leading-none"
                   style={{
-                    color: isSelected
+                    color: filled
                       ? '#FFFFFF'
                       : isTodayDay
                       ? settings.accentColor

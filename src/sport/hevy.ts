@@ -7,23 +7,25 @@ export interface HevySet {
   index: number; type: string; weight_kg: number | null; reps: number | null;
   distance_meters: number | null; duration_seconds: number | null; rpe: number | null;
 }
-export interface HevyExercise { index: number; title: string; notes: string | null; exercise_template_id: string; sets: HevySet[] }
+export interface HevyExercise { index: number; title: string; notes: string | null; exercise_template_id: string; superset_id?: number | null; sets: HevySet[] }
+export interface HevyTemplate { primary: string | null; secondary: string[] }
 export interface HevyWorkout {
   id: string; title: string; description: string | null;
   start_time: string; end_time: string; updated_at: string; exercises: HevyExercise[];
 }
 
-export type HevyAction = 'status' | 'connect' | 'disconnect' | 'pull';
+export type HevyAction = 'status' | 'connect' | 'disconnect' | 'pull' | 'plan' | 'plan-save';
 
-export async function callHevy(code: string, action: HevyAction, apiKey?: string) {
+export async function callHevy(code: string, action: HevyAction, apiKey?: string, plan?: unknown) {
   const res = await fetch('/api/hevy/sync', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code, action, apiKey }),
+    body: JSON.stringify({ code, action, apiKey, plan }),
   });
   const data = (await res.json().catch(() => ({}))) as {
     error?: string; connected?: boolean; count?: number; userName?: string | null;
     webhook?: boolean; workouts?: HevyWorkout[]; connectedAt?: number; changed?: number;
+    templates?: Record<string, HevyTemplate>; plan?: unknown;
   };
   if (!res.ok) throw new Error(data.error ?? `Erreur ${res.status}`);
   return data;
@@ -71,8 +73,8 @@ export function personalRecords(workouts: HevyWorkout[]) {
 
 // ---------- Lien avec l'agenda ----------
 const SPORT_WORDS = /(sport|workout|s[ée]ance|muscu|street|entra[iî]nement|gym|fitness|course|running|footing|\brun\b|pompes|tractions|renfo|hevy)/i;
-const SPORT_ICONS = new Set(['Dumbbell', 'Bike', 'Footprints', 'Activity', 'HeartPulse', 'Trophy']);
+const SPORT_ICONS = new Set(['Dumbbell', 'Bike', 'Footprints', 'HeartPulse', 'Waves', 'PersonStanding', 'MountainSnow', 'Volleyball']);
 
 export function isSportTask(t: TaskItem): boolean {
-  return SPORT_WORDS.test(t.title) || SPORT_ICONS.has(t.icon);
+  return !!t.sportFor || SPORT_WORDS.test(t.title) || SPORT_ICONS.has(t.icon);
 }

@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { addDays, parseISO } from 'date-fns';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
-  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles
+  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
@@ -14,6 +14,9 @@ import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenc
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
+import { isSportTask } from '@/sport/hevy';
+import { useSportStore } from '@/sport/useSportStore';
+import { openHevy } from '@/components/sport/sportActions';
 
 interface TaskDetailSheetProps {
   task: TaskItem | null;
@@ -336,6 +339,30 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   </button>
                 </div>
               )}
+
+              {/* Séance de sport : performances (passée) ou Hevy (à venir) */}
+              {isSportTask(liveTask) && (() => {
+                const done = isRecurring ? (liveTask.completedDates ?? []).includes(occurrenceDate) : liveTask.completed;
+                const past = done || occurrenceDate < toLocalDateStr();
+                return (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => {
+                      if (past) {
+                        useSportStore.getState().setFocusDate(liveTask.sportFor ?? occurrenceDate);
+                        onClose();
+                        useAppStore.getState().setActiveTab('sport');
+                      } else openHevy();
+                    }}
+                    className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 min-h-[48px] text-[15px] font-semibold text-white"
+                    style={{ backgroundColor: liveTask.color }}
+                  >
+                    {past ? <Trophy size={18} /> : <ExternalLink size={18} />}
+                    {past ? 'Voir performances' : 'Ouvrir Hevy'}
+                  </motion.button>
+                );
+              })()}
 
               {/* Bouton Focus */}
               <motion.button

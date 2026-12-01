@@ -411,6 +411,7 @@ export const useAppStore = create<AppState>()(
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,
+          ...(taskDraft.sportFor ? { sportFor: taskDraft.sportFor } : {}),
         });
       } else {
         await get().addTask({
@@ -429,6 +430,7 @@ export const useAppStore = create<AppState>()(
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,
+          sportFor: taskDraft.sportFor,
           source: 'user',
         });
       }

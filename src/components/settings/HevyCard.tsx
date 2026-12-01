@@ -30,7 +30,7 @@ export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
     setBusy(true);
     try {
       const r = await callHevy(code, 'connect', keyInput.trim());
-      await replaceAll(r.workouts ?? []);
+      await replaceAll(r.workouts ?? [], r.templates);
       setConnected(true);
       setUserName(r.userName ?? null);
       setKeyInput('');

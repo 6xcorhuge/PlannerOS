@@ -1,0 +1,43 @@
+// Feuille qui monte du bas, même allure que la feuille de l'Agenda (coins arrondis, poignée).
+// Se ferme en glissant la poignée vers le bas, ou en touchant le fond.
+import type { ReactNode } from 'react';
+import { AnimatePresence, motion, useDragControls } from 'framer-motion';
+
+export function BottomSheet({ open, onClose, children, height = '92dvh', z = 50 }: {
+  open: boolean; onClose: () => void; children: ReactNode; height?: string; z?: number;
+}) {
+  const controls = useDragControls();
+  return (
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60" style={{ zIndex: z }}
+            onClick={onClose}
+          />
+          <motion.div
+            initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
+            transition={{ type: 'spring', stiffness: 400, damping: 38 }}
+            drag="y" dragListener={false} dragControls={controls}
+            dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.9 }}
+            onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) onClose(); }}
+            className="fixed bottom-0 left-0 right-0 mx-auto max-w-md flex flex-col overflow-hidden rounded-t-[28px]"
+            style={{ backgroundColor: 'var(--bg-card)', maxHeight: height, zIndex: z + 1 }}
+            role="dialog"
+          >
+            {/* Poignée : on la tire vers le bas pour fermer */}
+            <div
+              className="flex flex-shrink-0 justify-center pt-2.5 pb-3 cursor-grab"
+              style={{ touchAction: 'none' }}
+              onPointerDown={e => controls.start(e)}
+            >
+              <div className="h-1 w-10 rounded-full opacity-25" style={{ backgroundColor: 'var(--text-secondary)' }} />
+            </div>
+            <div className="flex-1 overflow-y-auto scroll-touch pb-safe">{children}</div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+}

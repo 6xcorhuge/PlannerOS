@@ -34,6 +34,8 @@ export interface TaskItem {
   subtaskDates?: Record<string, string[]>;
   /** Dates où la tâche a été cochée automatiquement par une séance Hevy */
   sportAutoDates?: string[];
+  /** Séance du planning sport (date prévue) que cette tâche planifie ou replanifie */
+  sportFor?: string;
   excludedDates?: string[]; // occurrences supprimées ou déplacées d'une tâche récurrente
   focusSessions?: FocusSession[]; // temps réellement passé en mode Focus
   /** Dernier choix du mode Focus quand la tâche a déjà commencé */
@@ -138,4 +140,6 @@ export interface TaskDraft {
   alerts: number[];
   energyLevel: EnergyLevel;
   subtasks: SubTask[];
+  /** Séance du planning sport que cette tâche planifie */
+  sportFor?: string;
 }

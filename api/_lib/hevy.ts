@@ -21,7 +21,7 @@ export interface HevyWorkout {
   start_time: string;
   end_time: string;
   updated_at: string;
-  exercises: { index: number; title: string; notes: string | null; exercise_template_id: string; sets: HevySet[] }[];
+  exercises: { index: number; title: string; notes: string | null; exercise_template_id: string; superset_id?: number | null; sets: HevySet[] }[];
 }
 interface HevyAccount { apiKey: string; token: string; since: string; connectedAt: number; userName?: string }
 
@@ -29,7 +29,45 @@ const k = {
   account: (space: string) => `planneros:hevy:acct:${space}`,
   token: (token: string) => `planneros:hevy:tok:${token}`,
   workouts: (space: string) => `planneros:hevy:w:${space}`,
+  templates: (space: string) => `planneros:hevy:tpl:${space}`,
+  plan: (space: string) => `planneros:sport:plan:${space}`,
 };
+
+export interface HevyTemplate { primary: string | null; secondary: string[] }
+
+/** Groupes musculaires des exercices (pour le « split musculaire ») */
+async function ensureTemplates(space: string, apiKey: string, workouts: HevyWorkout[]) {
+  const store = getStore();
+  const known = await store.hashGetAll<HevyTemplate>(k.templates(space));
+  const missing = [...new Set(workouts.flatMap(w => w.exercises.map(e => e.exercise_template_id)))]
+    .filter(id => id && !known[id]).slice(0, 25);
+  const found: Record<string, HevyTemplate> = {};
+  await Promise.all(missing.map(async id => {
+    try {
+      const r = await hevy<{ primary_muscle_group?: string; secondary_muscle_groups?: string[] } & { exercise_template?: { primary_muscle_group?: string; secondary_muscle_groups?: string[] } }>(apiKey, `/exercise_templates/${id}`);
+      const t = r.exercise_template ?? r;
+      found[id] = { primary: t.primary_muscle_group ?? null, secondary: t.secondary_muscle_groups ?? [] };
+    } catch { /* exercice inconnu : ignoré */ }
+  }));
+  await store.hashSet(k.templates(space), found);
+}
+
+export async function listTemplates(space: string) {
+  return getStore().hashGetAll<HevyTemplate>(k.templates(space));
+}
+
+/** Planning d'entraînement et préférences de l'onglet Sport (partagés entre appareils) */
+export async function getPlan(space: string) {
+  return getStore().kvGet<Record<string, unknown>>(k.plan(space));
+}
+
+export async function savePlan(space: string, plan: Record<string, unknown>) {
+  const current = await getPlan(space);
+  const incomingAt = Number(plan.updatedAt ?? 0);
+  if (current && Number(current.updatedAt ?? 0) > incomingAt) return current; // version plus récente déjà en place
+  await getStore().kvSet(k.plan(space), plan);
+  return plan;
+}
 
 export class HevyError extends Error {
   constructor(message: string, public status = 502) { super(message); }
@@ -53,7 +91,7 @@ function slim(w: HevyWorkout): HevyWorkout {
     id: w.id, title: w.title, description: w.description ?? null,
     start_time: w.start_time, end_time: w.end_time, updated_at: w.updated_at,
     exercises: (w.exercises ?? []).map(e => ({
-      index: e.index, title: e.title, notes: e.notes ?? null, exercise_template_id: e.exercise_template_id,
+      index: e.index, title: e.title, notes: e.notes ?? null, exercise_template_id: e.exercise_template_id, superset_id: e.superset_id ?? null,
       sets: (e.sets ?? []).map(s => ({
         index: s.index, type: s.type, weight_kg: s.weight_kg ?? null, reps: s.reps ?? null,
         distance_meters: s.distance_meters ?? null, duration_seconds: s.duration_seconds ?? null, rpe: s.rpe ?? null,
@@ -84,6 +122,7 @@ export async function connect(space: string, apiKey: string, webhookBase: string
   await store.kvSet(k.token(token), space);
   await store.kvDel(k.workouts(space));
   await store.hashSet(k.workouts(space), all);
+  await ensureTemplates(space, apiKey, Object.values(all)).catch(() => undefined);
 
   // Notification instantanée de Hevy à chaque séance (si l'API l'accepte)
   let webhook = false;
@@ -107,6 +146,7 @@ export async function disconnect(space: string) {
   }
   await store.kvDel(k.account(space));
   await store.kvDel(k.workouts(space));
+  await store.kvDel(k.templates(space));
 }
 
 /** Récupère les séances créées, modifiées ou supprimées depuis la dernière fois */
@@ -128,6 +168,7 @@ export async function pull(space: string) {
   }
   await store.hashSet(k.workouts(space), updated);
   await store.hashDel(k.workouts(space), deleted);
+  await ensureTemplates(space, acct.apiKey, await listWorkouts(space)).catch(() => undefined);
   await store.kvSet(k.account(space), { ...acct, since: startedAt });
   return { connected: true as const, changed: Object.keys(updated).length + deleted.length };
 }

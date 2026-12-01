@@ -5,7 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
 import { getTasksForDate, timeToMinutes, toLocalDateStr } from '@/lib/dateUtils';
-import { isSportTask, workoutDate } from '@/sport/hevy';
+import { callHevy, isSportTask, workoutDate } from '@/sport/hevy';
 import type { TaskItem } from '@/types';
 
 const PERIODIC_MS = 5 * 60_000;
@@ -26,6 +26,12 @@ export function HevyManager() {
   );
 
   useEffect(() => { void load(); }, [load]);
+
+  // Planning sport partagé entre appareils (même sans Hevy relié)
+  useEffect(() => {
+    if (!syncCode) return;
+    void callHevy(syncCode, 'plan').then(r => useSportStore.getState().mergePlan(r.plan)).catch(() => undefined);
+  }, [syncCode]);
 
   useEffect(() => {
     if (!syncCode || !connected) return;
