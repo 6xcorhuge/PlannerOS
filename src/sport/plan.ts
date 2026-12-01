@@ -15,10 +15,12 @@ export interface SportPlan {
   matches: Record<string, string | null>;
   /** Tuiles « Voir plus », dans l'ordre */
   glance: string[];
+  /** Version des tuiles par défaut déjà ajoutées */
+  glanceV?: number;
   updatedAt: number;
 }
 
-export const emptyPlan = (): SportPlan => ({ days: {}, since: toLocalDateStr(), matches: {}, glance: [], updatedAt: 0 });
+export const emptyPlan = (): SportPlan => ({ days: {}, since: toLocalDateStr(), matches: {}, glance: ['sleep', 'runKm'], glanceV: 2, updatedAt: 0 });
 
 export type DayState = 'done' | 'planned' | 'missed' | 'moved' | 'none';
 

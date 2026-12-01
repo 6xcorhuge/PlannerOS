@@ -14,10 +14,18 @@ export interface HevyWorkout {
   start_time: string; end_time: string; updated_at: string; exercises: HevyExercise[];
   /** Activité venue de Garmin (course, vélo…) : résumé sans exercices */
   garmin?: GarminSummary;
+  /** Séance Hevy : données de la montre Garmin enregistrées au même moment */
+  watch?: GarminSummary;
+}
+export interface HealthDay {
+  sleepSec?: number; sleepScore?: number; hrv?: number; restingHr?: number; steps?: number;
+  stress?: number; bodyBattery?: number; vo2max?: number; weightKg?: number; intensityMin?: number; activeKcal?: number;
 }
 export interface GarminSummary {
   type: string; distance: number | null; duration: number; movingDuration: number | null;
   avgHr: number | null; maxHr: number | null; calories: number | null; elevationGain: number | null; avgSpeed: number | null;
+  hrZones?: number[] | null; aerobicTE?: number | null; anaerobicTE?: number | null; trainingLoad?: number | null;
+  bodyBattery?: number | null; intensityMin?: number | null; avgCadence?: number | null; maxSpeed?: number | null; avgRespiration?: number | null;
 }
 
 export type HevyAction = 'status' | 'connect' | 'disconnect' | 'pull' | 'plan' | 'plan-save' | 'garmin-connect' | 'garmin-disconnect';
@@ -32,6 +40,7 @@ export async function callHevy(code: string, action: HevyAction, apiKey?: string
     error?: string; connected?: boolean; count?: number; userName?: string | null;
     webhook?: boolean; workouts?: HevyWorkout[]; connectedAt?: number; changed?: number;
     templates?: Record<string, HevyTemplate>; plan?: unknown; garmin?: boolean;
+    garminWatch?: HevyWorkout[]; health?: Record<string, HealthDay>; garminReport?: Record<string, string> | null;
   };
   if (!res.ok) throw new Error(data.error ?? `Erreur ${res.status}`);
   return data;
@@ -84,4 +93,31 @@ const SPORT_ICONS = new Set(['Dumbbell', 'Bike', 'Footprints', 'HeartPulse', 'Wa
 
 export function isSportTask(t: TaskItem): boolean {
   return !!t.sportFor || SPORT_WORDS.test(t.title) || SPORT_ICONS.has(t.icon);
+}
+
+const WATCH_WINDOW_MS = 3 * 3600_000;
+
+/**
+ * Rattache à chaque séance Hevy l'activité de la montre enregistrée au même moment
+ * (chevauchement, ou écart de moins de 3 h). Une activité de montre sans séance Hevy
+ * devient une séance à part entière au bout de 6 h.
+ */
+export function mergeWatch(raw: HevyWorkout[], watch: HevyWorkout[], now = Date.now()): HevyWorkout[] {
+  const used = new Set<string>();
+  const result = raw.map(w => {
+    if (w.garmin) return w;
+    const s = Date.parse(w.start_time), e = Date.parse(w.end_time);
+    let best: HevyWorkout | null = null, bestD = Infinity;
+    for (const g of watch) {
+      if (used.has(g.id)) continue;
+      const gs = Date.parse(g.start_time), ge = Date.parse(g.end_time);
+      const d = gs < e && ge > s ? 0 : Math.min(Math.abs(gs - s), Math.abs(gs - e), Math.abs(ge - s));
+      if (d <= WATCH_WINDOW_MS && d < bestD) { best = g; bestD = d; }
+    }
+    if (!best) return w;
+    used.add(best.id);
+    return { ...w, watch: best.garmin };
+  });
+  for (const g of watch) if (!used.has(g.id) && now - Date.parse(g.end_time) > 6 * 3600_000) result.push(g);
+  return result.sort((a, b) => b.start_time.localeCompare(a.start_time));
 }

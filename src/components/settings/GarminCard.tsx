@@ -10,12 +10,13 @@ import { callHevy } from '@/sport/hevy';
 export function GarminCard({ onStatus }: { onStatus: (msg: string) => void }) {
   const settings = useAppStore(state => state.settings);
   const code = settings.syncCode;
-  const { garminConnected, setGarminConnected, replaceAll, pull, syncing, workouts } = useSportStore(useShallow(s => ({
-    garminConnected: s.garminConnected, setGarminConnected: s.setGarminConnected, replaceAll: s.replaceAll,
+  const { garminConnected, setGarminConnected, replaceAll, pull, syncing, workouts, report, watchCount } = useSportStore(useShallow(s => ({
+    garminConnected: s.garminConnected, report: s.garminReport, watchCount: s.watch.length, setGarminConnected: s.setGarminConnected, replaceAll: s.replaceAll,
     pull: s.pull, syncing: s.syncing, workouts: s.workouts,
   })));
   const [keyInput, setKeyInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   const count = workouts.filter(w => w.garmin).length;
 
   const run = async (action: 'garmin-connect' | 'garmin-disconnect') => {
@@ -23,7 +24,9 @@ export function GarminCard({ onStatus }: { onStatus: (msg: string) => void }) {
     setBusy(true);
     try {
       const r = await callHevy(code, action, action === 'garmin-connect' ? keyInput.trim() : undefined);
-      await replaceAll(r.workouts ?? []);
+      await replaceAll(r.workouts ?? [], undefined, action === 'garmin-connect'
+        ? { watch: r.garminWatch ?? [], health: r.health ?? {}, report: r.garminReport ?? null }
+        : { watch: [], health: {}, report: null });
       setGarminConnected(action === 'garmin-connect');
       setKeyInput('');
       onStatus(action === 'garmin-connect'
@@ -43,8 +46,8 @@ export function GarminCard({ onStatus }: { onStatus: (msg: string) => void }) {
           <Watch size={16} style={{ color: settings.accentColor }} /> Activités Garmin
         </h4>
         <p className="text-xs leading-relaxed mt-1" style={{ color: 'var(--text-secondary)' }}>
-          Courses, vélo, natation… enregistrés avec ta montre. Le renforcement musculaire est ignoré
-          (il est déjà dans Hevy). PlannerOS va les chercher à chaque ouverture de l'app.
+          Courses, vélo, natation… et ta santé (sommeil, VFC, FC au repos…). Quand ta montre enregistre
+          une séance de renfo en même temps que Hevy, son cardio s'ajoute à la séance Hevy.
         </p>
       </div>
       {!code ? (
@@ -53,7 +56,9 @@ export function GarminCard({ onStatus }: { onStatus: (msg: string) => void }) {
         </p>
       ) : garminConnected ? (
         <>
-          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{count} activité{count > 1 ? 's' : ''}</p>
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            {count} activité{count > 1 ? 's' : ''} · {watchCount} séance{watchCount > 1 ? 's' : ''} de renfo enregistrée{watchCount > 1 ? 's' : ''} par la montre
+          </p>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" disabled={busy || syncing} onClick={() => void pull(code).then(() => onStatus('Garmin est à jour.'))}
               className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-60"
@@ -66,6 +71,22 @@ export function GarminCard({ onStatus }: { onStatus: (msg: string) => void }) {
               <Unlink size={16} /> Déconnecter
             </button>
           </div>
+          {report && (
+            <div>
+              <button type="button" onClick={() => setShowReport(v => !v)} className="text-xs font-medium" style={{ color: settings.accentColor }}>
+                {showReport ? 'Masquer' : 'Voir'} les données santé reçues
+              </button>
+              {showReport && (
+                <div className="mt-2 space-y-1 rounded-xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                  {Object.entries(report).map(([k, v]) => (
+                    <p key={k} className="break-words text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                      <b style={{ color: 'var(--text-primary)' }}>{k}</b> : {v}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <>

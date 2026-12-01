@@ -24,6 +24,8 @@ export interface HevyWorkout {
   garmin?: {
     type: string; distance: number | null; duration: number; movingDuration: number | null;
     avgHr: number | null; maxHr: number | null; calories: number | null; elevationGain: number | null; avgSpeed: number | null;
+    hrZones?: number[] | null; aerobicTE?: number | null; anaerobicTE?: number | null; trainingLoad?: number | null;
+    bodyBattery?: number | null; intensityMin?: number | null; avgCadence?: number | null; maxSpeed?: number | null; avgRespiration?: number | null;
   };
   exercises: { index: number; title: string; notes: string | null; exercise_template_id: string; superset_id?: number | null; sets: HevySet[] }[];
 }

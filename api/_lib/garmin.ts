@@ -6,12 +6,16 @@ import type { HevyWorkout } from './hevy.js';
 const BASE = process.env.GARMIN_API_BASE ?? 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 
-interface GarminAccount { apiKey: string; token: string | null; tokenExp: number; since: string; connectedAt: number }
+interface GarminAccount { apiKey: string; token: string | null; tokenExp: number; since: string; connectedAt: number; healthAt?: number }
 
 const k = {
   account: (space: string) => `planneros:garmin:acct:${space}`,
   workouts: (space: string) => `planneros:garmin:w:${space}`,
+  watch: (space: string) => `planneros:garmin:x:${space}`,
+  health: (space: string) => `planneros:garmin:h:${space}`,
+  report: (space: string) => `planneros:garmin:r:${space}`,
 };
+const HEALTH_EVERY_MS = 60 * 60_000;
 
 export class GarminError extends Error {
   constructor(message: string, public status = 502) { super(message); }
@@ -51,66 +55,179 @@ async function garmin<T>(acct: GarminAccount, path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-interface GarminActivity {
-  activityId: number; activityName?: string; startTimeGMT?: string; startTimeLocal?: string; beginTimestamp?: number;
+type GarminActivity = Record<string, unknown> & {
+  activityId: number; activityName?: string; startTimeGMT?: string; beginTimestamp?: number;
   duration?: number; elapsedDuration?: number; movingDuration?: number; distance?: number;
-  averageHR?: number; maxHR?: number; calories?: number; elevationGain?: number; averageSpeed?: number;
   activityType?: { typeKey?: string }; description?: string | null;
+};
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** Résumé utile d'une activité (cardio, zones, effet d'entraînement…) */
+function summarize(a: GarminActivity) {
+  const zones = [1, 2, 3, 4, 5].map(i => num(a[`hrTimeInZone_${i}`]) ?? 0);
+  return {
+    type: a.activityType?.typeKey ?? 'other',
+    distance: num(a.distance), duration: a.elapsedDuration ?? a.duration ?? 0, movingDuration: num(a.movingDuration),
+    avgHr: num(a.averageHR), maxHr: num(a.maxHR), calories: num(a.calories),
+    elevationGain: num(a.elevationGain), avgSpeed: num(a.averageSpeed),
+    hrZones: zones.some(z => z > 0) ? zones : null,
+    aerobicTE: num(a.aerobicTrainingEffect), anaerobicTE: num(a.anaerobicTrainingEffect),
+    trainingLoad: num(a.activityTrainingLoad), bodyBattery: num(a.differenceBodyBattery),
+    intensityMin: (num(a.moderateIntensityMinutes) ?? 0) + 2 * (num(a.vigorousIntensityMinutes) ?? 0) || null,
+    avgCadence: num(a.averageRunningCadenceInStepsPerMinute), maxSpeed: num(a.maxSpeed),
+    avgRespiration: num(a.avgRespirationRate),
+  };
 }
 
 function toWorkout(a: GarminActivity): HevyWorkout | null {
-  const type = a.activityType?.typeKey ?? 'other';
-  if (SKIPPED.test(type)) return null;
   const startMs = a.beginTimestamp ?? (a.startTimeGMT ? Date.parse(`${a.startTimeGMT.replace(' ', 'T')}Z`) : NaN);
   if (!Number.isFinite(startMs)) return null;
-  const dur = a.elapsedDuration ?? a.duration ?? 0;
+  const g = summarize(a);
   return {
     id: `g-${a.activityId}`,
     title: a.activityName || 'Activité Garmin',
     description: a.description ?? null,
     start_time: new Date(startMs).toISOString(),
-    end_time: new Date(startMs + dur * 1000).toISOString(),
+    end_time: new Date(startMs + g.duration * 1000).toISOString(),
     updated_at: new Date().toISOString(),
     exercises: [],
-    garmin: {
-      type, distance: a.distance ?? null, duration: dur, movingDuration: a.movingDuration ?? null,
-      avgHr: a.averageHR ?? null, maxHr: a.maxHR ?? null, calories: a.calories ?? null,
-      elevationGain: a.elevationGain ?? null, avgSpeed: a.averageSpeed ?? null,
-    },
+    garmin: g,
   };
 }
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
+/** Activités : course, vélo… = séances ; renfo/HIIT = données de montre pour les séances Hevy */
 async function fetchActivities(acct: GarminAccount, from: Date) {
   const out: Record<string, HevyWorkout> = {};
+  const watch: Record<string, HevyWorkout> = {};
   for (let start = 0; start < 500; start += 50) {
     const list = await garmin<GarminActivity[]>(acct,
       `/activitylist-service/activities/search/activities?start=${start}&limit=50&startDate=${day(from)}&endDate=${day(new Date(Date.now() + 86_400_000))}`);
     for (const a of Array.isArray(list) ? list : []) {
       const w = toWorkout(a);
-      if (w) out[w.id] = w;
+      if (!w) continue;
+      if (SKIPPED.test(w.garmin!.type)) watch[w.id] = w;
+      else out[w.id] = w;
     }
     if (!Array.isArray(list) || list.length < 50) break;
   }
+  return { out, watch };
+}
+
+// ---------- Santé du jour (sommeil, VFC, FC repos, pas…) ----------
+export interface HealthDay {
+  sleepSec?: number; sleepScore?: number; hrv?: number; restingHr?: number; steps?: number;
+  stress?: number; bodyBattery?: number; vo2max?: number; weightKg?: number; intensityMin?: number; activeKcal?: number;
+}
+
+const DATE_KEYS = ['calendarDate', 'summaryDate', 'date', 'startDate', 'measurementDate'];
+const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v);
+
+/** Valeur numérique trouvée dans un objet (en profondeur), d'après une liste de noms possibles */
+function findNum(obj: unknown, names: string[], depth = 0): number | null {
+  if (!obj || typeof obj !== 'object' || depth > 4) return null;
+  const rec = obj as Record<string, unknown>;
+  for (const n of names) {
+    const path = n.split('.');
+    let cur: unknown = rec;
+    for (const k of path) cur = cur && typeof cur === 'object' ? (cur as Record<string, unknown>)[k] : undefined;
+    if (typeof cur === 'number' && Number.isFinite(cur)) return cur;
+  }
+  for (const v of Object.values(rec)) {
+    if (v && typeof v === 'object') {
+      const f = findNum(v, names, depth + 1);
+      if (f !== null) return f;
+    }
+  }
+  return null;
+}
+
+/** Découpe une réponse « plage de dates » en enregistrements par jour */
+function byDay(json: unknown, out: Record<string, Record<string, unknown>[]> = {}, depth = 0) {
+  if (!json || typeof json !== 'object' || depth > 5) return out;
+  if (Array.isArray(json)) { json.forEach(x => byDay(x, out, depth + 1)); return out; }
+  const rec = json as Record<string, unknown>;
+  const dk = DATE_KEYS.find(k => isDay(rec[k]));
+  if (dk) { const d = String(rec[dk]).slice(0, 10); (out[d] ??= []).push(rec); return out; }
+  Object.values(rec).forEach(v => byDay(v, out, depth + 1));
   return out;
+}
+
+const HEALTH_SOURCES: { path: (a: string, b: string) => string; fields: Partial<Record<keyof HealthDay, string[]>> }[] = [
+  { path: (a, b) => `/sleep-service/sleep/dailySleepSummariesByDate?startDate=${a}&endDate=${b}`,
+    fields: { sleepSec: ['sleepTimeSeconds', 'sleepTimeInSeconds', 'totalSleepTimeInSeconds', 'totalSleepSeconds', 'durationInSeconds'],
+      sleepScore: ['sleepScores.overall.value', 'overallSleepScore.value', 'sleepScore', 'overallScore', 'score'] } },
+  { path: (a, b) => `/usersummary-service/v2/dailysummaries?startDate=${a}&endDate=${b}`,
+    fields: { restingHr: ['restingHeartRate', 'restingHeartRateInBeatsPerMinute'], steps: ['totalSteps', 'steps'],
+      stress: ['averageStressLevel', 'avgStressLevel'], bodyBattery: ['bodyBatteryHighestValue', 'bodyBatteryChargedValue'],
+      intensityMin: ['intensityMinutes', 'vigorousIntensityMinutes'], activeKcal: ['activeKilocalories', 'activeKcal'] } },
+  { path: (a, b) => `/hrv-service/hrv/daily/${a}/${b}`, fields: { hrv: ['lastNightAvg', 'lastNight', 'weeklyAvg'] } },
+  { path: (a, b) => `/metrics-service/metrics/maxmet/daily/${a}/${b}`, fields: { vo2max: ['generic.vo2MaxPreciseValue', 'generic.vo2MaxValue', 'vo2MaxPreciseValue', 'vo2MaxValue'] } },
+  { path: (a, b) => `/weight-service/weight/range/${a}/${b}?includeAll=true`, fields: { weightKg: ['weight', 'weightInGrams'] } },
+];
+
+async function fetchHealth(acct: GarminAccount) {
+  const to = day(new Date());
+  const from = day(new Date(Date.now() - 20 * 86_400_000));
+  const days: Record<string, HealthDay> = {};
+  const report: Record<string, string> = {};
+  await Promise.all(HEALTH_SOURCES.map(async src => {
+    const name = src.path('', '').split('?')[0].split('/')[1];
+    try {
+      const json = await garmin<unknown>(acct, src.path(from, to));
+      const grouped = byDay(json);
+      let found = 0;
+      for (const [d, recs] of Object.entries(grouped)) {
+        for (const [field, names] of Object.entries(src.fields) as [keyof HealthDay, string[]][]) {
+          for (const r of recs) {
+            let v = findNum(r, names);
+            if (v === null) continue;
+            if (field === 'weightKg' && v > 1000) v = v / 1000; // Garmin compte en grammes
+            (days[d] ??= {})[field] = v;
+            found++;
+            break;
+          }
+        }
+      }
+      // Pour le diagnostic : noms des champs reçus (jamais les valeurs)
+      const sample = Object.values(grouped)[0]?.[0];
+      report[name] = found ? `ok (${found})` : `aucune donnée reconnue${sample ? ` · champs : ${Object.keys(sample).slice(0, 25).join(', ')}` : ''}`;
+    } catch (e) {
+      report[name] = e instanceof Error ? e.message : 'erreur';
+    }
+  }));
+  return { days, report };
+}
+
+async function refreshHealth(space: string, acct: GarminAccount, force = false) {
+  if (!force && acct.healthAt && Date.now() - acct.healthAt < HEALTH_EVERY_MS) return acct;
+  const { days, report } = await fetchHealth(acct);
+  const store = getStore();
+  await store.hashSet(k.health(space), days);
+  await store.kvSet(k.report(space), report);
+  return { ...acct, healthAt: Date.now() };
 }
 
 export async function garminConnect(space: string, apiKey: string) {
   const store = getStore();
   let acct: GarminAccount = { apiKey, token: null, tokenExp: 0, since: new Date().toISOString(), connectedAt: Date.now() };
   acct = await getToken(acct);
-  const all = await fetchActivities(acct, new Date(Date.now() - 365 * 86_400_000));
-  await store.kvSet(k.account(space), acct);
+  const { out, watch } = await fetchActivities(acct, new Date(Date.now() - 365 * 86_400_000));
   await store.kvDel(k.workouts(space));
-  await store.hashSet(k.workouts(space), all);
-  return { count: Object.keys(all).length };
+  await store.kvDel(k.watch(space));
+  await store.kvDel(k.health(space));
+  await store.hashSet(k.workouts(space), out);
+  await store.hashSet(k.watch(space), watch);
+  acct = await refreshHealth(space, acct, true);
+  await store.kvSet(k.account(space), acct);
+  return { count: Object.keys(out).length + Object.keys(watch).length };
 }
 
 export async function garminDisconnect(space: string) {
   const store = getStore();
-  await store.kvDel(k.account(space));
-  await store.kvDel(k.workouts(space));
+  for (const key of [k.account, k.workouts, k.watch, k.health, k.report]) await store.kvDel(key(space));
 }
 
 /** Nouvelles activités depuis la dernière fois (on relit 3 jours pour attraper les modifications) */
@@ -121,10 +238,12 @@ export async function garminPull(space: string) {
   acct = await getToken(acct);
   const from = new Date(Date.parse(acct.since) - 3 * 86_400_000);
   const startedAt = new Date().toISOString();
-  const found = await fetchActivities(acct, from);
-  await store.hashSet(k.workouts(space), found);
+  const { out, watch } = await fetchActivities(acct, from);
+  await store.hashSet(k.workouts(space), out);
+  await store.hashSet(k.watch(space), watch);
+  acct = await refreshHealth(space, acct).catch(() => acct!);
   await store.kvSet(k.account(space), { ...acct, since: startedAt });
-  return { connected: true, changed: Object.keys(found).length };
+  return { connected: true, changed: Object.keys(out).length };
 }
 
 export async function garminStatus(space: string) {
@@ -134,4 +253,14 @@ export async function garminStatus(space: string) {
 
 export async function garminWorkouts(space: string) {
   return Object.values(await getStore().hashGetAll<HevyWorkout>(k.workouts(space)));
+}
+
+/** Données de montre, santé et diagnostic pour l'appli */
+export async function garminExtras(space: string) {
+  const store = getStore();
+  return {
+    garminWatch: Object.values(await store.hashGetAll<HevyWorkout>(k.watch(space))),
+    health: await store.hashGetAll<HealthDay>(k.health(space)),
+    garminReport: await store.kvGet<Record<string, string>>(k.report(space)),
+  };
 }

@@ -5,7 +5,7 @@ import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
-import { formatMinutes, workoutStats, type HevySet, type HevyTemplate, type HevyWorkout } from '@/sport/hevy';
+import { formatMinutes, workoutStats, type GarminSummary, type HevySet, type HevyTemplate, type HevyWorkout } from '@/sport/hevy';
 import { sportMeta } from '@/sport/icons';
 import type { Session } from '@/sport/plan';
 import { BottomSheet } from './BottomSheet';
@@ -65,6 +65,63 @@ const SET_BADGE: Record<string, { label: string; color: string }> = {
   failure: { label: 'F', color: '#F27979' },
 };
 
+const ZONE_COLORS = ['#8E8E93', '#3B82F6', '#30D158', '#FF9F0A', '#F27979'];
+const ZONE_NAMES = ['Échauffement', 'Facile', 'Aérobie', 'Seuil', 'Maximum'];
+
+/** Données de la montre : cardio, zones, effet d'entraînement, charge, Body Battery */
+function WatchSection({ g, title }: { g: GarminSummary; title?: string }) {
+  const cells = [
+    g.avgHr ? { l: 'FC moyenne', v: `${Math.round(g.avgHr)} bpm` } : null,
+    g.maxHr ? { l: 'FC max', v: `${Math.round(g.maxHr)} bpm` } : null,
+    g.calories ? { l: 'Calories', v: `${Math.round(g.calories)} kcal` } : null,
+    g.trainingLoad ? { l: 'Charge', v: String(Math.round(g.trainingLoad)) } : null,
+    g.bodyBattery ? { l: 'Body Battery', v: `${g.bodyBattery > 0 ? '+' : ''}${Math.round(g.bodyBattery)}` } : null,
+    g.intensityMin ? { l: 'Min. intensives', v: String(Math.round(g.intensityMin)) } : null,
+    g.aerobicTE ? { l: 'Effet aérobie', v: g.aerobicTE.toFixed(1) } : null,
+    g.anaerobicTE ? { l: 'Effet anaérobie', v: g.anaerobicTE.toFixed(1) } : null,
+    g.avgRespiration ? { l: 'Respiration', v: `${Math.round(g.avgRespiration)} /min` } : null,
+  ].filter((c): c is { l: string; v: string } => !!c);
+  const zones = g.hrZones ?? null;
+  const zTotal = zones ? zones.reduce((a, b) => a + b, 0) : 0;
+  if (!cells.length && !zTotal) return null;
+  return (
+    <div className="mt-6">
+      {title && <h3 className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>{title}</h3>}
+      {cells.length > 0 && (
+        <div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-4">
+          {cells.map(c => (
+            <div key={c.l}>
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{c.l}</p>
+              <p className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>{c.v}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      {zTotal > 0 && (
+        <div className="mt-5">
+          <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Zones cardiaques</p>
+          <div className="mt-2 space-y-2">
+            {zones!.map((z, i) => {
+              const pct = Math.round((z / zTotal) * 100);
+              return (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="w-[118px] flex-shrink-0 whitespace-nowrap text-xs" style={{ color: 'var(--text-secondary)' }}>Z{i + 1} · {ZONE_NAMES[i]}</span>
+                  <div className="h-2.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                    <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: ZONE_COLORS[i] }} />
+                  </div>
+                  <span className="w-14 text-right text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                    {Math.round(z / 60)} min
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WorkoutDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
   const templates = useSportStore(s => s.templates);
   const [allMuscles, setAllMuscles] = useState(false);
@@ -92,6 +149,8 @@ function WorkoutDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
           </div>
         ))}
       </div>
+
+      {w.watch && <WatchSection g={w.watch} title="Montre Garmin" />}
 
       {split.length > 0 && (
         <div className="mt-6">
@@ -188,9 +247,8 @@ function GarminDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
     { l: 'Durée', v: formatMinutes(Math.round(g.duration / 60)) },
     isRun ? { l: 'Allure', v: pace(moving, g.distance ?? 0) }
       : { l: 'Vitesse', v: g.avgSpeed ? `${(g.avgSpeed * 3.6).toFixed(1)} km/h` : '—' },
-    { l: 'FC moyenne', v: g.avgHr ? `${Math.round(g.avgHr)} bpm` : '—' },
-    { l: 'FC max', v: g.maxHr ? `${Math.round(g.maxHr)} bpm` : '—' },
-    { l: g.elevationGain ? 'Dénivelé +' : 'Calories', v: g.elevationGain ? `${Math.round(g.elevationGain)} m` : g.calories ? `${Math.round(g.calories)} kcal` : '—' },
+    ...(g.elevationGain ? [{ l: 'Dénivelé +', v: `${Math.round(g.elevationGain)} m` }] : []),
+    ...(g.avgCadence ? [{ l: 'Cadence', v: `${Math.round(g.avgCadence)} pas/min` }] : []),
   ];
   return (
     <div className="px-5 pb-10">
@@ -207,6 +265,7 @@ function GarminDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
           </div>
         ))}
       </div>
+      <WatchSection g={g} />
       <a href={`https://connect.garmin.com/modern/activity/${w.id.replace(/^g-/, '')}`} target="_blank" rel="noreferrer"
         className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
         style={{ backgroundColor: 'var(--bg-secondary)', color: accent }}>

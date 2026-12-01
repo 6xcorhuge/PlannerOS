@@ -82,8 +82,8 @@ function SessionRow({ s, accent, onOpen }: { s: Session; accent: string; onOpen:
 
 export function SportScreen() {
   const { tasks, settings } = useAppStore(useShallow(s => ({ tasks: s.tasks, settings: s.settings })));
-  const { workouts, syncing, pull, connected, plan, updatePlan, focusDate, setFocusDate } = useSportStore(useShallow(s => ({
-    workouts: s.workouts, syncing: s.syncing, pull: s.pull, connected: s.connected || s.garminConnected,
+  const { workouts, health, syncing, pull, connected, plan, updatePlan, focusDate, setFocusDate } = useSportStore(useShallow(s => ({
+    workouts: s.workouts, health: s.health, syncing: s.syncing, pull: s.pull, connected: s.connected || s.garminConnected,
     plan: s.plan, updatePlan: s.updatePlan, focusDate: s.focusDate, setFocusDate: s.setFocusDate,
   })));
   const { vibrateLight } = useHaptics();
@@ -126,7 +126,20 @@ export function SportScreen() {
   }, [focusDate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openSession = sessions.find(s => s.key === openKey) ?? null;
-  const ctx: GlanceCtx = { week: weekWorkouts, all: workouts, plannedCount, today };
+  // Régularité : séances faites / séances prévues (passées) sur les 4 dernières semaines
+  const regularity = useMemo(() => {
+    let done = 0, due = 0;
+    for (let i = 0; i < 4; i++) {
+      const ds = weekDates(mondayOf(addWeeks(new Date(), -i)));
+      for (const s of weekSessions(plan, workouts, tasks, ds, today)) {
+        if (s.kind !== 'planned' || s.state === 'todo') continue;
+        due++;
+        if (s.state === 'done') done++;
+      }
+    }
+    return due ? done / due : null;
+  }, [plan, workouts, tasks, today]);
+  const ctx: GlanceCtx = { week: weekWorkouts, all: workouts, plannedCount, today, dates, health, regularity };
   const totals = weekWorkouts.reduce((a, w) => {
     const s = workoutStats(w); a.min += s.minutes; a.sets += s.sets; a.km += s.km; return a;
   }, { min: 0, sets: 0, km: 0 });
