@@ -12,6 +12,7 @@ import {
   formatMinutes, isSportTask, personalRecords, workoutDate, workoutStats, type HevyExercise, type HevyWorkout,
 } from '@/sport/hevy';
 import { useHaptics } from '@/hooks/useHaptics';
+import { HevyCard } from '@/components/settings/HevyCard';
 
 const DAY_LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
@@ -74,7 +75,8 @@ function WorkoutCard({ w, accent }: { w: HevyWorkout; accent: string }) {
 
 export function SportScreen() {
   const { tasks, settings } = useAppStore(useShallow(s => ({ tasks: s.tasks, settings: s.settings })));
-  const { workouts, syncing, pull } = useSportStore(useShallow(s => ({ workouts: s.workouts, syncing: s.syncing, pull: s.pull })));
+  const { workouts, syncing, pull, connected } = useSportStore(useShallow(s => ({ workouts: s.workouts, syncing: s.syncing, pull: s.pull, connected: s.connected })));
+  const [notice, setNotice] = useState<string | null>(null);
   const { vibrateLight } = useHaptics();
   const accent = settings.accentColor;
   const [weekOffset, setWeekOffset] = useState(0);
@@ -119,6 +121,21 @@ export function SportScreen() {
     setSelectedDay(null);
     setWeekOffset(o => Math.min(0, o + delta));
   };
+
+  if (!connected) {
+    return (
+      <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
+        <div className="flex-shrink-0 px-4 pt-safe pt-4 pb-2">
+          <h1 className="text-[30px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>Sport</h1>
+          <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>Relie Hevy pour voir tes séances ici.</p>
+        </div>
+        <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-32 space-y-3">
+          <HevyCard onStatus={setNotice} />
+          {notice && <p className="px-2 text-xs" style={{ color: 'var(--text-secondary)' }}>{notice}</p>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>

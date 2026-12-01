@@ -71,7 +71,7 @@ export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
 
       {!code ? (
         <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-          Active d'abord la synchro ci-dessus : elle sert à relier Hevy à tous tes appareils.
+          Active d'abord la synchro (Paramètres › Sauvegarde et synchro) : elle sert à relier Hevy à tous tes appareils.
         </p>
       ) : connected ? (
         <>

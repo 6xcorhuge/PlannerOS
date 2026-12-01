@@ -2,7 +2,6 @@
 import type { ComponentType, CSSProperties } from 'react';
 import { motion } from 'framer-motion';
 import { Inbox, Sparkles, Settings, ListTodo, Plus, Dumbbell } from 'lucide-react';
-import { useSportStore } from '@/sport/useSportStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import type { TabId } from '@/types';
@@ -35,9 +34,7 @@ export function BottomNav() {
   );
   const { vibrateLight, vibrateMedium } = useHaptics();
 
-  const sportConnected = useSportStore(state => state.connected);
-  const visibleTabs = TABS.filter(t =>
-    (t.id !== 'ai' || settings.aiAssistantVisible) && (t.id !== 'sport' || sportConnected));
+  const visibleTabs = TABS.filter(t => t.id !== 'ai' || settings.aiAssistantVisible);
 
   const handleTabPress = (tabId: TabId) => {
     vibrateLight();
