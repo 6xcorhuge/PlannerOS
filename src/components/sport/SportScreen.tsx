@@ -12,6 +12,7 @@ import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import {
   dayStates, flame, inferType, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
+  type WorkoutGroup,
 } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
 import { GROUPS, tileById, type GlanceCtx } from '@/sport/glance';
@@ -29,6 +30,8 @@ import { GlanceTileView } from './GlanceTile';
 import { NotificationsSheet } from './NotificationsSheet';
 import { ExerciseStats } from './ExerciseStats';
 import { SyncSheet } from './SyncSheet';
+import { SwipeToGroupRow } from './SwipeToGroupRow';
+import { BottomSheet } from './BottomSheet';
 import { planSession } from './sportActions';
 
 const GREEN = '#30D158';
@@ -41,10 +44,11 @@ const shortDay = (d: string) => format(parseISO(d), 'EEE d MMM', { locale: fr })
 const km = (w: HevyWorkout) => (w.garmin?.distance ? ` · ${(w.garmin.distance / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km` : '');
 
 /** Activité faite : carte teintée de vert, icône du sport */
-function DoneRow({ w, onOpen }: { w: HevyWorkout; onOpen: () => void }) {
+function DoneRow({ w, onOpen, selected }: { w: HevyWorkout; onOpen?: () => void; selected?: boolean }) {
   const meta = sportMeta(inferType(w));
+  const Tag = onOpen ? 'button' : 'div';
   return (
-    <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 rounded-2xl p-4 text-left"
+    <Tag {...(onOpen ? { type: 'button' as const, onClick: onOpen } : {})} className="flex w-full items-center gap-3 rounded-2xl p-4 text-left"
       style={{ backgroundColor: `color-mix(in srgb, ${GREEN} 14%, var(--bg-card))` }}>
       <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${GREEN}2E` }}>
         <meta.Icon size={20} color={GREEN} />
@@ -58,7 +62,13 @@ function DoneRow({ w, onOpen }: { w: HevyWorkout; onOpen: () => void }) {
       <span className="flex-shrink-0 text-sm font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
         {formatMinutes(workoutStats(w).minutes)}
       </span>
-    </button>
+      {selected !== undefined && (
+        <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full"
+          style={{ backgroundColor: selected ? GREEN : 'transparent', boxShadow: selected ? 'none' : 'inset 0 0 0 2px var(--text-secondary)' }}>
+          {selected && <Check size={15} strokeWidth={3.5} color="#FFFFFF" />}
+        </span>
+      )}
+    </Tag>
   );
 }
 
@@ -175,6 +185,11 @@ export function SportScreen() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  // Regroupement manuel : ligne glissée, sélection en cours, nom, annulation d'une dissociation
+  const [swipeId, setSwipeId] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState<{ anchor: HevyWorkout; ids: string[] } | null>(null);
+  const [naming, setNaming] = useState<string | null>(null);
+  const [undo, setUndo] = useState<{ gid: string; group: WorkoutGroup; key: number } | null>(null);
   const [exerciseKey, setExerciseKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -258,6 +273,39 @@ export function SportScreen() {
     const groups = { ...(plan.groups ?? {}) };
     delete groups[gid];
     updatePlan({ groups, groupNo: [...new Set([...(plan.groupNo ?? []), groupKey(g.members)])] }, code);
+    setUndo({ gid, group: g, key: Date.now() });
+  };
+  const undoUngroup = () => {
+    if (!undo) return;
+    vibrateLight();
+    const key = groupKey(undo.group.members);
+    updatePlan({ groups: { ...(plan.groups ?? {}), [undo.gid]: undo.group }, groupNo: (plan.groupNo ?? []).filter(k => k !== key) }, code);
+    setUndo(null);
+  };
+  useEffect(() => {
+    if (!undo) return;
+    const t = window.setTimeout(() => setUndo(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [undo]);
+
+  // Activités qu'on peut regrouper avec celle de départ : même jour, ou à moins de 3 h (séance à cheval sur minuit)
+  const canJoin = (w: HevyWorkout) => {
+    if (!selecting || w.members) return false;
+    const a = selecting.anchor;
+    return workoutDate(w) === workoutDate(a) || Math.abs(Date.parse(w.start_time) - Date.parse(a.start_time)) <= 3 * 3600_000;
+  };
+  const toggleSelect = (w: HevyWorkout) => {
+    if (!selecting || !canJoin(w)) return;
+    vibrateLight();
+    const ids = selecting.ids.includes(w.id) ? selecting.ids.filter(i => i !== w.id) : [...selecting.ids, w.id];
+    setSelecting({ ...selecting, ids });
+  };
+  const selectedWorkouts = selecting ? workouts.filter(w => selecting.ids.includes(w.id)).sort((a, b) => a.start_time.localeCompare(b.start_time)) : [];
+  const confirmGroup = (title: string) => {
+    if (selectedWorkouts.length < 2) return;
+    acceptGroup({ key: groupKey(selectedWorkouts.map(w => w.id)), members: selectedWorkouts }, title);
+    setSelecting(null);
+    setNaming(null);
   };
 
   const header = (
@@ -360,8 +408,25 @@ export function SportScreen() {
         <div className="space-y-2">
           {sessions.length ? sessions.map(s => {
             const w = s.workout;
+            if (selecting) {
+              // Mode sélection : seules les activités du même moment restent actives
+              const ok = !!w && canJoin(w);
+              return (
+                <div key={s.key} style={{ opacity: ok ? 1 : 0.35, pointerEvents: ok ? 'auto' : 'none', transition: 'opacity .2s' }}>
+                  {w && !w.members ? <DoneRow w={w} onOpen={() => toggleSelect(w)} selected={selecting.ids.includes(w.id)} />
+                    : w ? <GroupRow w={w} onOpenMember={() => undefined} onUngroup={() => undefined} />
+                    : <PlannedRow s={s} accent={accent} onOpen={() => undefined} />}
+                </div>
+              );
+            }
             if (w?.members) return <GroupRow key={s.key} w={w} onOpenMember={setOpenWorkout} onUngroup={() => ungroup(w.id)} />;
-            if (w) return <DoneRow key={s.key} w={w} onOpen={() => { vibrateLight(); setOpenWorkout(w); }} />;
+            if (w) return (
+              <SwipeToGroupRow key={s.key} id={w.id} openId={swipeId} setOpenId={setSwipeId} color={accent}
+                onTrigger={() => { vibrateMedium(); setSelecting({ anchor: w, ids: [w.id] }); }}
+                onTap={() => { vibrateLight(); setOpenWorkout(w); }}>
+                <DoneRow w={w} />
+              </SwipeToGroupRow>
+            );
             return (
               <PlannedRow key={s.key} s={s} accent={accent}
                 onOpen={() => { vibrateLight(); if (s.state === 'missed') planSession(s); else setOpenKey(s.key); }} />
@@ -387,7 +452,48 @@ export function SportScreen() {
         onOpenExercise={key => { setNotifOpen(false); setExerciseKey(key); }}
         onTab={t => { if (t === 'messages') markRead(); }} />
       <SyncSheet open={syncOpen} onClose={() => setSyncOpen(false)} />
-      <MatchDialog question={planOpen || openKey || openWorkout || editorOpen || notifOpen || syncOpen ? null : question} onAnswer={answer} />
+
+      {/* Barre de sélection pour regrouper */}
+      <AnimatePresence>
+        {selecting && (
+          <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
+            className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center gap-2 rounded-2xl p-2 shadow-xl"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 100px)', backgroundColor: '#2C2C2E' }}>
+            <button type="button" onClick={() => setSelecting(null)} className="flex-1 rounded-xl py-3 text-sm font-semibold text-white">
+              Annuler
+            </button>
+            <button type="button" disabled={selecting.ids.length < 2}
+              onClick={() => setNaming(defaultTitle({ key: '', members: selectedWorkouts }))}
+              className="flex-1 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>
+              Regrouper ({selecting.ids.length})
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <BottomSheet open={naming !== null} onClose={() => setNaming(null)} height="50dvh" z={60}
+        header={<h2 className="px-5 pb-2 text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>Nom de la séance</h2>}>
+        <form className="space-y-2 px-5 pb-8" onSubmit={e => { e.preventDefault(); if (naming?.trim()) confirmGroup(naming.trim()); }}>
+          <input value={naming ?? ''} onChange={e => setNaming(e.target.value)} autoFocus
+            className="w-full rounded-xl px-3 py-3 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+          <button type="submit" disabled={!naming?.trim()} className="w-full rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-50"
+            style={{ backgroundColor: accent }}>
+            Regrouper {selectedWorkouts.length} activités
+          </button>
+        </form>
+      </BottomSheet>
+
+      {/* Annuler une dissociation (5 s) */}
+      <AnimatePresence>
+        {undo && !selecting && (
+          <motion.div key={undo.key} initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }}
+            className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-xl"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 104px)', backgroundColor: '#2C2C2E' }} role="status">
+            <span className="text-sm text-white">Activités dissociées</span>
+            <button type="button" onClick={undoUngroup} className="text-sm font-bold" style={{ color: accent }}>Annuler</button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <MatchDialog question={planOpen || openKey || openWorkout || editorOpen || notifOpen || syncOpen || selecting ? null : question} onAnswer={answer} />
     </div>
   );
 }
