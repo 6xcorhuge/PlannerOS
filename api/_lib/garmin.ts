@@ -21,25 +21,24 @@ export class GarminError extends Error {
 const SKIPPED = /strength|indoor_cardio|hiit|breathwork|meditation/;
 
 async function getToken(acct: GarminAccount): Promise<GarminAccount> {
-  if (acct.token && acct.tokenExp > Date.now() + 60_000) return acct;
+  if (acct.token && acct.tokenExp > Date.now()) return acct;
   const res = await fetch(`${BASE}${TOKEN_PATH}`, {
     method: 'POST',
-    headers: { Authorization: `ApiKey ${acct.apiKey}`, accept: 'application/json' },
+    headers: { Authorization: `ApiKey ${acct.apiKey}`, Accept: '*/*' },
     signal: AbortSignal.timeout(15_000),
   });
   if (res.status === 401 || res.status === 403) throw new GarminError('Clé Garmin refusée ou expirée : crée-en une nouvelle.', 401);
   if (!res.ok) throw new GarminError(`Garmin (jeton) a répondu ${res.status}`);
-  const text = await res.text();
-  let token = text.trim().replace(/^"|"$/g, '');
-  let ttl = 23 * 3600;
-  try {
-    const j = JSON.parse(text) as Record<string, unknown>;
-    token = String(j.access_token ?? j.accessToken ?? j.token ?? '');
-    const exp = Number(j.expires_in ?? j.expiresIn ?? 0);
-    if (exp > 0) ttl = exp;
-  } catch { /* réponse en texte brut */ }
+  // Réponse : le jeton (JWT) en texte brut ; sa date d'expiration est dans le champ « exp »
+  const token = (await res.text()).trim().replace(/^"|"$/g, '');
   if (!token) throw new GarminError('Garmin n\'a pas renvoyé de jeton');
-  return { ...acct, token, tokenExp: Date.now() + (ttl - 300) * 1000 };
+  let expMs = Date.now() + 23 * 3600_000;
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as { exp?: number };
+    if (payload.exp) expMs = payload.exp * 1000;
+  } catch { /* pas un JWT lisible : 23 h par défaut */ }
+  // Renouvelé une heure avant l'expiration, comme le client officiel de Garmin
+  return { ...acct, token, tokenExp: expMs - 3600_000 };
 }
 
 async function garmin<T>(acct: GarminAccount, path: string): Promise<T> {
@@ -85,14 +84,14 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 
 async function fetchActivities(acct: GarminAccount, from: Date) {
   const out: Record<string, HevyWorkout> = {};
-  for (let start = 0; start < 500; start += 100) {
+  for (let start = 0; start < 500; start += 50) {
     const list = await garmin<GarminActivity[]>(acct,
-      `/activitylist-service/activities/search/activities?start=${start}&limit=100&startDate=${day(from)}&endDate=${day(new Date(Date.now() + 86_400_000))}`);
+      `/activitylist-service/activities/search/activities?start=${start}&limit=50&startDate=${day(from)}&endDate=${day(new Date(Date.now() + 86_400_000))}`);
     for (const a of Array.isArray(list) ? list : []) {
       const w = toWorkout(a);
       if (w) out[w.id] = w;
     }
-    if (!Array.isArray(list) || list.length < 100) break;
+    if (!Array.isArray(list) || list.length < 50) break;
   }
   return out;
 }
