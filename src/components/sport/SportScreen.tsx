@@ -84,12 +84,12 @@ function GroupRow({ w, onOpenMember, onUngroup }: { w: HevyWorkout; onOpenMember
         {!open && members.slice(1, 3).map((_, i) => (
           <div key={i} className="absolute inset-x-0 h-full rounded-2xl" style={{
             top: (i + 1) * 6, transform: `scale(${1 - (i + 1) * 0.04})`, zIndex: 2 - i,
-            backgroundColor: `color-mix(in srgb, ${GREEN} ${14 - i * 4}%, var(--bg-card))`, opacity: 0.9 - i * 0.25,
+            backgroundColor: `color-mix(in srgb, ${GREEN} ${9 - i * 3}%, var(--bg-card))`, opacity: 0.95 - i * 0.25,
           }} />
         ))}
         <button type="button" onClick={() => { vibrateLight(); setOpen(o => !o); }}
           className="relative z-10 flex w-full items-center gap-3 rounded-2xl p-4 text-left"
-          style={{ backgroundColor: 'var(--bg-card)' }}>
+          style={{ backgroundColor: `color-mix(in srgb, ${GREEN} 14%, var(--bg-card))` }}>
           <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${GREEN}2E` }}>
             <Check size={20} strokeWidth={3} color={GREEN} />
           </div>
