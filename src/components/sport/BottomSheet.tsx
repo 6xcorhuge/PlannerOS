@@ -3,8 +3,10 @@
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 
-export function BottomSheet({ open, onClose, children, height = '92dvh', z = 50 }: {
+export function BottomSheet({ open, onClose, children, header, height = '92dvh', z = 50 }: {
   open: boolean; onClose: () => void; children: ReactNode; height?: string; z?: number;
+  /** En-tête (titre…) : on peut aussi le tirer vers le bas pour fermer */
+  header?: ReactNode;
 }) {
   const controls = useDragControls();
   return (
@@ -26,13 +28,16 @@ export function BottomSheet({ open, onClose, children, height = '92dvh', z = 50 
             style={{ backgroundColor: 'var(--bg-card)', maxHeight: height, zIndex: z + 1 }}
             role="dialog"
           >
-            {/* Poignée : on la tire vers le bas pour fermer */}
+            {/* Poignée et en-tête : on les tire vers le bas pour fermer */}
             <div
-              className="flex flex-shrink-0 justify-center pt-2.5 pb-3 cursor-grab"
+              className="flex-shrink-0 cursor-grab"
               style={{ touchAction: 'none' }}
               onPointerDown={e => controls.start(e)}
             >
-              <div className="h-1 w-10 rounded-full opacity-25" style={{ backgroundColor: 'var(--text-secondary)' }} />
+              <div className="flex justify-center pt-2.5 pb-3">
+                <div className="h-1 w-10 rounded-full opacity-25" style={{ backgroundColor: 'var(--text-secondary)' }} />
+              </div>
+              {header}
             </div>
             <div className="flex-1 overflow-y-auto scroll-touch pb-safe">{children}</div>
           </motion.div>

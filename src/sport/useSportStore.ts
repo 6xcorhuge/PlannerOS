@@ -1,8 +1,9 @@
 // Séances Hevy/Garmin et planning sport côté appareil : copie locale + état de connexion.
 import { create } from 'zustand';
 import { db } from '@/lib/db';
-import { callHevy, mergeWatch, type HealthDay, type HevyTemplate, type HevyWorkout } from './hevy';
-import { emptyPlan, type SportPlan } from './plan';
+import { callHevy, mergeWatch, type HealthDay, type HevyTemplate, type HevyWorkout, type StoredWorkout } from './hevy';
+import { DEFAULT_GLANCE, emptyPlan, type SportPlan } from './plan';
+import { LEGACY_TILES, tileById } from './glance';
 
 const CONNECTED_KEY = 'planneros:hevy:connected';
 const GARMIN_KEY = 'planneros:garmin:connected';
@@ -19,10 +20,16 @@ interface Extras { watch: HevyWorkout[]; health: Record<string, HealthDay>; repo
 /** Tuiles par défaut ajoutées une fois (sommeil, km courus) */
 function withDefaults(stored: Partial<SportPlan>): SportPlan {
   const plan: SportPlan = { ...emptyPlan(), ...stored };
-  if ((stored.glanceV ?? 0) >= 2 || !stored.glance) return { ...plan, glanceV: 2 };
-  const defaults = ['sleep', 'runKm'];
-  return { ...plan, glance: [...defaults, ...stored.glance.filter(g => !defaults.includes(g))], glanceV: 2 };
+  if ((stored.glanceV ?? 0) >= 3 || !stored.glance) return { ...plan, glanceV: 3 };
+  // Nouveau catalogue : les 3 tuiles de base deviennent des tuiles comme les autres
+  const old = stored.glance.map(id => LEGACY_TILES[id] ?? id).filter(id => tileById(id));
+  const base = DEFAULT_GLANCE.slice(0, 3);
+  return { ...plan, glance: [...base, ...old.filter(id => !base.includes(id))], glanceV: 3 };
 }
+
+export interface SportMessage { id: string; at: number; text: string; exerciseKey: string; read: boolean }
+const MSG_KEY = 'planneros:sport:messages';
+const SEEN_KEY = 'planneros:sport:seen';
 
 interface SportState {
   /** Séances avec les données de montre rattachées */
@@ -39,6 +46,12 @@ interface SportState {
   lastPulledAt: number | null;
   error: string | null;
   focusDate: string | null;
+  messages: SportMessage[];
+  /** Séances déjà analysées pour les messages de progrès (null = jamais) */
+  seen: string[] | null;
+  addMessages: (msgs: SportMessage[], seen: string[]) => void;
+  markRead: () => void;
+  clearMessages: () => void;
   load: () => Promise<void>;
   replaceAll: (workouts: HevyWorkout[], templates?: Record<string, HevyTemplate>, extras?: Partial<Extras>) => Promise<void>;
   setConnected: (v: boolean) => void;
@@ -65,16 +78,34 @@ export const useSportStore = create<SportState>((set, get) => ({
   lastPulledAt: null,
   error: null,
   focusDate: null,
+  messages: readJson<SportMessage[]>(MSG_KEY, []),
+  seen: readJson<string[] | null>(SEEN_KEY, null),
+
+  addMessages: (msgs, seen) => {
+    const messages = [...msgs, ...get().messages].slice(0, 100);
+    localStorage.setItem(MSG_KEY, JSON.stringify(messages));
+    localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+    set({ messages, seen });
+  },
+  markRead: () => {
+    const messages = get().messages.map(m => ({ ...m, read: true }));
+    localStorage.setItem(MSG_KEY, JSON.stringify(messages));
+    set({ messages });
+  },
+  clearMessages: () => {
+    localStorage.setItem(MSG_KEY, '[]');
+    set({ messages: [] });
+  },
 
   load: async () => {
-    const raw = await db.workouts.toArray();
+    const raw = (await db.workouts.toArray()) as HevyWorkout[];
     set({ raw, workouts: mergeWatch(raw, get().watch) });
   },
 
   replaceAll: async (workouts, templates, extras) => {
     await db.transaction('rw', db.workouts, async () => {
       await db.workouts.clear();
-      await db.workouts.bulkPut(workouts);
+      await db.workouts.bulkPut(workouts as StoredWorkout[]);
     });
     if (templates) localStorage.setItem(TPL_KEY, JSON.stringify(templates));
     const ex: Extras = {

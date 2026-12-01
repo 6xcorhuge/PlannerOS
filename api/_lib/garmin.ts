@@ -6,7 +6,9 @@ import type { HevyWorkout } from './hevy.js';
 const BASE = process.env.GARMIN_API_BASE ?? 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 
-interface GarminAccount { apiKey: string; token: string | null; tokenExp: number; since: string; connectedAt: number; healthAt?: number }
+interface GarminAccount { apiKey: string; token: string | null; tokenExp: number; since: string; connectedAt: number; healthAt?: number; schema?: number }
+/** Version du format des activités : une version plus récente relit toute l'année */
+const SCHEMA = 2;
 
 const k = {
   account: (space: string) => `planneros:garmin:acct:${space}`,
@@ -68,7 +70,8 @@ function summarize(a: GarminActivity) {
   const zones = [1, 2, 3, 4, 5].map(i => num(a[`hrTimeInZone_${i}`]) ?? 0);
   return {
     type: a.activityType?.typeKey ?? 'other',
-    distance: num(a.distance), duration: a.elapsedDuration ?? a.duration ?? 0, movingDuration: num(a.movingDuration),
+    distance: num(a.distance), duration: a.duration ?? a.elapsedDuration ?? 0, movingDuration: num(a.movingDuration),
+    location: typeof a.locationName === 'string' && a.locationName ? a.locationName : null,
     avgHr: num(a.averageHR), maxHr: num(a.maxHR), calories: num(a.calories),
     elevationGain: num(a.elevationGain), avgSpeed: num(a.averageSpeed),
     hrZones: zones.some(z => z > 0) ? zones : null,
@@ -84,9 +87,14 @@ function toWorkout(a: GarminActivity): HevyWorkout | null {
   const startMs = a.beginTimestamp ?? (a.startTimeGMT ? Date.parse(`${a.startTimeGMT.replace(' ', 'T')}Z`) : NaN);
   if (!Number.isFinite(startMs)) return null;
   const g = summarize(a);
+  // Garmin nomme les activités « Lieu Type » (« Marcq-en-Barœul Course à pied ») : on garde le type
+  let title = (a.activityName || 'Activité Garmin').trim();
+  if (g.location && title.toLowerCase().startsWith(g.location.toLowerCase()) && title.length > g.location.length + 1) {
+    title = title.slice(g.location.length).replace(/^[\s\-–—·,]+/, '');
+  }
   return {
     id: `g-${a.activityId}`,
-    title: a.activityName || 'Activité Garmin',
+    title,
     description: a.description ?? null,
     start_time: new Date(startMs).toISOString(),
     end_time: new Date(startMs + g.duration * 1000).toISOString(),
@@ -166,18 +174,30 @@ const HEALTH_SOURCES: { path: (a: string, b: string) => string; fields: Partial<
   { path: (a, b) => `/hrv-service/hrv/daily/${a}/${b}`, fields: { hrv: ['lastNightAvg', 'lastNight', 'weeklyAvg'] } },
   { path: (a, b) => `/metrics-service/metrics/maxmet/daily/${a}/${b}`, fields: { vo2max: ['generic.vo2MaxPreciseValue', 'generic.vo2MaxValue', 'vo2MaxPreciseValue', 'vo2MaxValue'] } },
   { path: (a, b) => `/weight-service/weight/range/${a}/${b}?includeAll=true`, fields: { weightKg: ['weight', 'weightInGrams'] } },
+  { path: (a, b) => `/usersummary-service/stats/steps/daily/${a}/${b}`, fields: { steps: ['totalSteps', 'steps', 'value'] } },
+  { path: (a, b) => `/usersummary-service/stats/stress/daily/${a}/${b}`, fields: { stress: ['values.overallStressLevel', 'overallStressLevel', 'averageStressLevel'] } },
+  { path: (a, b) => `/wellness-service/wellness/bodyBattery/reports/daily?startDate=${a}&endDate=${b}`,
+    fields: { bodyBattery: ['bodyBatteryHighestValue', 'highestValue', 'maxValue', 'charged'] } },
+];
+
+/** Sources « un jour à la fois », utilisées quand la plage n'a rien donné pour ce jour */
+const DAY_SOURCES: { path: (d: string) => string; fields: Partial<Record<keyof HealthDay, string[]>> }[] = [
+  { path: d => `/sleep-service/sleep/dailySleep?date=${d}`,
+    fields: { sleepSec: ['dailySleepDTO.sleepTimeSeconds', 'sleepTimeSeconds'], sleepScore: ['dailySleepDTO.sleepScores.overall.value', 'sleepScores.overall.value'] } },
+  { path: d => `/wellness-service/wellness/dailyHeartRate?date=${d}`, fields: { restingHr: ['restingHeartRate'] } },
 ];
 
 async function fetchHealth(acct: GarminAccount) {
-  const to = day(new Date());
-  const from = day(new Date(Date.now() - 20 * 86_400_000));
+  // Deux fenêtres de 7 jours (certaines plages de Garmin sont limitées)
+  const windows = [[13, 7], [6, 0]].map(([a, b]) => [day(new Date(Date.now() - a * 86_400_000)), day(new Date(Date.now() - b * 86_400_000))]);
   const days: Record<string, HealthDay> = {};
   const report: Record<string, string> = {};
   await Promise.all(HEALTH_SOURCES.map(async src => {
-    const name = src.path('', '').split('?')[0].split('/')[1];
+    const name = src.path('', '').split('?')[0].split('/').slice(1, 4).filter(Boolean).join('/');
     try {
-      const json = await garmin<unknown>(acct, src.path(from, to));
-      const grouped = byDay(json);
+      const parts = await Promise.all(windows.map(([from, to]) => garmin<unknown>(acct, src.path(from, to))));
+      const grouped: Record<string, Record<string, unknown>[]> = {};
+      for (const json of parts) byDay(json, grouped);
       let found = 0;
       for (const [d, recs] of Object.entries(grouped)) {
         for (const [field, names] of Object.entries(src.fields) as [keyof HealthDay, string[]][]) {
@@ -198,6 +218,24 @@ async function fetchHealth(acct: GarminAccount) {
       report[name] = e instanceof Error ? e.message : 'erreur';
     }
   }));
+  // Jours sans sommeil ou sans FC repos : on demande jour par jour (7 derniers jours)
+  for (const src of DAY_SOURCES) {
+    const name = src.path('').split('?')[0].split('/').slice(1, 4).join('/');
+    const wanted = Object.keys(src.fields) as (keyof HealthDay)[];
+    const missing = Array.from({ length: 7 }, (_, i) => day(new Date(Date.now() - i * 86_400_000)))
+      .filter(d => wanted.some(f => days[d]?.[f] === undefined));
+    let found = 0; let error = '';
+    await Promise.all(missing.map(async d => {
+      try {
+        const json = await garmin<unknown>(acct, src.path(d));
+        for (const [field, names] of Object.entries(src.fields) as [keyof HealthDay, string[]][]) {
+          const v = findNum(json, names);
+          if (v !== null && v > 0) { (days[d] ??= {})[field] = v; found++; }
+        }
+      } catch (e) { error = e instanceof Error ? e.message : 'erreur'; }
+    }));
+    if (missing.length) report[name] = found ? `ok (${found})` : error || 'aucune donnée reconnue';
+  }
   return { days, report };
 }
 
@@ -212,7 +250,7 @@ async function refreshHealth(space: string, acct: GarminAccount, force = false) 
 
 export async function garminConnect(space: string, apiKey: string) {
   const store = getStore();
-  let acct: GarminAccount = { apiKey, token: null, tokenExp: 0, since: new Date().toISOString(), connectedAt: Date.now() };
+  let acct: GarminAccount = { apiKey, token: null, tokenExp: 0, since: new Date().toISOString(), connectedAt: Date.now(), schema: SCHEMA };
   acct = await getToken(acct);
   const { out, watch } = await fetchActivities(acct, new Date(Date.now() - 365 * 86_400_000));
   await store.kvDel(k.workouts(space));
@@ -236,13 +274,14 @@ export async function garminPull(space: string) {
   let acct = await store.kvGet<GarminAccount>(k.account(space));
   if (!acct) return { connected: false, changed: 0 };
   acct = await getToken(acct);
-  const from = new Date(Date.parse(acct.since) - 3 * 86_400_000);
+  const full = (acct.schema ?? 1) < SCHEMA;
+  const from = full ? new Date(Date.now() - 365 * 86_400_000) : new Date(Date.parse(acct.since) - 3 * 86_400_000);
   const startedAt = new Date().toISOString();
   const { out, watch } = await fetchActivities(acct, from);
   await store.hashSet(k.workouts(space), out);
   await store.hashSet(k.watch(space), watch);
-  acct = await refreshHealth(space, acct).catch(() => acct!);
-  await store.kvSet(k.account(space), { ...acct, since: startedAt });
+  acct = await refreshHealth(space, acct, full).catch(() => acct!);
+  await store.kvSet(k.account(space), { ...acct, since: startedAt, schema: SCHEMA });
   return { connected: true, changed: Object.keys(out).length };
 }
 

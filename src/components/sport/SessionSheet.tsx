@@ -1,24 +1,20 @@
 // Feuille (A) d'une séance : détail façon Hevy si elle est faite, sinon invitation à la planifier.
-import { useState } from 'react';
-import { CalendarPlus, ExternalLink, FileText } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import {
+  Activity, BatteryMedium, BicepsFlexed, CalendarPlus, Dumbbell, ExternalLink, FileText, Flame, Footprints, Gauge, Heart,
+  HeartPulse, Layers, MapPin, Mountain, Repeat, Route, Timer, TrendingUp, Weight, Wind, Zap, type LucideIcon,
+} from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
 import { formatMinutes, workoutStats, type GarminSummary, type HevySet, type HevyTemplate, type HevyWorkout } from '@/sport/hevy';
 import { sportMeta } from '@/sport/icons';
+import { MUSCLE_GROUPS } from '@/sport/progress';
 import type { Session } from '@/sport/plan';
 import { BottomSheet } from './BottomSheet';
 import { openHevy, planSession } from './sportActions';
 
-const MUSCLE_GROUPS: Record<string, string> = {
-  biceps: 'Bras', triceps: 'Bras', forearms: 'Bras',
-  lats: 'Dos', upper_back: 'Dos', lower_back: 'Dos', traps: 'Dos',
-  abdominals: 'Tronc', obliques: 'Tronc',
-  chest: 'Pectoraux', shoulders: 'Épaules', neck: 'Épaules',
-  quadriceps: 'Jambes', hamstrings: 'Jambes', glutes: 'Jambes', calves: 'Jambes', adductors: 'Jambes', abductors: 'Jambes',
-  cardio: 'Cardio', full_body: 'Corps entier',
-};
 
 function muscleSplit(w: HevyWorkout, templates: Record<string, HevyTemplate>) {
   const score = new Map<string, number>();
@@ -67,56 +63,90 @@ const SET_BADGE: Record<string, { label: string; color: string }> = {
 
 const ZONE_COLORS = ['#8E8E93', '#3B82F6', '#30D158', '#FF9F0A', '#F27979'];
 const ZONE_NAMES = ['Échauffement', 'Facile', 'Aérobie', 'Seuil', 'Maximum'];
+const C = { summary: '#0A84FF', cardio: '#FF453A', effort: '#FF9F0A', stride: '#30D158', energy: '#FFD60A', muscle: '#BF5AF2' };
 
-/** Données de la montre : cardio, zones, effet d'entraînement, charge, Body Battery */
-function WatchSection({ g, title }: { g: GarminSummary; title?: string }) {
-  const cells = [
-    g.avgHr ? { l: 'FC moyenne', v: `${Math.round(g.avgHr)} bpm` } : null,
-    g.maxHr ? { l: 'FC max', v: `${Math.round(g.maxHr)} bpm` } : null,
-    g.calories ? { l: 'Calories', v: `${Math.round(g.calories)} kcal` } : null,
-    g.trainingLoad ? { l: 'Charge', v: String(Math.round(g.trainingLoad)) } : null,
-    g.bodyBattery ? { l: 'Body Battery', v: `${g.bodyBattery > 0 ? '+' : ''}${Math.round(g.bodyBattery)}` } : null,
-    g.intensityMin ? { l: 'Min. intensives', v: String(Math.round(g.intensityMin)) } : null,
-    g.aerobicTE ? { l: 'Effet aérobie', v: g.aerobicTE.toFixed(1) } : null,
-    g.anaerobicTE ? { l: 'Effet anaérobie', v: g.anaerobicTE.toFixed(1) } : null,
-    g.avgRespiration ? { l: 'Respiration', v: `${Math.round(g.avgRespiration)} /min` } : null,
-  ].filter((c): c is { l: string; v: string } => !!c);
-  const zones = g.hrZones ?? null;
-  const zTotal = zones ? zones.reduce((a, b) => a + b, 0) : 0;
-  if (!cells.length && !zTotal) return null;
+type Cell = { Icon: LucideIcon; label: string; value: string };
+
+/** Bloc titré (icône de couleur) avec ses mesures sur 3 colonnes */
+function Block({ title, Icon, color, cells, children }: { title: string; Icon: LucideIcon; color: string; cells?: Cell[]; children?: ReactNode }) {
+  if (!cells?.length && !children) return null;
   return (
-    <div className="mt-6">
-      {title && <h3 className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>{title}</h3>}
-      {cells.length > 0 && (
-        <div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-4">
+    <section className="mt-6">
+      <h3 className="flex items-center gap-2 text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>
+        <span className="flex h-6 w-6 items-center justify-center rounded-lg" style={{ backgroundColor: `${color}26` }}>
+          <Icon size={14} color={color} strokeWidth={2.4} />
+        </span>
+        {title}
+      </h3>
+      {cells && cells.length > 0 && (
+        <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-4">
           {cells.map(c => (
-            <div key={c.l}>
-              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{c.l}</p>
-              <p className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>{c.v}</p>
+            <div key={c.label} className="min-w-0">
+              <p className="flex items-center gap-1 truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
+                <c.Icon size={12} className="flex-shrink-0" /> {c.label}
+              </p>
+              <p className="truncate text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>{c.value}</p>
             </div>
           ))}
         </div>
       )}
-      {zTotal > 0 && (
-        <div className="mt-5">
-          <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Zones cardiaques</p>
-          <div className="mt-2 space-y-2">
-            {zones!.map((z, i) => {
-              const pct = Math.round((z / zTotal) * 100);
-              return (
-                <div key={i} className="flex items-center gap-2">
-                  <span className="w-[118px] flex-shrink-0 whitespace-nowrap text-xs" style={{ color: 'var(--text-secondary)' }}>Z{i + 1} · {ZONE_NAMES[i]}</span>
-                  <div className="h-2.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                    <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: ZONE_COLORS[i] }} />
-                  </div>
-                  <span className="w-14 text-right text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                    {Math.round(z / 60)} min
-                  </span>
+      {children}
+    </section>
+  );
+}
+
+const cell = (ok: unknown, Icon: LucideIcon, label: string, value: string): Cell[] => (ok ? [{ Icon, label, value }] : []);
+
+/** Cardio, effort et énergie mesurés par la montre */
+function WatchBlocks({ g }: { g: GarminSummary }) {
+  const zones = g.hrZones ?? null;
+  const zTotal = zones ? zones.reduce((a, b) => a + b, 0) : 0;
+  return (
+    <>
+      <Block title="Cardio" Icon={HeartPulse} color={C.cardio}
+        cells={[...cell(g.avgHr, Heart, 'FC moyenne', `${Math.round(g.avgHr ?? 0)} bpm`), ...cell(g.maxHr, HeartPulse, 'FC max', `${Math.round(g.maxHr ?? 0)} bpm`),
+          ...cell(g.avgRespiration, Wind, 'Respiration', `${Math.round(g.avgRespiration ?? 0)} /min`)]}>
+        {zTotal > 0 && (
+          <div className="mt-4 space-y-2">
+            {zones!.map((z, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className="w-[118px] flex-shrink-0 whitespace-nowrap text-xs" style={{ color: 'var(--text-secondary)' }}>Z{i + 1} · {ZONE_NAMES[i]}</span>
+                <div className="h-2.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                  <div className="h-full rounded-full" style={{ width: `${Math.round((z / zTotal) * 100)}%`, backgroundColor: ZONE_COLORS[i] }} />
                 </div>
-              );
-            })}
+                <span className="w-14 text-right text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>{Math.round(z / 60)} min</span>
+              </div>
+            ))}
           </div>
-        </div>
+        )}
+      </Block>
+      <Block title="Effort" Icon={TrendingUp} color={C.effort} cells={[
+        ...cell(g.trainingLoad, TrendingUp, 'Charge', String(Math.round(g.trainingLoad ?? 0))),
+        ...cell(g.aerobicTE, Activity, 'Effet aérobie', (g.aerobicTE ?? 0).toFixed(1)),
+        ...cell(g.anaerobicTE, Zap, 'Effet anaérobie', (g.anaerobicTE ?? 0).toFixed(1)),
+        ...cell(g.bodyBattery, BatteryMedium, 'Body Battery', `${(g.bodyBattery ?? 0) > 0 ? '+' : ''}${Math.round(g.bodyBattery ?? 0)}`),
+      ]} />
+      <Block title="Énergie" Icon={Flame} color={C.energy} cells={[
+        ...cell(g.calories, Flame, 'Calories', `${Math.round(g.calories ?? 0)} kcal`),
+        ...cell(g.intensityMin, Timer, 'Min. intenses', String(Math.round(g.intensityMin ?? 0))),
+      ]} />
+    </>
+  );
+}
+
+/** En-tête de la feuille : date, titre, lieu (on peut le tirer pour fermer) */
+function WorkoutHeader({ w, source }: { w: HevyWorkout; source?: string }) {
+  const location = w.garmin?.location ?? w.watch?.location;
+  return (
+    <div className="px-5 pb-1">
+      <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+        {format(parseISO(w.start_time), "EEEE d MMM yyyy 'à' HH:mm", { locale: fr })}{source ? ` · ${source}` : ''}
+      </p>
+      <h2 className="mt-1 text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>{w.title}</h2>
+      {location && (
+        <p className="mt-1 flex items-center gap-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
+          <MapPin size={14} /> {location}
+        </p>
       )}
     </div>
   );
@@ -131,31 +161,19 @@ function WorkoutDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
 
   return (
     <div className="px-5 pb-10">
-      <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-        {format(parseISO(w.start_time), "EEEE d MMM yyyy 'à' HH:mm", { locale: fr })}
-      </p>
-      <h2 className="mt-1 text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>{w.title}</h2>
-      {w.description && <p className="mt-2 text-[15px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>{w.description}</p>}
+      {w.description && <p className="mt-1 text-[15px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>{w.description}</p>}
 
-      <div className="mt-4 grid grid-cols-3 gap-2">
-        {[
-          { l: 'Temps', v: `${st.minutes} min` },
-          st.km ? { l: 'Distance', v: `${st.km} km` } : st.volume ? { l: 'Volume', v: `${st.volume.toLocaleString('fr-FR')} kg` } : { l: 'Réps', v: String(st.reps) },
-          { l: 'Séries', v: String(st.sets) },
-        ].map(x => (
-          <div key={x.l}>
-            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{x.l}</p>
-            <p className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>{x.v}</p>
-          </div>
-        ))}
-      </div>
+      <Block title="Résumé" Icon={Dumbbell} color={C.summary} cells={[
+        { Icon: Timer, label: 'Temps', value: formatMinutes(st.minutes) },
+        st.volume ? { Icon: Weight, label: 'Volume', value: `${st.volume.toLocaleString('fr-FR')} kg` } : { Icon: Repeat, label: 'Réps', value: String(st.reps) },
+        { Icon: Layers, label: 'Séries', value: String(st.sets) },
+      ]} />
 
-      {w.watch && <WatchSection g={w.watch} title="Montre Garmin" />}
+      {w.watch && <WatchBlocks g={w.watch} />}
 
       {split.length > 0 && (
-        <div className="mt-6">
-          <h3 className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>Split musculaire</h3>
-          <div className="mt-2 space-y-2.5">
+        <Block title="Split musculaire" Icon={BicepsFlexed} color={C.muscle}>
+          <div className="mt-3 space-y-2.5">
             {shownSplit.map(m => (
               <div key={m.g}>
                 <p className="text-sm" style={{ color: 'var(--text-primary)' }}>{m.g}</p>
@@ -171,7 +189,7 @@ function WorkoutDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
               {allMuscles ? 'Voir moins' : `Voir ${split.length - 3} de plus`}
             </button>
           )}
-        </div>
+        </Block>
       )}
 
       <div className="mt-6 flex items-center justify-between">
@@ -188,15 +206,15 @@ function WorkoutDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
           const showSuperset = e.superset_id != null && prev?.superset_id !== e.superset_id;
           let n = 0;
           return (
-            <div key={`${e.index}-${e.exercise_template_id}`}>
+            <div key={`${e.index}-${e.exercise_template_id}-${i}`}>
               {showSuperset && (
                 <span className="mb-2 inline-block rounded-md px-2 py-0.5 text-xs font-semibold text-white" style={{ backgroundColor: '#A855F7' }}>
                   Superset
                 </span>
               )}
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-sm font-bold"
-                  style={{ backgroundColor: 'var(--bg-secondary)', color: accent }}>
+                <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+                  style={{ backgroundColor: accent }}>
                   {e.title.charAt(0).toUpperCase()}
                 </div>
                 <p className="text-[17px] font-semibold" style={{ color: accent }}>{e.title}</p>
@@ -230,42 +248,32 @@ function WorkoutDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
   );
 }
 
-function pace(sec: number, meters: number) {
+function paceOf(sec: number, meters: number) {
   if (!meters) return '—';
   const p = sec / (meters / 1000);
   return `${Math.floor(p / 60)}:${String(Math.round(p % 60)).padStart(2, '0')} /km`;
 }
 
-/** Activité Garmin : résumé (distance, allure, cardio…) */
+/** Activité Garmin (course, vélo…) : résumé, cardio, effort, foulée, énergie */
 function GarminDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
   const g = w.garmin!;
   const km = (g.distance ?? 0) / 1000;
-  const moving = g.movingDuration ?? g.duration;
   const isRun = /run|walk|hik|trail/.test(g.type);
-  const cells = [
-    { l: 'Distance', v: km ? `${km.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km` : '—' },
-    { l: 'Durée', v: formatMinutes(Math.round(g.duration / 60)) },
-    isRun ? { l: 'Allure', v: pace(moving, g.distance ?? 0) }
-      : { l: 'Vitesse', v: g.avgSpeed ? `${(g.avgSpeed * 3.6).toFixed(1)} km/h` : '—' },
-    ...(g.elevationGain ? [{ l: 'Dénivelé +', v: `${Math.round(g.elevationGain)} m` }] : []),
-    ...(g.avgCadence ? [{ l: 'Cadence', v: `${Math.round(g.avgCadence)} pas/min` }] : []),
-  ];
   return (
     <div className="px-5 pb-10">
-      <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-        {format(parseISO(w.start_time), "EEEE d MMM yyyy 'à' HH:mm", { locale: fr })} · Garmin
-      </p>
-      <h2 className="mt-1 text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>{w.title}</h2>
-      {w.description && <p className="mt-2 text-[15px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>{w.description}</p>}
-      <div className="mt-4 grid grid-cols-3 gap-x-2 gap-y-4">
-        {cells.map(c => (
-          <div key={c.l}>
-            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{c.l}</p>
-            <p className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>{c.v}</p>
-          </div>
-        ))}
-      </div>
-      <WatchSection g={g} />
+      {w.description && <p className="mt-1 text-[15px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>{w.description}</p>}
+      <Block title="Résumé" Icon={isRun ? Route : Gauge} color={C.summary} cells={[
+        ...cell(km, Route, 'Distance', `${km.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km`),
+        { Icon: Timer, label: 'Durée', value: formatMinutes(Math.round(g.duration / 60)) },
+        ...(isRun ? cell(km, Gauge, 'Allure moy.', paceOf(g.duration, g.distance ?? 0))
+          : cell(g.avgSpeed, Gauge, 'Vitesse moy.', `${((g.avgSpeed ?? 0) * 3.6).toFixed(1)} km/h`)),
+      ]} />
+      <WatchBlocks g={g} />
+      <Block title={isRun ? 'Foulée et terrain' : 'Terrain'} Icon={Footprints} color={C.stride} cells={[
+        ...cell(g.avgCadence, Footprints, 'Cadence', `${Math.round(g.avgCadence ?? 0)} pas/min`),
+        ...cell(g.elevationGain, Mountain, 'Dénivelé +', `${Math.round(g.elevationGain ?? 0)} m`),
+        ...cell(g.maxSpeed && isRun, Gauge, 'Allure max', g.maxSpeed ? paceOf(1000 / g.maxSpeed, 1000) : '—'),
+      ]} />
       <a href={`https://connect.garmin.com/modern/activity/${w.id.replace(/^g-/, '')}`} target="_blank" rel="noreferrer"
         className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
         style={{ backgroundColor: 'var(--bg-secondary)', color: accent }}>
@@ -275,27 +283,31 @@ function GarminDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
   );
 }
 
-export function SessionSheet({ session, onClose }: { session: Session | null; onClose: () => void }) {
+/** Feuille (A) : une séance prévue (session) ou une activité faite (workout) */
+export function SessionSheet({ session, workout, onClose }: { session?: Session | null; workout?: HevyWorkout | null; onClose: () => void }) {
   const accent = useAppStore(s => s.settings.accentColor);
+  const w = workout ?? session?.workout ?? null;
   const meta = sportMeta(session?.type);
+  const open = !!(w || session);
+  const header = w ? <WorkoutHeader w={w} source={w.garmin ? 'Garmin' : undefined} />
+    : session ? (
+      <div className="flex items-center gap-3 px-5 pb-1">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl" style={{ backgroundColor: `${accent}26` }}>
+          <meta.Icon size={24} color={accent} />
+        </div>
+        <div>
+          <h2 className="text-[22px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>{session.task?.title ?? meta.title}</h2>
+          <p className="text-sm first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>
+            {session.plannedDate && format(parseISO(session.plannedDate), 'EEEE d MMMM', { locale: fr })}
+          </p>
+        </div>
+      </div>
+    ) : null;
   return (
-    <BottomSheet open={!!session} onClose={onClose}>
-      {session?.workout ? (session.workout.garmin ? <GarminDetail w={session.workout} accent={accent} /> : <WorkoutDetail w={session.workout} accent={accent} />) : session && (
+    <BottomSheet open={open} onClose={onClose} header={header}>
+      {w ? (w.garmin ? <GarminDetail w={w} accent={accent} /> : <WorkoutDetail w={w} accent={accent} />) : session && (
         <div className="px-5 pb-10">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl" style={{ backgroundColor: `${accent}26` }}>
-              <meta.Icon size={24} color={accent} />
-            </div>
-            <div>
-              <h2 className="text-[22px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
-                {session.task?.title ?? meta.title}
-              </h2>
-              <p className="text-sm capitalize" style={{ color: 'var(--text-secondary)' }}>
-                {session.plannedDate && format(parseISO(session.plannedDate), 'EEEE d MMMM', { locale: fr })}
-              </p>
-            </div>
-          </div>
-          <div className="mt-5 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <div className="mt-4 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <p className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Séance pas encore faite</p>
             <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
               {session.task?.date && session.task.startTime
@@ -303,12 +315,9 @@ export function SessionSheet({ session, onClose }: { session: Session | null; on
                 : "Elle n'a pas encore d'horaire dans l'agenda."}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => { onClose(); planSession(session); }}
+          <button type="button" onClick={() => { onClose(); planSession(session); }}
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold text-white"
-            style={{ backgroundColor: accent }}
-          >
+            style={{ backgroundColor: accent }}>
             <CalendarPlus size={18} />
             {session.task?.startTime ? 'Modifier la planification' : 'Appuyer pour planifier'}
           </button>

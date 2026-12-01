@@ -24,6 +24,7 @@ export interface HevyWorkout {
   garmin?: {
     type: string; distance: number | null; duration: number; movingDuration: number | null;
     avgHr: number | null; maxHr: number | null; calories: number | null; elevationGain: number | null; avgSpeed: number | null;
+    location?: string | null;
     hrZones?: number[] | null; aerobicTE?: number | null; anaerobicTE?: number | null; trainingLoad?: number | null;
     bodyBattery?: number | null; intensityMin?: number | null; avgCadence?: number | null; maxSpeed?: number | null; avgRespiration?: number | null;
   };
@@ -39,20 +40,21 @@ const k = {
   plan: (space: string) => `planneros:sport:plan:${space}`,
 };
 
-export interface HevyTemplate { primary: string | null; secondary: string[] }
+export interface HevyTemplate { primary: string | null; secondary: string[]; type?: string | null; equipment?: string | null }
 
 /** Groupes musculaires des exercices (pour le « split musculaire ») */
 async function ensureTemplates(space: string, apiKey: string, workouts: HevyWorkout[]) {
   const store = getStore();
   const known = await store.hashGetAll<HevyTemplate>(k.templates(space));
   const missing = [...new Set(workouts.flatMap(w => w.exercises.map(e => e.exercise_template_id)))]
-    .filter(id => id && !known[id]).slice(0, 25);
+    .filter(id => id && (!known[id] || known[id].type === undefined)).slice(0, 25);
   const found: Record<string, HevyTemplate> = {};
   await Promise.all(missing.map(async id => {
     try {
-      const r = await hevy<{ primary_muscle_group?: string; secondary_muscle_groups?: string[] } & { exercise_template?: { primary_muscle_group?: string; secondary_muscle_groups?: string[] } }>(apiKey, `/exercise_templates/${id}`);
+      type T = { primary_muscle_group?: string; secondary_muscle_groups?: string[]; type?: string; equipment?: string };
+      const r = await hevy<T & { exercise_template?: T }>(apiKey, `/exercise_templates/${id}`);
       const t = r.exercise_template ?? r;
-      found[id] = { primary: t.primary_muscle_group ?? null, secondary: t.secondary_muscle_groups ?? [] };
+      found[id] = { primary: t.primary_muscle_group ?? null, secondary: t.secondary_muscle_groups ?? [], type: t.type ?? null, equipment: t.equipment ?? null };
     } catch { /* exercice inconnu : ignoré */ }
   }));
   await store.hashSet(k.templates(space), found);

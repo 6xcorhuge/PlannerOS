@@ -6,7 +6,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
-import { GLANCE_GROUPS, GLANCE_TILES, tileById, type GlanceCtx } from '@/sport/glance';
+import { GLANCE_TILES, GROUPS, tileById, type GlanceCtx } from '@/sport/glance';
+import { GlanceTileView } from './GlanceTile';
 import { useHaptics } from '@/hooks/useHaptics';
 
 const MAX_SHOWN = 30;
@@ -17,20 +18,6 @@ interface Press {
   armed: boolean; timer: number | null; el: HTMLElement; pointerId: number;
 }
 type Target = { kind: 'bench' } | { kind: 'shown'; index: number } | null;
-
-function Tile({ id, ctx, dim, ring, bench }: { id: string; ctx: GlanceCtx; dim?: boolean; ring?: string; bench?: boolean }) {
-  const t = tileById(id);
-  if (!t) return null;
-  return (
-    <div className="h-full rounded-2xl p-3 select-none" style={{
-      backgroundColor: bench ? 'var(--bg-secondary)' : 'var(--bg-card)', opacity: dim ? 0.3 : 1,
-      boxShadow: ring ? `inset 3px 0 0 ${ring}` : undefined, WebkitUserSelect: 'none', WebkitTouchCallout: 'none',
-    }}>
-      <p className="truncate text-[11px] uppercase font-semibold" style={{ color: 'var(--text-secondary)' }}>{t.label}</p>
-      <p className="text-lg font-bold mt-0.5 truncate" style={{ color: 'var(--text-primary)' }}>{t.value(ctx)}</p>
-    </div>
-  );
-}
 
 export function GlanceEditor({ open, onClose, ctx }: { open: boolean; onClose: () => void; ctx: GlanceCtx }) {
   const { accent, code } = useAppStore(useShallow(s => ({ accent: s.settings.accentColor, code: s.settings.syncCode })));
@@ -147,20 +134,27 @@ export function GlanceEditor({ open, onClose, ctx }: { open: boolean; onClose: (
 
           <div className="flex-1 overflow-y-auto scroll-touch">
             <div className="px-4">
-              <div ref={gridRef} className="grid min-h-[84px] grid-cols-3 gap-2">
-                {shown.length === 0 && !drag && (
-                  <div className="col-span-3 flex h-[76px] items-center justify-center rounded-2xl text-sm"
-                    style={{ border: '1.5px dashed var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                    Touche une tuile du banc pour l'ajouter
-                  </div>
-                )}
-                {shown.map(id => (
-                  <div key={id} ref={el => { if (el) tileRefs.current.set(id, el); else tileRefs.current.delete(id); }}
-                    className="h-[76px]" style={{ touchAction: drag ? 'none' : 'pan-y' }} {...handlers(id, 'shown')}>
-                    <Tile id={id} ctx={ctx} dim={drag?.id === id} ring={insertBefore === id ? accent : undefined} />
+              <div ref={gridRef}>
+                {[{ title: 'Toujours visibles', from: 0, to: 3 }, { title: 'Dans « Voir plus »', from: 3, to: MAX_SHOWN }].map(sec => (
+                  <div key={sec.title} className="mb-3">
+                    <p className="pb-2 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>{sec.title}</p>
+                    <div className="grid min-h-[72px] grid-cols-3 gap-2">
+                      {shown.slice(sec.from, sec.to).map(id => (
+                        <div key={id} ref={el => { if (el) tileRefs.current.set(id, el); else tileRefs.current.delete(id); }}
+                          style={{ touchAction: drag ? 'none' : 'pan-y' }} {...handlers(id, 'shown')}>
+                          <GlanceTileView id={id} ctx={ctx} dim={drag?.id === id} ring={insertBefore === id ? accent : undefined} />
+                        </div>
+                      ))}
+                      {sec.from === 3 && insertAtEnd && <div className="h-[72px] rounded-2xl" style={{ border: `1.5px dashed ${accent}` }} />}
+                      {shown.slice(sec.from, sec.to).length === 0 && !drag && (
+                        <div className="col-span-3 flex h-[72px] items-center justify-center rounded-2xl text-xs"
+                          style={{ border: '1.5px dashed var(--border-subtle)', color: 'var(--text-secondary)' }}>
+                          Touche une tuile du banc pour l'ajouter
+                        </div>
+                      )}
+                    </div>
                   </div>
                 ))}
-                {insertAtEnd && <div className="h-[76px] rounded-2xl" style={{ border: `1.5px dashed ${accent}` }} />}
               </div>
             </div>
 
@@ -171,16 +165,18 @@ export function GlanceEditor({ open, onClose, ctx }: { open: boolean; onClose: (
                 boxShadow: target?.kind === 'bench' ? `inset 0 0 0 2px ${accent}` : undefined,
               }}>
               <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Banc</p>
-              {GLANCE_GROUPS.map(group => {
-                const list = GLANCE_TILES.filter(t => t.group === group && !shown.includes(t.id));
+              {GROUPS.map(group => {
+                const list = GLANCE_TILES.filter(t => t.group === group.id && !shown.includes(t.id));
                 if (!list.length) return null;
                 return (
-                  <div key={group} className="mt-3">
-                    <p className="pb-2 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>{group}</p>
+                  <div key={group.id} className="mt-3">
+                    <p className="flex items-center gap-1.5 pb-2 text-xs font-semibold uppercase" style={{ color: group.color }}>
+                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: group.color }} />{group.label}
+                    </p>
                     <div className="grid grid-cols-3 gap-2">
                       {list.map(t => (
-                        <div key={t.id} className="h-[76px]" style={{ touchAction: drag ? 'none' : 'pan-y' }} {...handlers(t.id, 'bench')}>
-                          <Tile id={t.id} ctx={ctx} bench dim={drag?.id === t.id} />
+                        <div key={t.id} style={{ touchAction: drag ? 'none' : 'pan-y' }} {...handlers(t.id, 'bench')}>
+                          <GlanceTileView id={t.id} ctx={ctx} bench dim={drag?.id === t.id} />
                         </div>
                       ))}
                     </div>
@@ -199,7 +195,7 @@ export function GlanceEditor({ open, onClose, ctx }: { open: boolean; onClose: (
               left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w, height: drag.h,
               transform: 'scale(1.06)', filter: 'drop-shadow(0 10px 20px rgba(0,0,0,0.45))',
             }}>
-              <Tile id={drag.id} ctx={ctx} />
+              <GlanceTileView id={drag.id} ctx={ctx} />
             </div>
           )}
         </motion.div>

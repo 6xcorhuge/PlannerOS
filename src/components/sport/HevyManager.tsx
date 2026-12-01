@@ -6,6 +6,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
 import { getTasksForDate, timeToMinutes, toLocalDateStr } from '@/lib/dateUtils';
 import { callHevy, isSportTask, workoutDate } from '@/sport/hevy';
+import { buildExercises, progressMessages } from '@/sport/progress';
 import type { TaskItem } from '@/types';
 
 const PERIODIC_MS = 5 * 60_000;
@@ -41,6 +42,27 @@ export function HevyManager() {
     document.addEventListener('visibilitychange', run);
     return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', run); };
   }, [syncCode, connected, pull]);
+
+  // Messages de progrès : chaque nouvelle séance est comparée à la précédente du même exercice
+  useEffect(() => {
+    if (!workouts.length) return;
+    const st = useSportStore.getState();
+    const ids = workouts.map(w => w.id);
+    if (st.seen === null) {
+      // Premier passage : on ne rejoue pas tout l'historique
+      st.addMessages([], ids);
+      return;
+    }
+    const fresh = workouts.filter(w => !st.seen!.includes(w.id));
+    if (!fresh.length) return;
+    const exercises = buildExercises(workouts, st.templates);
+    // Seulement les séances récentes (un import d'historique ne déclenche pas de messages)
+    const recent = fresh.filter(w => Date.now() - Date.parse(w.end_time) < 3 * 86_400_000);
+    const msgs = recent.flatMap(w => progressMessages(exercises, w.id).map(m => ({
+      id: `${w.id}-${m.exerciseKey}`, at: Date.parse(w.end_time) || Date.now(), text: m.text, exerciseKey: m.exerciseKey, read: false,
+    })));
+    st.addMessages(msgs, [...new Set([...st.seen, ...ids])]);
+  }, [workouts]);
 
   // Lien avec l'agenda : chaque séance récente coche la tâche sport la plus proche du même jour
   useEffect(() => {

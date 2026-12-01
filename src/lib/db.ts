@@ -51,7 +51,7 @@ class RoutineDB extends Dexie {
   settings!: Table<AppSettings & { id: number }>;
   deletions!: Table<TaskDeletion>;
   /** Séances importées de Hevy */
-  workouts!: Table<import('@/sport/hevy').HevyWorkout>;
+  workouts!: Table<import('@/sport/hevy').StoredWorkout, string>;
 
   constructor() {
     super('RoutineDB');

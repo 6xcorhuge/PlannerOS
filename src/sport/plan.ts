@@ -17,10 +17,17 @@ export interface SportPlan {
   glance: string[];
   /** Version des tuiles par défaut déjà ajoutées */
   glanceV?: number;
+  /** Activités regroupées en une seule */
+  groups?: Record<string, WorkoutGroup>;
+  /** Regroupements proposés puis refusés */
+  groupNo?: string[];
   updatedAt: number;
 }
 
-export const emptyPlan = (): SportPlan => ({ days: {}, since: toLocalDateStr(), matches: {}, glance: ['sleep', 'runKm'], glanceV: 2, updatedAt: 0 });
+export interface WorkoutGroup { title: string; members: string[]; createdAt: number }
+
+export const DEFAULT_GLANCE = ['sessionsWeek', 'durationWeek', 'runKmWeek', 'setsWeek', 'sleepAvg'];
+export const emptyPlan = (): SportPlan => ({ days: {}, since: toLocalDateStr(), matches: {}, glance: [...DEFAULT_GLANCE], glanceV: 3, updatedAt: 0 });
 
 export type DayState = 'done' | 'planned' | 'missed' | 'moved' | 'none';
 
@@ -41,8 +48,16 @@ export interface Session {
 export const weekDates = (weekStart: Date) => Array.from({ length: 7 }, (_, i) => toLocalDateStr(addDays(weekStart, i)));
 export const mondayOf = (d: Date) => startOfWeek(d, { weekStartsOn: 1 });
 
+/** Le planning compte depuis le lundi de la semaine où il a été créé */
+const sinceCache = new Map<string, string>();
+export function planStart(plan: SportPlan) {
+  let v = sinceCache.get(plan.since);
+  if (!v) { v = toLocalDateStr(mondayOf(parseISO(plan.since))); sinceCache.set(plan.since, v); }
+  return v;
+}
+
 export function isPlannedDate(plan: SportPlan, date: string) {
-  return date >= plan.since && !!plan.days[String(parseISO(date).getDay())];
+  return date >= planStart(plan) && !!plan.days[String(parseISO(date).getDay())];
 }
 
 /** Tâche de l'agenda liée à une séance prévue : planifiée exprès, sinon tâche sport de ce jour */
@@ -89,6 +104,10 @@ const GARMIN_TYPES: [RegExp, SportType][] = [
 ];
 
 export function inferType(w: HevyWorkout, fallback?: SportType): SportType {
+  if (w.members?.length) {
+    const types = w.members.map(m => inferType(m));
+    return types.find(t => t === 'street' || t === 'gym') ?? types[0];
+  }
   if (w.garmin) return GARMIN_TYPES.find(([re]) => re.test(w.garmin!.type))?.[1] ?? 'other';
   const t = w.title.toLowerCase();
   if (/street|calisth|traction|pull/.test(t)) return 'street';
@@ -138,7 +157,7 @@ export function pendingMatches(plan: SportPlan, workouts: HevyWorkout[], tasks: 
   const sorted = [...workouts].sort((a, b) => a.start_time.localeCompare(b.start_time));
   for (const w of sorted) {
     const d = workoutDate(w);
-    if (w.id in matches || isPlannedDate(plan, d) || d < plan.since || d < minDate) continue;
+    if (w.id in matches || isPlannedDate(plan, d) || d < planStart(plan) || d < minDate) continue;
     if (!Object.keys(plan.days).length) continue;
     const covered = assignWorkouts({ ...plan, matches }, workouts).byPlanned;
     // Séance replanifiée exprès ce jour-là : rattachement automatique

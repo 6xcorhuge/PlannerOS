@@ -8,7 +8,7 @@ export interface HevySet {
   distance_meters: number | null; duration_seconds: number | null; rpe: number | null;
 }
 export interface HevyExercise { index: number; title: string; notes: string | null; exercise_template_id: string; superset_id?: number | null; sets: HevySet[] }
-export interface HevyTemplate { primary: string | null; secondary: string[] }
+export interface HevyTemplate { primary: string | null; secondary: string[]; type?: string | null; equipment?: string | null }
 export interface HevyWorkout {
   id: string; title: string; description: string | null;
   start_time: string; end_time: string; updated_at: string; exercises: HevyExercise[];
@@ -16,6 +16,8 @@ export interface HevyWorkout {
   garmin?: GarminSummary;
   /** Séance Hevy : données de la montre Garmin enregistrées au même moment */
   watch?: GarminSummary;
+  /** Activités regroupées en une seule (enchaînées à quelques minutes d'écart) */
+  members?: HevyWorkout[];
 }
 export interface HealthDay {
   sleepSec?: number; sleepScore?: number; hrv?: number; restingHr?: number; steps?: number;
@@ -24,6 +26,7 @@ export interface HealthDay {
 export interface GarminSummary {
   type: string; distance: number | null; duration: number; movingDuration: number | null;
   avgHr: number | null; maxHr: number | null; calories: number | null; elevationGain: number | null; avgSpeed: number | null;
+  location?: string | null;
   hrZones?: number[] | null; aerobicTE?: number | null; anaerobicTE?: number | null; trainingLoad?: number | null;
   bodyBattery?: number | null; intensityMin?: number | null; avgCadence?: number | null; maxSpeed?: number | null; avgRespiration?: number | null;
 }
@@ -53,7 +56,15 @@ export const durationMin = (w: HevyWorkout) =>
 
 const workSets = (e: HevyExercise) => e.sets.filter(s => s.type !== 'warmup');
 
-export function workoutStats(w: HevyWorkout) {
+export function workoutStats(w: HevyWorkout): { sets: number; reps: number; volume: number; km: number; minutes: number; exercises: number } {
+  if (w.members?.length) {
+    const parts = w.members.map(workoutStats);
+    const sum = (f: (p: typeof parts[number]) => number) => parts.reduce((a, p) => a + f(p), 0);
+    return {
+      sets: sum(p => p.sets), reps: sum(p => p.reps), volume: sum(p => p.volume),
+      km: Math.round(sum(p => p.km) * 10) / 10, minutes: durationMin(w), exercises: sum(p => p.exercises),
+    };
+  }
   let sets = 0, reps = 0, volume = 0, meters = 0;
   for (const e of w.exercises) for (const s of workSets(e)) {
     sets++;
@@ -121,3 +132,6 @@ export function mergeWatch(raw: HevyWorkout[], watch: HevyWorkout[], now = Date.
   for (const g of watch) if (!used.has(g.id) && now - Date.parse(g.end_time) > 6 * 3600_000) result.push(g);
   return result.sort((a, b) => b.start_time.localeCompare(a.start_time));
 }
+
+/** Forme enregistrée en base locale (sans les regroupements, calculés à la volée) */
+export type StoredWorkout = Omit<HevyWorkout, 'members' | 'exercises'> & { exercises: HevyExercise[] };
