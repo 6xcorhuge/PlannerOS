@@ -16,6 +16,15 @@ import { ActivityLine } from './ActivityLine';
 
 const FLAME = '#FF9F0A';
 const GREY = '#8E8E93';
+/** Teinte (0-360) d'une couleur #rrggbb */
+function hue(hex: string) {
+  const n = parseInt(hex.replace('#', '').slice(0, 6), 16);
+  const r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (!d) return -1;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
 const hatch = (c: string) => `repeating-linear-gradient(135deg, ${c}66 0 2px, transparent 2px 5px)`;
 
 export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
@@ -43,6 +52,9 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
     const { byPlanned } = assignWorkouts(plan, units);
     return new Set([...byPlanned.entries()].filter(([d, w]) => workoutDate(w) === d).map(([d]) => d));
   }, [plan, units]);
+  // Séances hors puzzle : couleur d'accent ; si elle ressemble trop à l'orange de la flamme, version plus claire
+  const h = hue(accent);
+  const extraColor = h >= 15 && h <= 60 ? `color-mix(in srgb, ${accent} 45%, #FFFFFF)` : accent;
   const states = useMemo(() => dayStates(plan, units, weeks.flat(), today), [plan, units, weeks, today]);
   const fl = useMemo(() => flame(units, today), [units, today]);
   const record = useMemo(() => flameRecord(workouts), [workouts]);
@@ -105,7 +117,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
                 {days.map(d => {
                   const inMonth = isSameMonth(parseISO(d), month);
                   const st = states[d] ?? 'none';
-                  const circle = st === 'done' ? { backgroundColor: pieceDays.has(d) ? FLAME : accent, color: '#FFFFFF' }
+                  const circle = st === 'done' ? { backgroundColor: pieceDays.has(d) ? FLAME : extraColor, color: pieceDays.has(d) || extraColor === accent ? '#FFFFFF' : '#1C1C1E' }
                     : st === 'planned' ? { boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'missed' ? { backgroundImage: hatch(accent), boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'moved' ? { backgroundImage: hatch(GREY), boxShadow: `inset 0 0 0 1.5px ${GREY}99` }
