@@ -71,7 +71,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
   );
 
   return (
-    <BottomSheet open={open} onClose={() => { setPicked(null); onClose(); }} header={header}>
+    <BottomSheet open={open} onClose={() => { setPicked(null); onClose(); }} header={header} height="85dvh" fixed>
       <div className="px-5 pb-10">
         <div className="flex items-center justify-between py-2">
           <button type="button" aria-label="Mois précédent" onClick={() => { setPicked(null); setMonth(m => addMonths(m, -1)); }}
