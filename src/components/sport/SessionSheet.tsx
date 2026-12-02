@@ -13,6 +13,7 @@ import { sportMeta } from '@/sport/icons';
 import { MUSCLE_GROUPS } from '@/sport/progress';
 import type { Session } from '@/sport/plan';
 import { BottomSheet } from './BottomSheet';
+import { ExerciseThumb } from './ExerciseThumb';
 import { openHevy, planSession } from './sportActions';
 
 
@@ -169,6 +170,20 @@ function WorkoutDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
         { Icon: Layers, label: 'Séries', value: String(st.sets) },
       ]} />
 
+      {/* Photos et vidéos de la séance (ajoutées dans Hevy) */}
+      {!!w.media?.length && (
+        <div className={`no-scrollbar mt-6 flex gap-2 overflow-x-auto scroll-touch ${w.media.length > 1 ? '-mx-5 px-5' : ''}`}>
+          {w.media.map(m => (
+            <div key={m.url} className="flex-shrink-0 overflow-hidden rounded-2xl"
+              style={{ width: w.media!.length > 1 ? '80%' : '100%', backgroundColor: 'var(--bg-secondary)' }}>
+              {m.type === 'video'
+                ? <video src={m.url} poster={m.thumbnail_url ?? undefined} controls playsInline preload="none" className="max-h-[420px] w-full object-cover" />
+                : <img src={m.url} alt="" loading="lazy" className="max-h-[420px] w-full object-cover" />}
+            </div>
+          ))}
+        </div>
+      )}
+
       {w.watch && <WatchBlocks g={w.watch} />}
 
       {split.length > 0 && (
@@ -213,10 +228,7 @@ function WorkoutDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
                 </span>
               )}
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
-                  style={{ backgroundColor: accent }}>
-                  {e.title.charAt(0).toUpperCase()}
-                </div>
+                <ExerciseThumb title={e.title} thumb={templates[e.exercise_template_id]?.thumb} accent={accent} />
                 <p className="text-[17px] font-semibold" style={{ color: accent }}>{e.title}</p>
               </div>
               {e.notes && (

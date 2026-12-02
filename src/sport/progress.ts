@@ -71,6 +71,8 @@ export const MAIN_METRIC: Record<ExKind, string> = { reps: 'totalReps', weight: 
 export interface ExPoint { date: string; start: string; workoutId: string; values: Record<string, number> }
 export interface ExerciseInfo {
   key: string; title: string; category: ExCategory; kind: ExKind; muscle: string | null; points: ExPoint[];
+  /** Image de l'exercice fournie par Hevy */
+  thumb?: string | null;
 }
 
 function kindOf(e: HevyExercise, t?: HevyTemplate): ExKind {
@@ -129,7 +131,7 @@ export function buildExercises(workouts: HevyWorkout[], templates: Record<string
       const key = e.exercise_template_id || e.title;
       const info = map.get(key) ?? {
         key, title: e.title, kind, category: (kind === 'weight' ? 'gym' : 'street') as ExCategory,
-        muscle: t?.primary ? MUSCLE_GROUPS[t.primary] ?? 'Autre' : null, points: [],
+        muscle: t?.primary ? MUSCLE_GROUPS[t.primary] ?? 'Autre' : null, points: [], thumb: t?.thumb ?? null,
       };
       info.title = e.title;
       info.points.push({ date, start: w.start_time, workoutId: w.id, values: exerciseValues(e, info.kind) });

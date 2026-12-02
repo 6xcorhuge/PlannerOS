@@ -8,7 +8,7 @@ export interface HevySet {
   distance_meters: number | null; duration_seconds: number | null; rpe: number | null;
 }
 export interface HevyExercise { index: number; title: string; notes: string | null; exercise_template_id: string; superset_id?: number | null; sets: HevySet[] }
-export interface HevyTemplate { primary: string | null; secondary: string[]; type?: string | null; equipment?: string | null }
+export interface HevyTemplate { primary: string | null; secondary: string[]; type?: string | null; equipment?: string | null; thumb?: string | null }
 export interface HevyWorkout {
   id: string; title: string; description: string | null;
   start_time: string; end_time: string; updated_at: string; exercises: HevyExercise[];
@@ -18,6 +18,8 @@ export interface HevyWorkout {
   watch?: GarminSummary;
   /** Activités regroupées en une seule (enchaînées à quelques minutes d'écart) */
   members?: HevyWorkout[];
+  /** Photos et vidéos ajoutées à la séance dans Hevy */
+  media?: { type: string; url: string; thumbnail_url?: string | null }[];
 }
 export interface HealthDay {
   sleepSec?: number; sleepScore?: number; hrv?: number; restingHr?: number; steps?: number;

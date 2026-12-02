@@ -12,16 +12,15 @@ import {
   type ExCategory, type ExerciseInfo, type Period,
 } from '@/sport/progress';
 import { BottomSheet } from './BottomSheet';
+import { ExerciseThumb } from './ExerciseThumb';
 
 const GREEN = '#30D158';
 const RED = '#F27979';
 
 function ExIcon({ ex, accent, size = 40 }: { ex: ExerciseInfo; accent: string; size?: number }) {
   return (
-    <div className="flex flex-shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
-      style={{ width: size, height: size, backgroundColor: accent }}>
-      {ex.kind === 'run' ? <RunnerIcon size={size * 0.5} color="#FFFFFF" /> : ex.title.charAt(0).toUpperCase()}
-    </div>
+    <ExerciseThumb title={ex.title} thumb={ex.thumb} accent={accent} size={size}
+      fallback={ex.kind === 'run' ? <RunnerIcon size={size * 0.5} color="#FFFFFF" /> : undefined} />
   );
 }
 

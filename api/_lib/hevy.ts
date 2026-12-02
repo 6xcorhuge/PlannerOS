@@ -29,8 +29,11 @@ export interface HevyWorkout {
     bodyBattery?: number | null; intensityMin?: number | null; avgCadence?: number | null; maxSpeed?: number | null; avgRespiration?: number | null;
   };
   exercises: { index: number; title: string; notes: string | null; exercise_template_id: string; superset_id?: number | null; sets: HevySet[] }[];
+  media?: { type: string; url: string; thumbnail_url?: string | null }[];
 }
-interface HevyAccount { apiKey: string; token: string; since: string; connectedAt: number; userName?: string }
+interface HevyAccount { apiKey: string; token: string; since: string; connectedAt: number; userName?: string; schema?: number }
+/** Version du format des séances : une version plus récente réimporte tout (ex. photos ajoutées) */
+const SCHEMA = 2;
 
 const k = {
   account: (space: string) => `planneros:hevy:acct:${space}`,
@@ -40,21 +43,21 @@ const k = {
   plan: (space: string) => `planneros:sport:plan:${space}`,
 };
 
-export interface HevyTemplate { primary: string | null; secondary: string[]; type?: string | null; equipment?: string | null }
+export interface HevyTemplate { primary: string | null; secondary: string[]; type?: string | null; equipment?: string | null; thumb?: string | null }
 
 /** Groupes musculaires des exercices (pour le « split musculaire ») */
 async function ensureTemplates(space: string, apiKey: string, workouts: HevyWorkout[]) {
   const store = getStore();
   const known = await store.hashGetAll<HevyTemplate>(k.templates(space));
   const missing = [...new Set(workouts.flatMap(w => w.exercises.map(e => e.exercise_template_id)))]
-    .filter(id => id && (!known[id] || known[id].type === undefined)).slice(0, 25);
+    .filter(id => id && (!known[id] || known[id].thumb === undefined)).slice(0, 40);
   const found: Record<string, HevyTemplate> = {};
   await Promise.all(missing.map(async id => {
     try {
-      type T = { primary_muscle_group?: string; secondary_muscle_groups?: string[]; type?: string; equipment?: string };
+      type T = { primary_muscle_group?: string; secondary_muscle_groups?: string[]; type?: string; equipment?: string; thumbnail_url?: string | null };
       const r = await hevy<T & { exercise_template?: T }>(apiKey, `/exercise_templates/${id}`);
       const t = r.exercise_template ?? r;
-      found[id] = { primary: t.primary_muscle_group ?? null, secondary: t.secondary_muscle_groups ?? [], type: t.type ?? null, equipment: t.equipment ?? null };
+      found[id] = { primary: t.primary_muscle_group ?? null, secondary: t.secondary_muscle_groups ?? [], type: t.type ?? null, equipment: t.equipment ?? null, thumb: t.thumbnail_url ?? null };
     } catch { /* exercice inconnu : ignoré */ }
   }));
   await store.hashSet(k.templates(space), found);
@@ -98,6 +101,7 @@ function slim(w: HevyWorkout): HevyWorkout {
   return {
     id: w.id, title: w.title, description: w.description ?? null,
     start_time: w.start_time, end_time: w.end_time, updated_at: w.updated_at,
+    media: (w.media ?? []).filter(m => m?.url).map(m => ({ type: m.type, url: m.url, thumbnail_url: m.thumbnail_url ?? null })),
     exercises: (w.exercises ?? []).map(e => ({
       index: e.index, title: e.title, notes: e.notes ?? null, exercise_template_id: e.exercise_template_id, superset_id: e.superset_id ?? null,
       sets: (e.sets ?? []).map(s => ({
@@ -108,23 +112,28 @@ function slim(w: HevyWorkout): HevyWorkout {
   };
 }
 
-export async function connect(space: string, apiKey: string, webhookBase: string) {
-  const store = getStore();
-  const info = await hevy<{ data?: { name?: string } }>(apiKey, '/user/info');
-
-  // Historique complet (10 séances par page, maximum de l'API)
+/** Historique complet (10 séances par page, maximum de l'API) */
+async function fetchAll(apiKey: string) {
   const all: Record<string, HevyWorkout> = {};
   for (let page = 1; page <= 100; page++) {
     const r = await hevy<{ page_count: number; workouts: HevyWorkout[] }>(apiKey, `/workouts?page=${page}&pageSize=10`);
     for (const w of r.workouts ?? []) all[w.id] = slim(w);
     if (page >= (r.page_count ?? 1)) break;
   }
+  return all;
+}
+
+export async function connect(space: string, apiKey: string, webhookBase: string) {
+  const store = getStore();
+  const info = await hevy<{ data?: { name?: string } }>(apiKey, '/user/info');
+
+  const all = await fetchAll(apiKey);
 
   const old = await store.kvGet<HevyAccount>(k.account(space));
   if (old?.token) await store.kvDel(k.token(old.token));
   const token = randomBytes(24).toString('base64url');
   const account: HevyAccount = {
-    apiKey, token, since: new Date().toISOString(), connectedAt: Date.now(), userName: info?.data?.name,
+    apiKey, token, since: new Date().toISOString(), connectedAt: Date.now(), userName: info?.data?.name, schema: SCHEMA,
   };
   await store.kvSet(k.account(space), account);
   await store.kvSet(k.token(token), space);
@@ -163,6 +172,15 @@ export async function pull(space: string) {
   const acct = await store.kvGet<HevyAccount>(k.account(space));
   if (!acct) return { connected: false as const };
   const startedAt = new Date().toISOString();
+  if ((acct.schema ?? 1) < SCHEMA) {
+    // Format plus récent : on réimporte tout l'historique une fois
+    const all = await fetchAll(acct.apiKey);
+    await store.kvDel(k.workouts(space));
+    await store.hashSet(k.workouts(space), all);
+    await ensureTemplates(space, acct.apiKey, Object.values(all)).catch(() => undefined);
+    await store.kvSet(k.account(space), { ...acct, since: startedAt, schema: SCHEMA });
+    return { connected: true as const, changed: Object.keys(all).length };
+  }
   const updated: Record<string, HevyWorkout> = {};
   const deleted: string[] = [];
   for (let page = 1; page <= 20; page++) {
