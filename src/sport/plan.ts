@@ -196,3 +196,11 @@ export function flameRecord(workouts: HevyWorkout[]) {
   }
   return best;
 }
+
+/** Pièces du puzzle d'une semaine : une par jour prévu ; elle est gagnée dès qu'une séance couvre ce jour */
+export function weekPieces(plan: SportPlan, units: HevyWorkout[], dates: string[]) {
+  const { byPlanned } = assignWorkouts(plan, units);
+  const planned = dates.filter(d => isPlannedDate(plan, d));
+  const done = planned.filter(d => byPlanned.has(d));
+  return { planned, done, count: done.length, total: planned.length };
+}

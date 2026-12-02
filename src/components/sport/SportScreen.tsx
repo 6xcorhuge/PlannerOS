@@ -2,7 +2,7 @@
 // les séances (prévues, faites, manquées, regroupées) et les statistiques par exercice.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, Check, ChevronDown, Flame, Pencil, RefreshCw, X } from 'lucide-react';
+import { Bell, Check, ChevronDown, Flame, Pencil, Puzzle, RefreshCw, X } from 'lucide-react';
 import { addWeeks, differenceInCalendarWeeks, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
@@ -11,7 +11,7 @@ import { useSportStore } from '@/sport/useSportStore';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import {
-  dayStates, flame, inferType, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
+  dayStates, flame, inferType, weekPieces, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
   type WorkoutGroup,
 } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
@@ -209,6 +209,9 @@ export function SportScreen() {
   const plannedCount = sessions.filter(s => s.kind === 'planned').length;
   const sessionsDone = sessions.filter(s => s.state === 'done').length;
   const fl = useMemo(() => flame(units, today), [units, today]);
+  // Puzzle : une pièce par jour prévu, gagnée dès qu'une séance le couvre
+  const shownPieces = useMemo(() => weekPieces(plan, units, dates), [plan, units, dKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pieces = useMemo(() => weekPieces(plan, units, weekDates(mondayOf(new Date()))), [plan, units]);
   const { auto, question } = useMemo(() => pendingMatches(plan, units, tasks, today), [plan, units, tasks, today]);
   const suggestions = useMemo(() => groupSuggestions(workouts, plan.groups, plan.groupNo, today), [workouts, plan.groups, plan.groupNo, today]);
   const exercises = useMemo(() => buildExercises(workouts, templates), [workouts, templates]);
@@ -345,6 +348,15 @@ export function SportScreen() {
         <div className="flex items-center justify-between mb-2">
           {header}
           <div className="flex items-center gap-2">
+            {pieces.total > 0 && (
+              <div className="flex h-9 items-center gap-1 rounded-full px-3" style={{ backgroundColor: 'var(--bg-secondary)' }}
+                aria-label={`Puzzle : ${pieces.count} pièce${pieces.count > 1 ? 's' : ''} sur ${pieces.total}`}>
+                <Puzzle size={17} color={FLAME} fill={pieces.count === pieces.total ? FLAME : 'none'} />
+                <span className="text-[15px] font-bold tabular-nums" style={{ color: pieces.count ? FLAME : 'var(--text-secondary)' }}>
+                  {pieces.count}/{pieces.total}
+                </span>
+              </div>
+            )}
             <button type="button" className="flex h-9 items-center gap-1 rounded-full px-3"
               aria-label={`Flamme : ${fl.count} semaine${fl.count > 1 ? 's' : ''}`}
               onClick={() => { vibrateLight(); setCalendarOpen(true); }}
@@ -373,7 +385,7 @@ export function SportScreen() {
           weekOffset,
           onWeekOffsetChange: o => { vibrateLight(); setWeekOffset(o); },
           states,
-          planned: Object.fromEntries(dates.map(d => [d, isPlannedDate(plan, d)])),
+          planned: Object.fromEntries(shownPieces.planned.map(d => [d, shownPieces.done.includes(d) ? 'done' : 'todo'])),
           onPress: () => { vibrateLight(); setPlanOpen(true); },
         }} />
       </div>

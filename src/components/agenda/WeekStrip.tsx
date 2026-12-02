@@ -14,8 +14,8 @@ export interface SportStripProps {
   weekOffset: number;
   onWeekOffsetChange: (offset: number) => void;
   states: Record<string, DayState>;
-  /** Jours où une séance est prévue : petit point orange dessous */
-  planned: Record<string, boolean>;
+  /** Jours où une séance est prévue : petite pièce de puzzle dessous, pleine quand la séance est faite */
+  planned: Record<string, 'todo' | 'done'>;
   onPress: () => void;
 }
 
@@ -147,7 +147,9 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
                     style={{ backgroundColor: color }}
                   />
                 ))}
-                {sport?.planned[dateStr] && <Puzzle size={11} strokeWidth={2.4} color="#FF9F0A" aria-label="Séance prévue" />}
+                {sport?.planned[dateStr] && <Puzzle size={11} strokeWidth={2.4} color="#FF9F0A"
+                  fill={sport.planned[dateStr] === 'done' ? '#FF9F0A' : 'none'}
+                  aria-label={sport.planned[dateStr] === 'done' ? 'Pièce gagnée' : 'Séance prévue'} />}
                 {taskColors.length === 0 && !sport?.planned[dateStr] && (
                   <div className="h-1.5 w-1.5 rounded-full opacity-0" />
                 )}
