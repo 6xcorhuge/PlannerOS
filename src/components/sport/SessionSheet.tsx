@@ -1,5 +1,6 @@
 // Feuille (A) d'une séance : détail façon Hevy si elle est faite, sinon invitation à la planifier.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity, BatteryMedium, BicepsFlexed, CalendarPlus, Dumbbell, ExternalLink, FileText, Flame, Footprints, Gauge, Heart,
   HeartPulse, Layers, MapPin, Mountain, Repeat, Route, Timer, TrendingUp, Weight, Wind, Zap, type LucideIcon,
@@ -15,6 +16,7 @@ import type { Session } from '@/sport/plan';
 import { BottomSheet } from './BottomSheet';
 import { ExerciseThumb } from './ExerciseThumb';
 import { openHevy, planSession } from './sportActions';
+import { SearchActivities } from './SearchActivities';
 
 
 function muscleSplit(w: HevyWorkout, templates: Record<string, HevyTemplate>) {
@@ -153,7 +155,7 @@ function WorkoutHeader({ w, source }: { w: HevyWorkout; source?: string }) {
   );
 }
 
-function WorkoutDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
+function WorkoutDetail({ w, accent, onExercise }: { w: HevyWorkout; accent: string; onExercise?: (key: string) => void }) {
   const templates = useSportStore(s => s.templates);
   const [allMuscles, setAllMuscles] = useState(false);
   const st = workoutStats(w);
@@ -227,10 +229,12 @@ function WorkoutDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
                   Superset
                 </span>
               )}
-              <div className="flex items-center gap-3">
+              <button type="button" onClick={() => onExercise?.(e.exercise_template_id || e.title)}
+                className="flex w-full items-center gap-3 text-left" aria-label={`Statistiques : ${e.title}`}>
                 <ExerciseThumb title={e.title} thumb={templates[e.exercise_template_id]?.thumb} accent={accent} />
-                <p className="text-[17px] font-semibold" style={{ color: accent }}>{e.title}</p>
-              </div>
+                <p className="flex-1 text-[17px] font-semibold" style={{ color: accent }}>{e.title}</p>
+                <TrendingUp size={16} style={{ color: 'var(--text-secondary)' }} />
+              </button>
               {e.notes && (
                 <p className="mt-2 flex items-start gap-2 text-sm" style={{ color: 'var(--text-secondary)' }}>
                   <FileText size={15} className="mt-0.5 flex-shrink-0" /> {e.notes}
@@ -295,13 +299,46 @@ function GarminDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
   );
 }
 
-/** Feuille (A) : une séance prévue (session) ou une activité faite (workout) */
-export function SessionSheet({ session, workout, onClose }: { session?: Session | null; workout?: HevyWorkout | null; onClose: () => void }) {
+/** Indicateur « 2/3 » d'une séance regroupée */
+function PagerDots({ index, total, accent, onPick }: { index: number; total: number; accent: string; onPick: (i: number) => void }) {
+  return (
+    <div className="flex items-center justify-center gap-2 px-5 pb-2" onPointerDown={e => e.stopPropagation()}>
+      {Array.from({ length: total }, (_, i) => (
+        <button key={i} type="button" aria-label={`Activité ${i + 1}`} onClick={() => onPick(i)}
+          className="h-2 rounded-full transition-all" style={{ width: i === index ? 18 : 8, backgroundColor: i === index ? accent : 'var(--text-secondary)', opacity: i === index ? 1 : 0.4 }} />
+      ))}
+      <span className="ml-1 text-xs font-semibold tabular-nums" style={{ color: 'var(--text-secondary)' }}>{index + 1}/{total}</span>
+    </div>
+  );
+}
+
+/** Feuille (A) : une séance prévue (session) ou une activité faite (workout).
+ *  pager : les activités d'une séance regroupée, qu'on fait défiler d'un glissement latéral. */
+export function SessionSheet({ session, workout, pager, onClose, onExercise }: {
+  session?: Session | null; workout?: HevyWorkout | null; pager?: HevyWorkout[] | null; onClose: () => void;
+  onExercise?: (key: string) => void;
+}) {
   const accent = useAppStore(s => s.settings.accentColor);
-  const w = workout ?? session?.workout ?? null;
+  const pages = pager && pager.length > 1 ? pager : null;
+  const [index, setIndex] = useState(0);
+  const [dir, setDir] = useState(0);
+  useEffect(() => {
+    setIndex(pages && workout ? Math.max(0, pages.findIndex(p => p.id === workout.id)) : 0);
+  }, [workout?.id, pages?.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const go = (i: number) => {
+    if (!pages || i < 0 || i >= pages.length || i === index) return;
+    setDir(i > index ? 1 : -1);
+    setIndex(i);
+  };
+  const w = pages ? pages[Math.min(index, pages.length - 1)] : workout ?? session?.workout ?? null;
   const meta = sportMeta(session?.type);
   const open = !!(w || session);
-  const header = w ? <WorkoutHeader w={w} source={w.garmin ? 'Garmin' : undefined} />
+  const header = w ? (
+    <div>
+      {pages && <PagerDots index={index} total={pages.length} accent={accent} onPick={go} />}
+      <WorkoutHeader w={w} source={w.garmin ? 'Garmin' : undefined} />
+    </div>
+  )
     : session ? (
       <div className="flex items-center gap-3 px-5 pb-1">
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl" style={{ backgroundColor: `${accent}26` }}>
@@ -315,9 +352,25 @@ export function SessionSheet({ session, workout, onClose }: { session?: Session 
         </div>
       </div>
     ) : null;
+  const detail = (x: HevyWorkout) => (x.garmin ? <GarminDetail w={x} accent={accent} /> : <WorkoutDetail w={x} accent={accent} onExercise={onExercise} />);
   return (
     <BottomSheet open={open} onClose={onClose} header={header}>
-      {w ? (w.garmin ? <GarminDetail w={w} accent={accent} /> : <WorkoutDetail w={w} accent={accent} />) : session && (
+      {w ? (pages ? (
+        <div className="overflow-hidden">
+          <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+            <motion.div key={w.id} custom={dir}
+              variants={{ enter: (d: number) => ({ x: d * 320, opacity: 0 }), center: { x: 0, opacity: 1 }, exit: (d: number) => ({ x: -d * 320, opacity: 0 }) }}
+              initial="enter" animate="center" exit="exit" transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+              drag="x" dragDirectionLock dragConstraints={{ left: 0, right: 0 }} dragElastic={0.25}
+              onDragEnd={(_, info) => {
+                if (info.offset.x < -60 || info.velocity.x < -400) go(index + 1);
+                else if (info.offset.x > 60 || info.velocity.x > 400) go(index - 1);
+              }}>
+              {detail(w)}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      ) : detail(w)) : session && (
         <div className="px-5 pb-10">
           <div className="mt-4 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <p className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Séance pas encore faite</p>
@@ -338,6 +391,7 @@ export function SessionSheet({ session, workout, onClose }: { session?: Session 
             style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
             <ExternalLink size={18} /> Ouvrir Hevy
           </button>
+          {session.plannedDate && <SearchActivities key={session.key} session={session} onDone={onClose} />}
         </div>
       )}
     </BottomSheet>

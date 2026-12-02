@@ -1,5 +1,6 @@
 // État de la synchronisation : Hevy, Garmin Connect → PlannerOS, montre → Garmin Connect.
-import { AlertCircle, CheckCircle2, Dumbbell, Loader2, RefreshCw, Watch } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Dumbbell, ExternalLink, Loader2, RefreshCw, Watch } from 'lucide-react';
+import { openGarminConnect } from './sportActions';
 import { format, formatDistanceToNowStrict, isToday, isYesterday, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
@@ -84,6 +85,11 @@ export function SyncSheet({ open, onClose }: { open: boolean; onClose: () => voi
               <p className="mt-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
                 S'il manque une activité, ouvre l'app Garmin Connect sur ton téléphone pour que la montre se synchronise.
               </p>
+              <button type="button" onClick={openGarminConnect}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold"
+                style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>
+                <ExternalLink size={16} /> Ouvrir Garmin Connect
+              </button>
             </div>
           </>
         )}

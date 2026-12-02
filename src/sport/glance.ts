@@ -7,7 +7,7 @@ import {
   TrendingUp, Trophy, Weight, Wind, Zap, type LucideIcon,
 } from 'lucide-react';
 import { formatMinutes, workoutDate, workoutStats, type HealthDay, type HevyWorkout } from './hevy';
-import { flameRecord } from './plan';
+import { flameRecord, type SportPlan } from './plan';
 
 export interface GlanceCtx {
   /** Activités de la semaine affichée (une par activité, même regroupées) */
@@ -22,6 +22,7 @@ export interface GlanceCtx {
   dates: string[];
   health: Record<string, HealthDay>;
   regularity: number | null;
+  plan: SportPlan;
 }
 
 export type GlanceGroup = 'general' | 'strength' | 'run' | 'recovery';
@@ -69,7 +70,7 @@ export const GLANCE_TILES: GlanceTile[] = [
   { id: 'activeDays', group: 'general', Icon: CalendarDays, label: 'Jours actifs', period: 'semaine', value: c => `${new Set(c.week.map(workoutDate)).size}/7` },
   { id: 'sessionsMonth', group: 'general', Icon: CalendarRange, label: 'Séances', period: 'mois en cours', value: c => String(c.unitsAll.filter(w => workoutDate(w).startsWith(month(c))).length) },
   { id: 'sessionsTotal', group: 'general', Icon: History, label: 'Séances', period: 'depuis le début', value: c => String(c.unitsAll.length) },
-  { id: 'bestFlame', group: 'general', Icon: Flame, label: 'Flamme max', period: "semaines d'affilée", value: c => String(flameRecord(c.all)) },
+  { id: 'bestFlame', group: 'general', Icon: Flame, label: 'Flamme max', period: "semaines d'affilée", value: c => String(flameRecord(c.plan, c.unitsAll, c.today)) },
   { id: 'lastSession', group: 'general', Icon: Clock, label: 'Dernière', period: 'séance', value: c => {
     const last = [...c.all].sort((a, b) => b.start_time.localeCompare(a.start_time))[0];
     if (!last) return NONE;

@@ -30,7 +30,16 @@ function withDefaults(stored: Partial<SportPlan>): SportPlan {
 export interface SyncSource { at: number | null; healthAt?: number | null; error: string | null; tried: number }
 const SRC_KEY = 'planneros:sport:sources';
 
-export interface SportMessage { id: string; at: number; text: string; exerciseKey: string; read: boolean }
+export interface SportMessage {
+  id: string; at: number; text: string; exerciseKey: string; read: boolean;
+  /** progrès d'un exercice, activité reçue (en attente), synthèse de l'IA */
+  kind?: 'progress' | 'pending' | 'ai';
+  workoutId?: string;
+  title?: string;
+}
+
+/** Célébration en cours (flamme) après l'ajout d'une séance */
+export interface Celebration { unitIds: string[]; at: number }
 const MSG_KEY = 'planneros:sport:messages';
 const SEEN_KEY = 'planneros:sport:seen';
 
@@ -52,6 +61,10 @@ interface SportState {
   messages: SportMessage[];
   /** Dernière synchro réussie et dernière erreur, par source */
   sources: { hevy?: SyncSource; garmin?: SyncSource };
+  celebration: Celebration | null;
+  celebrate: (c: Celebration | null) => void;
+  updateMessage: (id: string, patch: Partial<SportMessage>) => void;
+  removeMessages: (ids: string[]) => void;
   /** Séances déjà analysées pour les messages de progrès (null = jamais) */
   seen: string[] | null;
   addMessages: (msgs: SportMessage[], seen: string[]) => void;
@@ -85,6 +98,18 @@ export const useSportStore = create<SportState>((set, get) => ({
   focusDate: null,
   messages: readJson<SportMessage[]>(MSG_KEY, []),
   sources: readJson<SportState['sources']>(SRC_KEY, {}),
+  celebration: null,
+  celebrate: (c) => set({ celebration: c }),
+  updateMessage: (id, patch) => {
+    const messages = get().messages.map(m => (m.id === id ? { ...m, ...patch } : m));
+    localStorage.setItem(MSG_KEY, JSON.stringify(messages));
+    set({ messages });
+  },
+  removeMessages: (ids) => {
+    const messages = get().messages.filter(m => !ids.includes(m.id));
+    localStorage.setItem(MSG_KEY, JSON.stringify(messages));
+    set({ messages });
+  },
   seen: readJson<string[] | null>(SEEN_KEY, null),
 
   addMessages: (msgs, seen) => {

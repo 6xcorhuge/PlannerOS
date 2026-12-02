@@ -37,3 +37,10 @@ export function openHevy() {
   window.addEventListener('pagehide', () => window.clearTimeout(t), { once: true });
   window.location.href = 'hevy://';
 }
+
+export const GARMIN_CONNECT_URL = 'https://connect.garmin.com/modern/';
+
+/** Ouvre Garmin Connect (l'app si elle est installée, sinon le site) pour forcer la synchro de la montre */
+export function openGarminConnect() {
+  window.open(GARMIN_CONNECT_URL, '_blank', 'noopener');
+}

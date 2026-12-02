@@ -16,7 +16,10 @@ import {
 } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
 import { GROUPS, tileById, type GlanceCtx } from '@/sport/glance';
-import { applyGroups, groupKey, groupSuggestions, type GroupSuggestion } from '@/sport/groups';
+import { groupKey, groupSuggestions, type GroupSuggestion } from '@/sport/groups';
+import { useUnits } from '@/sport/useUnits';
+import { validateActivities } from '@/sport/actions';
+import type { SportMessage } from '@/sport/useSportStore';
 import { buildExercises } from '@/sport/progress';
 import { useHaptics } from '@/hooks/useHaptics';
 import { WeekStrip } from '@/components/agenda/WeekStrip';
@@ -33,6 +36,9 @@ import { SyncSheet } from './SyncSheet';
 import { SwipeToGroupRow } from './SwipeToGroupRow';
 import { BottomSheet } from './BottomSheet';
 import { planSession } from './sportActions';
+import { FlameCalendar } from './FlameCalendar';
+import { FlameCelebration } from './FlameCelebration';
+import { PendingSheet } from './PendingSheet';
 
 const GREEN = '#30D158';
 const RED = '#F27979';
@@ -69,6 +75,28 @@ function DoneRow({ w, onOpen, selected }: { w: HevyWorkout; onOpen?: () => void;
         </span>
       )}
     </Tag>
+  );
+}
+
+/** Activité reçue pas encore ajoutée : bordure pointillée, badge « En attente » */
+function PendingRow({ w, onOpen }: { w: HevyWorkout; onOpen: () => void }) {
+  const meta = sportMeta(inferType(w));
+  return (
+    <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 rounded-2xl p-4 text-left"
+      style={{ backgroundColor: 'var(--bg-card)', border: `1.5px dashed ${FLAME}99` }}>
+      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${FLAME}1F` }}>
+        <meta.Icon size={20} color={FLAME} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{w.title || meta.title}</p>
+        <p className="mt-0.5 truncate text-xs first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>
+          {shortDay(workoutDate(w))} · {format(parseISO(w.start_time), 'HH:mm')}{km(w)}
+        </p>
+      </div>
+      <span className="flex-shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ backgroundColor: `${FLAME}26`, color: FLAME }}>
+        En attente
+      </span>
+    </button>
   );
 }
 
@@ -192,18 +220,25 @@ export function SportScreen() {
   const [undo, setUndo] = useState<{ gid: string; group: WorkoutGroup; key: number } | null>(null);
   const [exerciseKey, setExerciseKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pager, setPager] = useState<HevyWorkout[] | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState<HevyWorkout | null>(null);
+  const celebrating = useSportStore(s => !!s.celebration);
+  const openUnit = (w: HevyWorkout, members?: HevyWorkout[]) => { setPager(members ?? null); setOpenWorkout(w); };
 
-  // Une séance regroupée compte pour une seule séance partout (compteur, flamme, ronds des jours)
-  const units = useMemo(() => applyGroups(workouts, plan.groups), [workouts, plan.groups]);
+  // Une séance regroupée compte pour une seule séance partout (compteur, flamme, ronds des jours).
+  // Les activités en attente ne comptent pas encore.
+  const { units, pending } = useUnits();
   const weekStart = mondayOf(addWeeks(new Date(), weekOffset));
   const dates = weekDates(weekStart);
   const dKey = dates.join();
   const states = useMemo(() => dayStates(plan, units, dates, today), [plan, units, dKey, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const sessions = useMemo(() => weekSessions(plan, units, tasks, dates, today), [plan, units, tasks, dKey, today]); // eslint-disable-line react-hooks/exhaustive-deps
-  const weekWorkouts = workouts.filter(w => dates.includes(workoutDate(w)));
+  const weekWorkouts = workouts.filter(w => dates.includes(workoutDate(w)) && !pending.some(p => p.id === w.id));
+  const weekPending = pending.filter(w => dates.includes(workoutDate(w)));
   const plannedCount = sessions.filter(s => s.kind === 'planned').length;
   const sessionsDone = sessions.filter(s => s.state === 'done').length;
-  const fl = useMemo(() => flame(units, today), [units, today]);
+  const fl = useMemo(() => flame(plan, units, today), [plan, units, today]);
   const { auto, question } = useMemo(() => pendingMatches(plan, units, tasks, today), [plan, units, tasks, today]);
   const suggestions = useMemo(() => groupSuggestions(workouts, plan.groups, plan.groupNo, today), [workouts, plan.groups, plan.groupNo, today]);
   const exercises = useMemo(() => buildExercises(workouts, templates), [workouts, templates]);
@@ -221,7 +256,7 @@ export function SportScreen() {
     setWeekOffset(differenceInCalendarWeeks(parseISO(focusDate), new Date(), { weekStartsOn: 1 }));
     const list = weekSessions(plan, units, tasks, weekDates(mondayOf(parseISO(focusDate))), today);
     const s = list.find(x => x.plannedDate === focusDate) ?? list.find(x => x.workout && workoutDate(x.workout) === focusDate);
-    if (s?.workout?.members) setOpenWorkout(s.workout.members[0]);
+    if (s?.workout?.members) openUnit(s.workout.members[0], s.workout.members);
     else if (s) setOpenKey(s.key);
     setFocusDate(null);
   }, [focusDate]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -240,7 +275,7 @@ export function SportScreen() {
     }
     return due ? done / due : null;
   }, [plan, units, tasks, today]);
-  const ctx: GlanceCtx = { week: weekWorkouts, all: workouts, sessionsDone, plannedCount, unitsAll: units, today, dates, health, regularity };
+  const ctx: GlanceCtx = { week: weekWorkouts, all: workouts, sessionsDone, plannedCount, unitsAll: units, today, dates, health, regularity, plan };
 
   const weekLabel = weekOffset === 0 ? 'Cette semaine' : weekOffset === -1 ? 'La semaine dernière'
     : weekOffset === 1 ? 'La semaine prochaine' : `Semaine du ${format(weekStart, 'd MMM', { locale: fr })}`;
@@ -248,7 +283,27 @@ export function SportScreen() {
   const answer = (yes: boolean) => {
     if (!question) return;
     vibrateLight();
+    if (question.bonus) {
+      // Dimanche : utiliser une séance en plus pour compléter le puzzle
+      updatePlan({
+        bonusAsked: [...new Set([...(plan.bonusAsked ?? []), question.week!])],
+        ...(yes ? { matches: { ...plan.matches, [question.workout.id]: question.target } } : {}),
+      }, code);
+      if (yes) useSportStore.getState().celebrate({ unitIds: [question.workout.id], at: Date.now() });
+      return;
+    }
     updatePlan({ matches: { ...plan.matches, [question.workout.id]: yes ? question.target : null } }, code);
+  };
+  const openMessage = (m: SportMessage) => {
+    if (m.kind === 'pending') {
+      const w = workouts.find(x => x.id === m.workoutId);
+      if (w && pending.some(p => p.id === w.id)) { setNotifOpen(false); setPendingOpen(w); }
+      else if (w) { setNotifOpen(false); openUnit(w); }
+      return;
+    }
+    if (m.kind === 'ai') return;
+    setNotifOpen(false);
+    setExerciseKey(m.exerciseKey);
   };
 
   // Titre proposé pour un regroupement : celui de la séance prévue ce jour-là
@@ -340,12 +395,13 @@ export function SportScreen() {
         <div className="flex items-center justify-between mb-2">
           {header}
           <div className="flex items-center gap-2">
-            <div className="flex h-9 items-center gap-1 rounded-full px-3"
+            <button type="button" className="flex h-9 items-center gap-1 rounded-full px-3"
               aria-label={`Flamme : ${fl.count} semaine${fl.count > 1 ? 's' : ''}`}
+              onClick={() => { vibrateLight(); setCalendarOpen(true); }}
               style={{ backgroundColor: 'var(--bg-secondary)' }}>
               <Flame size={17} color={fl.lit ? FLAME : 'var(--text-secondary)'} fill={fl.lit ? FLAME : 'none'} />
               <span className="text-[15px] font-bold tabular-nums" style={{ color: fl.lit ? FLAME : 'var(--text-secondary)' }}>{fl.count}</span>
-            </div>
+            </button>
             <button type="button" aria-label="Notifications" onClick={() => { vibrateLight(); setNotifOpen(true); }}
               className="relative flex h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
               <Bell size={16} style={{ color: 'var(--text-primary)' }} />
@@ -406,6 +462,9 @@ export function SportScreen() {
 
         {/* Séances */}
         <div className="space-y-2">
+          {!selecting && weekPending.map(w => (
+            <PendingRow key={w.id} w={w} onOpen={() => { vibrateLight(); setPendingOpen(w); }} />
+          ))}
           {sessions.length ? sessions.map(s => {
             const w = s.workout;
             if (selecting) {
@@ -419,11 +478,11 @@ export function SportScreen() {
                 </div>
               );
             }
-            if (w?.members) return <GroupRow key={s.key} w={w} onOpenMember={setOpenWorkout} onUngroup={() => ungroup(w.id)} />;
+            if (w?.members) return <GroupRow key={s.key} w={w} onOpenMember={m => openUnit(m, w.members)} onUngroup={() => ungroup(w.id)} />;
             if (w) return (
               <SwipeToGroupRow key={s.key} id={w.id} openId={swipeId} setOpenId={setSwipeId} color={accent}
                 onTrigger={() => { vibrateMedium(); setSelecting({ anchor: w, ids: [w.id] }); }}
-                onTap={() => { vibrateLight(); setOpenWorkout(w); }}>
+                onTap={() => { vibrateLight(); openUnit(w); }}>
                 <DoneRow w={w} />
               </SwipeToGroupRow>
             );
@@ -442,14 +501,25 @@ export function SportScreen() {
         <ExerciseStats exercises={exercises} openKey={exerciseKey} onOpen={setExerciseKey} />
       </div>
 
-      <SessionSheet session={openWorkout ? null : openSession} workout={openWorkout}
-        onClose={() => { setOpenKey(null); setOpenWorkout(null); }} />
+      <SessionSheet session={openWorkout ? null : openSession} workout={openWorkout} pager={pager}
+        onClose={() => { setOpenKey(null); setOpenWorkout(null); setPager(null); }}
+        onExercise={key => { vibrateLight(); setExerciseKey(key); }} />
+      <FlameCalendar open={calendarOpen} onClose={() => setCalendarOpen(false)}
+        onOpenWorkout={(w, members) => openUnit(w, members)}
+        onOpenSession={s => {
+          if (!s.plannedDate) return;
+          setWeekOffset(differenceInCalendarWeeks(parseISO(s.plannedDate), new Date(), { weekStartsOn: 1 }));
+          if (s.state === 'missed') planSession(s); else setOpenKey(s.key);
+        }} />
+      <PendingSheet workout={pendingOpen} onClose={() => setPendingOpen(null)}
+        onView={w => { setPendingOpen(null); openUnit(w); }} />
+      <FlameCelebration />
       <PlanSheet open={planOpen} onClose={() => setPlanOpen(false)} />
       <GlanceEditor open={editorOpen} onClose={() => setEditorOpen(false)} ctx={ctx} />
       <NotificationsSheet open={notifOpen} onClose={() => setNotifOpen(false)}
         suggestions={suggestions} defaultTitle={defaultTitle} onAccept={acceptGroup} onRefuse={refuseGroups}
         messages={messages} onClearMessages={clearMessages}
-        onOpenExercise={key => { setNotifOpen(false); setExerciseKey(key); }}
+        onOpenMessage={openMessage}
         onTab={t => { if (t === 'messages') markRead(); }} />
       <SyncSheet open={syncOpen} onClose={() => setSyncOpen(false)} />
 
@@ -493,7 +563,7 @@ export function SportScreen() {
           </motion.div>
         )}
       </AnimatePresence>
-      <MatchDialog question={planOpen || openKey || openWorkout || editorOpen || notifOpen || syncOpen || selecting ? null : question} onAnswer={answer} />
+      <MatchDialog question={planOpen || openKey || openWorkout || editorOpen || notifOpen || syncOpen || selecting || calendarOpen || pendingOpen || celebrating ? null : question} onAnswer={answer} />
     </div>
   );
 }
