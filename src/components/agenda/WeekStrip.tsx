@@ -20,6 +20,8 @@ export interface SportStripProps {
 }
 
 const GREY = '#8E8E93';
+/** Couleur des séances dans l'onglet Sport (même orange que la flamme) */
+const SPORT = '#FF9F0A';
 const hatch = (c: string) => `repeating-linear-gradient(135deg, ${c}66 0 2px, transparent 2px 5px)`;
 
 export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
@@ -92,9 +94,9 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
           const accent = settings.accentColor;
           const circle = !sport
             ? { backgroundColor: isSelected ? accent : 'transparent' }
-            : state === 'done' ? { backgroundColor: accent }
-            : state === 'planned' ? { boxShadow: `inset 0 0 0 2px ${accent}` }
-            : state === 'missed' ? { backgroundImage: hatch(accent), boxShadow: `inset 0 0 0 2px ${accent}` }
+            : state === 'done' ? { backgroundColor: SPORT }
+            : state === 'planned' ? { boxShadow: `inset 0 0 0 2px ${SPORT}` }
+            : state === 'missed' ? { backgroundImage: hatch(SPORT), boxShadow: `inset 0 0 0 2px ${SPORT}` }
             : state === 'moved' ? { backgroundImage: hatch(GREY), boxShadow: `inset 0 0 0 1.5px ${GREY}99` }
             : {};
           const filled = isSelected || state === 'done';
@@ -147,7 +149,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
                     style={{ backgroundColor: color }}
                   />
                 ))}
-                {sport?.planned[dateStr] && <div className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: '#FF9F0A' }} />}
+                {sport?.planned[dateStr] && <div className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: SPORT }} />}
                 {taskColors.length === 0 && !sport?.planned[dateStr] && (
                   <div className="h-1.5 w-1.5 rounded-full opacity-0" />
                 )}
