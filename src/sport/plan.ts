@@ -21,10 +21,6 @@ export interface SportPlan {
   groups?: Record<string, WorkoutGroup>;
   /** Regroupements proposés puis refusés */
   groupNo?: string[];
-  /** Activités reçues pas encore ajoutées : id → heure de détection (ajout automatique 2 h après) */
-  pending?: Record<string, number>;
-  /** Semaines (lundi) où l'on a déjà proposé de compléter le puzzle avec une séance en plus */
-  bonusAsked?: string[];
   updatedAt: number;
 }
 
@@ -80,8 +76,6 @@ export function assignWorkouts(plan: SportPlan, workouts: HevyWorkout[]) {
   const sorted = [...workouts].sort((a, b) => a.start_time.localeCompare(b.start_time));
   for (const w of sorted) {
     const d = workoutDate(w);
-    // null : activité enregistrée « hors séance » ; une date : rattachée à une autre séance
-    if (plan.matches[w.id] !== undefined && plan.matches[w.id] !== d) continue;
     if (isPlannedDate(plan, d) && !byPlanned.has(d)) { byPlanned.set(d, w); used.add(w.id); }
   }
   for (const w of sorted) {
@@ -96,10 +90,9 @@ export function dayStates(plan: SportPlan, workouts: HevyWorkout[], dates: strin
   const workoutDays = new Set(workouts.map(workoutDate));
   const out: Record<string, DayState> = {};
   for (const d of dates) {
-    const planned = isPlannedDate(plan, d);
-    if (planned && byPlanned.has(d)) out[d] = workoutDate(byPlanned.get(d)!) === d ? 'done' : 'moved';
-    else if (workoutDays.has(d) && !planned) out[d] = 'done';
-    else if (!planned) out[d] = 'none';
+    if (workoutDays.has(d)) out[d] = 'done';
+    else if (!isPlannedDate(plan, d)) out[d] = 'none';
+    else if (byPlanned.has(d)) out[d] = 'moved';
     else out[d] = d < today ? 'missed' : 'planned';
   }
   return out;
@@ -148,111 +141,58 @@ export function weekSessions(plan: SportPlan, workouts: HevyWorkout[], tasks: Ta
   return sessions.sort((a, b) => a.sortDate.localeCompare(b.sortDate));
 }
 
-export interface MatchQuestion { workout: HevyWorkout; target: string; missed: boolean; bonus?: boolean; week?: string }
+export interface MatchQuestion { workout: HevyWorkout; target: string; missed: boolean }
 
 const LOOKBACK_DAYS = 14;
 
-/** Délai avant qu'une activité reçue soit ajoutée automatiquement */
-export const PENDING_MS = 2 * 3600_000;
-export const isPending = (plan: SportPlan, id: string, now = Date.now()) => {
-  const t = plan.pending?.[id];
-  return t !== undefined && now - t < PENDING_MS;
-};
-
-/** Une vraie séance : au moins 300 kcal ou 45 min */
-export function isSubstantial(w: HevyWorkout) {
-  const g = w.garmin ?? w.watch;
-  const minutes = (Date.parse(w.end_time) - Date.parse(w.start_time)) / 60000;
-  return (g?.calories ?? 0) >= 300 || minutes >= 45;
-}
-
-/** Pièces du puzzle d'une semaine : une par jour prévu couvert par une séance */
-export function weekPieces(plan: SportPlan, units: HevyWorkout[], monday: string) {
-  const dates = weekDates(parseISO(monday));
-  const planned = dates.filter(d => isPlannedDate(plan, d));
-  const { byPlanned } = assignWorkouts(plan, units);
-  const done = planned.filter(d => byPlanned.has(d));
-  return { planned, done, total: planned.length, count: done.length };
-}
-
-/** Semaine en feu : toutes les séances prévues faites (avant le planning : au moins une séance) */
-export function weekLit(plan: SportPlan, units: HevyWorkout[], monday: string) {
-  const p = weekPieces(plan, units, monday);
-  if (p.total > 0) return p.count === p.total;
-  if (monday >= planStart(plan) && Object.keys(plan.days).length) return false;
-  const end = toLocalDateStr(addDays(parseISO(monday), 6));
-  return units.some(w => { const d = workoutDate(w); return d >= monday && d <= end; });
-}
-
 /**
- * Rattachements automatiques (séance replanifiée ce jour-là), et en fin de semaine,
- * proposition d'utiliser une vraie séance en plus pour compléter le puzzle.
+ * Séances faites un jour non prévu et pas encore rattachées.
+ * Renvoie les rattachements évidents (séance replanifiée ce jour-là) et la prochaine question à poser.
  */
-export function pendingMatches(plan: SportPlan, workouts: HevyWorkout[], tasks: TaskItem[], today: string, now = new Date()) {
+export function pendingMatches(plan: SportPlan, workouts: HevyWorkout[], tasks: TaskItem[], today: string) {
   const minDate = toLocalDateStr(addDays(parseISO(today), -LOOKBACK_DAYS));
   const matches = { ...plan.matches };
   const auto: Record<string, string | null> = {};
   let question: MatchQuestion | null = null;
-  for (const w of [...workouts].sort((a, b) => a.start_time.localeCompare(b.start_time))) {
+  const sorted = [...workouts].sort((a, b) => a.start_time.localeCompare(b.start_time));
+  for (const w of sorted) {
     const d = workoutDate(w);
     if (w.id in matches || isPlannedDate(plan, d) || d < planStart(plan) || d < minDate) continue;
+    if (!Object.keys(plan.days).length) continue;
     const covered = assignWorkouts({ ...plan, matches }, workouts).byPlanned;
+    // Séance replanifiée exprès ce jour-là : rattachement automatique
     const resched = tasks.find(t => t.sportFor && t.date === d && !covered.has(t.sportFor));
-    if (resched?.sportFor) matches[w.id] = auto[w.id] = resched.sportFor;
-  }
-  if (!Object.keys(plan.days).length) return { auto, question };
-  // Dimanche à partir de midi (semaine en cours), ou lundi (semaine qui vient de finir)
-  const day = now.getDay();
-  const thisMonday = toLocalDateStr(mondayOf(parseISO(today)));
-  const week = day === 0 && now.getHours() >= 12 ? thisMonday : day === 1 ? toLocalDateStr(addDays(parseISO(thisMonday), -7)) : null;
-  if (week && !(plan.bonusAsked ?? []).includes(week)) {
-    const p = weekPieces({ ...plan, matches }, workouts, week);
-    const missing = p.planned.filter(d => !p.done.includes(d));
-    if (p.total > 0 && missing.length) {
-      const { used } = assignWorkouts({ ...plan, matches }, workouts);
-      const end = toLocalDateStr(addDays(parseISO(week), 6));
-      const extra = workouts
-        .filter(w => !used.has(w.id) && isSubstantial(w) && workoutDate(w) >= week && workoutDate(w) <= end)
-        .sort((a, b) => ((b.garmin ?? b.watch)?.calories ?? 0) - ((a.garmin ?? a.watch)?.calories ?? 0))[0];
-      if (extra) question = { workout: extra, target: missing[0], missed: true, bonus: true, week };
-    }
+    if (resched?.sportFor) { matches[w.id] = auto[w.id] = resched.sportFor; continue; }
+    const week = weekDates(mondayOf(parseISO(d)));
+    const missed = week.filter(p => p < d && isPlannedDate(plan, p) && !covered.has(p));
+    if (missed.length) { question = { workout: w, target: missed[0], missed: true }; break; }
+    const next = Array.from({ length: 7 }, (_, i) => toLocalDateStr(addDays(parseISO(d), i + 1)))
+      .find(p => isPlannedDate(plan, p) && !covered.has(p));
+    if (next) { question = { workout: w, target: next, missed: false }; break; }
+    matches[w.id] = auto[w.id] = null; // rien à remplacer : séance en plus
   }
   return { auto, question };
 }
 
-/** Flamme : semaines en feu d'affilée (la semaine en cours ne casse pas la série tant qu'elle n'est pas finie) */
-export function flame(plan: SportPlan, units: HevyWorkout[], today: string) {
-  const monday = toLocalDateStr(mondayOf(parseISO(today)));
-  const lit = weekLit(plan, units, monday);
-  let cursor = lit ? parseISO(monday) : addDays(parseISO(monday), -7);
+/** Flamme : semaines d'affilée avec au moins une séance (la semaine en cours ne casse pas la série) */
+export function flame(workouts: HevyWorkout[], today: string) {
+  const weeks = new Set(workouts.map(w => toLocalDateStr(mondayOf(parseISO(workoutDate(w))))));
+  let cursor = mondayOf(parseISO(today));
+  const lit = weeks.has(toLocalDateStr(cursor));
+  if (!lit) cursor = addDays(cursor, -7);
   let count = 0;
-  for (let i = 0; i < 520 && weekLit(plan, units, toLocalDateStr(cursor)); i++) { count++; cursor = addDays(cursor, -7); }
-  const pieces = weekPieces(plan, units, monday);
-  return { lit, count, pieces: { count: pieces.count, total: pieces.total } };
+  while (weeks.has(toLocalDateStr(cursor))) { count++; cursor = addDays(cursor, -7); }
+  return { lit, count };
 }
 
-/** Plus longue série de semaines en feu */
-export function flameRecord(plan: SportPlan, units: HevyWorkout[], today: string) {
-  const first = [...units].sort((a, b) => a.start_time.localeCompare(b.start_time))[0];
-  if (!first) return 0;
-  let cursor = mondayOf(parseISO(workoutDate(first)));
-  const end = mondayOf(parseISO(today));
-  let best = 0, run = 0;
-  while (cursor <= end) {
-    run = weekLit(plan, units, toLocalDateStr(cursor)) ? run + 1 : 0;
+/** Plus longue série de semaines avec au moins une séance */
+export function flameRecord(workouts: HevyWorkout[]) {
+  const weeks = [...new Set(workouts.map(w => toLocalDateStr(mondayOf(parseISO(workoutDate(w))))))].sort();
+  let best = 0, run = 0, prev: string | null = null;
+  for (const wk of weeks) {
+    run = prev && toLocalDateStr(addDays(parseISO(prev), 7)) === wk ? run + 1 : 1;
     best = Math.max(best, run);
-    cursor = addDays(cursor, 7);
+    prev = wk;
   }
   return best;
-}
-
-/** Activités reçues qui pourraient correspondre à une séance prévue : en attente, ou faites ces jours-là sans être rattachées */
-export function activityCandidates(plan: SportPlan, workouts: HevyWorkout[], dates: string[], now = Date.now()) {
-  const grouped = new Set(Object.values(plan.groups ?? {}).flatMap(g => g.members));
-  const validated = workouts.filter(w => !isPending(plan, w.id, now));
-  const { used } = assignWorkouts(plan, validated);
-  return workouts
-    .filter(w => !grouped.has(w.id) && plan.matches[w.id] === undefined && !used.has(w.id))
-    .filter(w => isPending(plan, w.id, now) || dates.includes(workoutDate(w)))
-    .sort((a, b) => a.start_time.localeCompare(b.start_time));
 }

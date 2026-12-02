@@ -16,10 +16,7 @@ import {
 } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
 import { GROUPS, tileById, type GlanceCtx } from '@/sport/glance';
-import { groupKey, groupSuggestions, type GroupSuggestion } from '@/sport/groups';
-import { useUnits } from '@/sport/useUnits';
-import { validateActivities } from '@/sport/actions';
-import type { SportMessage } from '@/sport/useSportStore';
+import { applyGroups, groupKey, groupSuggestions, type GroupSuggestion } from '@/sport/groups';
 import { buildExercises } from '@/sport/progress';
 import { useHaptics } from '@/hooks/useHaptics';
 import { WeekStrip } from '@/components/agenda/WeekStrip';
@@ -37,8 +34,6 @@ import { SwipeToGroupRow } from './SwipeToGroupRow';
 import { BottomSheet } from './BottomSheet';
 import { planSession } from './sportActions';
 import { FlameCalendar } from './FlameCalendar';
-import { FlameCelebration } from './FlameCelebration';
-import { PendingSheet } from './PendingSheet';
 
 const GREEN = '#30D158';
 const RED = '#F27979';
@@ -75,28 +70,6 @@ function DoneRow({ w, onOpen, selected }: { w: HevyWorkout; onOpen?: () => void;
         </span>
       )}
     </Tag>
-  );
-}
-
-/** Activité reçue pas encore ajoutée : bordure pointillée, badge « En attente » */
-function PendingRow({ w, onOpen }: { w: HevyWorkout; onOpen: () => void }) {
-  const meta = sportMeta(inferType(w));
-  return (
-    <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 rounded-2xl p-4 text-left"
-      style={{ backgroundColor: 'var(--bg-card)', border: `1.5px dashed ${FLAME}99` }}>
-      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${FLAME}1F` }}>
-        <meta.Icon size={20} color={FLAME} />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{w.title || meta.title}</p>
-        <p className="mt-0.5 truncate text-xs first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>
-          {shortDay(workoutDate(w))} · {format(parseISO(w.start_time), 'HH:mm')}{km(w)}
-        </p>
-      </div>
-      <span className="flex-shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ backgroundColor: `${FLAME}26`, color: FLAME }}>
-        En attente
-      </span>
-    </button>
   );
 }
 
@@ -222,23 +195,20 @@ export function SportScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [pager, setPager] = useState<HevyWorkout[] | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [pendingOpen, setPendingOpen] = useState<HevyWorkout | null>(null);
-  const celebrating = useSportStore(s => !!s.celebration);
+  /** Ouvre une activité ; members = les activités de sa séance regroupée (défilement 1/3) */
   const openUnit = (w: HevyWorkout, members?: HevyWorkout[]) => { setPager(members ?? null); setOpenWorkout(w); };
 
-  // Une séance regroupée compte pour une seule séance partout (compteur, flamme, ronds des jours).
-  // Les activités en attente ne comptent pas encore.
-  const { units, pending } = useUnits();
+  // Une séance regroupée compte pour une seule séance partout (compteur, flamme, ronds des jours)
+  const units = useMemo(() => applyGroups(workouts, plan.groups), [workouts, plan.groups]);
   const weekStart = mondayOf(addWeeks(new Date(), weekOffset));
   const dates = weekDates(weekStart);
   const dKey = dates.join();
   const states = useMemo(() => dayStates(plan, units, dates, today), [plan, units, dKey, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const sessions = useMemo(() => weekSessions(plan, units, tasks, dates, today), [plan, units, tasks, dKey, today]); // eslint-disable-line react-hooks/exhaustive-deps
-  const weekWorkouts = workouts.filter(w => dates.includes(workoutDate(w)) && !pending.some(p => p.id === w.id));
-  const weekPending = pending.filter(w => dates.includes(workoutDate(w)));
+  const weekWorkouts = workouts.filter(w => dates.includes(workoutDate(w)));
   const plannedCount = sessions.filter(s => s.kind === 'planned').length;
   const sessionsDone = sessions.filter(s => s.state === 'done').length;
-  const fl = useMemo(() => flame(plan, units, today), [plan, units, today]);
+  const fl = useMemo(() => flame(units, today), [units, today]);
   const { auto, question } = useMemo(() => pendingMatches(plan, units, tasks, today), [plan, units, tasks, today]);
   const suggestions = useMemo(() => groupSuggestions(workouts, plan.groups, plan.groupNo, today), [workouts, plan.groups, plan.groupNo, today]);
   const exercises = useMemo(() => buildExercises(workouts, templates), [workouts, templates]);
@@ -275,7 +245,7 @@ export function SportScreen() {
     }
     return due ? done / due : null;
   }, [plan, units, tasks, today]);
-  const ctx: GlanceCtx = { week: weekWorkouts, all: workouts, sessionsDone, plannedCount, unitsAll: units, today, dates, health, regularity, plan };
+  const ctx: GlanceCtx = { week: weekWorkouts, all: workouts, sessionsDone, plannedCount, unitsAll: units, today, dates, health, regularity };
 
   const weekLabel = weekOffset === 0 ? 'Cette semaine' : weekOffset === -1 ? 'La semaine dernière'
     : weekOffset === 1 ? 'La semaine prochaine' : `Semaine du ${format(weekStart, 'd MMM', { locale: fr })}`;
@@ -283,27 +253,7 @@ export function SportScreen() {
   const answer = (yes: boolean) => {
     if (!question) return;
     vibrateLight();
-    if (question.bonus) {
-      // Dimanche : utiliser une séance en plus pour compléter le puzzle
-      updatePlan({
-        bonusAsked: [...new Set([...(plan.bonusAsked ?? []), question.week!])],
-        ...(yes ? { matches: { ...plan.matches, [question.workout.id]: question.target } } : {}),
-      }, code);
-      if (yes) useSportStore.getState().celebrate({ unitIds: [question.workout.id], at: Date.now() });
-      return;
-    }
     updatePlan({ matches: { ...plan.matches, [question.workout.id]: yes ? question.target : null } }, code);
-  };
-  const openMessage = (m: SportMessage) => {
-    if (m.kind === 'pending') {
-      const w = workouts.find(x => x.id === m.workoutId);
-      if (w && pending.some(p => p.id === w.id)) { setNotifOpen(false); setPendingOpen(w); }
-      else if (w) { setNotifOpen(false); openUnit(w); }
-      return;
-    }
-    if (m.kind === 'ai') return;
-    setNotifOpen(false);
-    setExerciseKey(m.exerciseKey);
   };
 
   // Titre proposé pour un regroupement : celui de la séance prévue ce jour-là
@@ -463,9 +413,6 @@ export function SportScreen() {
 
         {/* Séances */}
         <div className="space-y-2">
-          {!selecting && weekPending.map(w => (
-            <PendingRow key={w.id} w={w} onOpen={() => { vibrateLight(); setPendingOpen(w); }} />
-          ))}
           {sessions.length ? sessions.map(s => {
             const w = s.workout;
             if (selecting) {
@@ -512,15 +459,12 @@ export function SportScreen() {
           setWeekOffset(differenceInCalendarWeeks(parseISO(s.plannedDate), new Date(), { weekStartsOn: 1 }));
           if (s.state === 'missed') planSession(s); else setOpenKey(s.key);
         }} />
-      <PendingSheet workout={pendingOpen} onClose={() => setPendingOpen(null)}
-        onView={w => { setPendingOpen(null); openUnit(w); }} />
-      <FlameCelebration />
       <PlanSheet open={planOpen} onClose={() => setPlanOpen(false)} />
       <GlanceEditor open={editorOpen} onClose={() => setEditorOpen(false)} ctx={ctx} />
       <NotificationsSheet open={notifOpen} onClose={() => setNotifOpen(false)}
         suggestions={suggestions} defaultTitle={defaultTitle} onAccept={acceptGroup} onRefuse={refuseGroups}
         messages={messages} onClearMessages={clearMessages}
-        onOpenMessage={openMessage}
+        onOpenExercise={key => { setNotifOpen(false); setExerciseKey(key); }}
         onTab={t => { if (t === 'messages') markRead(); }} />
       <SyncSheet open={syncOpen} onClose={() => setSyncOpen(false)} />
 
@@ -564,7 +508,7 @@ export function SportScreen() {
           </motion.div>
         )}
       </AnimatePresence>
-      <MatchDialog question={planOpen || openKey || openWorkout || editorOpen || notifOpen || syncOpen || selecting || calendarOpen || pendingOpen || celebrating ? null : question} onAnswer={answer} />
+      <MatchDialog question={planOpen || openKey || openWorkout || editorOpen || notifOpen || syncOpen || selecting || calendarOpen ? null : question} onAnswer={answer} />
     </div>
   );
 }

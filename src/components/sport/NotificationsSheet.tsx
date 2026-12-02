@@ -1,6 +1,6 @@
 // Notifications de l'onglet Sport : suggestions (regrouper des activités) et messages (progrès).
 import { useEffect, useState } from 'react';
-import { Check, Hourglass, Sparkles, TrendingUp, X } from 'lucide-react';
+import { Check, TrendingUp, X } from 'lucide-react';
 import { format, formatDistanceToNowStrict, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useAppStore } from '@/store/useAppStore';
@@ -63,11 +63,11 @@ function SuggestionCard({ s, defaultTitle, onAccept, onRefuse }: {
   );
 }
 
-export function NotificationsSheet({ open, onClose, suggestions, defaultTitle, onAccept, onRefuse, messages, onClearMessages, onOpenMessage, onTab }: {
+export function NotificationsSheet({ open, onClose, suggestions, defaultTitle, onAccept, onRefuse, messages, onClearMessages, onOpenExercise, onTab }: {
   open: boolean; onClose: () => void;
   suggestions: GroupSuggestion[]; defaultTitle: (s: GroupSuggestion) => string;
   onAccept: (s: GroupSuggestion, title: string) => void; onRefuse: (keys: string[]) => void;
-  messages: SportMessage[]; onClearMessages: () => void; onOpenMessage: (m: SportMessage) => void;
+  messages: SportMessage[]; onClearMessages: () => void; onOpenExercise: (key: string) => void;
   onTab: (tab: 'suggestions' | 'messages') => void;
 }) {
   const accent = useAppStore(st => st.settings.accentColor);
@@ -111,24 +111,20 @@ export function NotificationsSheet({ open, onClose, suggestions, defaultTitle, o
         {tab === 'suggestions' && suggestions.map(s => (
           <SuggestionCard key={s.key} s={s} defaultTitle={defaultTitle(s)} onAccept={t => onAccept(s, t)} onRefuse={() => onRefuse([s.key])} />
         ))}
-        {tab === 'messages' && messages.map(m => {
-          const look = m.kind === 'pending' ? { Icon: Hourglass, c: '#FF9F0A' } : m.kind === 'ai' ? { Icon: Sparkles, c: '#BF5AF2' } : { Icon: TrendingUp, c: GREEN };
-          return (
-            <button key={m.id} type="button" onClick={() => onOpenMessage(m)}
-              className="flex w-full items-start gap-3 rounded-2xl p-4 text-left" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${look.c}2E` }}>
-                <look.Icon size={18} color={look.c} strokeWidth={2.6} />
-              </div>
-              <div className="min-w-0 flex-1">
-                {m.kind === 'ai' && m.title && <p className="text-xs font-semibold" style={{ color: look.c }}>Analyse · {m.title}</p>}
-                <p className="whitespace-pre-line text-sm leading-snug" style={{ color: 'var(--text-primary)', fontWeight: m.read ? 400 : 600 }}>{m.text}</p>
-                <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Il y a {formatDistanceToNowStrict(m.at, { locale: fr })}
-                </p>
-              </div>
-            </button>
-          );
-        })}
+        {tab === 'messages' && messages.map(m => (
+          <button key={m.id} type="button" onClick={() => onOpenExercise(m.exerciseKey)}
+            className="flex w-full items-start gap-3 rounded-2xl p-4 text-left" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${GREEN}2E` }}>
+              <TrendingUp size={18} color={GREEN} strokeWidth={2.6} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm leading-snug" style={{ color: 'var(--text-primary)', fontWeight: m.read ? 400 : 600 }}>{m.text}</p>
+              <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Il y a {formatDistanceToNowStrict(m.at, { locale: fr })}
+              </p>
+            </div>
+          </button>
+        ))}
         {!list.length && (
           <p className="py-10 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
             {tab === 'suggestions' ? 'Aucune suggestion pour le moment.' : 'Aucun message pour le moment.'}

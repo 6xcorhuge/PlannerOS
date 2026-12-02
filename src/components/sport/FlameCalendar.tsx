@@ -1,4 +1,4 @@
-// Calendrier de la flamme (façon Duolingo) : semaines en feu surlignées, ronds des séances,
+// Calendrier de la flamme (façon Duolingo) : semaines en feu (au moins une séance) surlignées, ronds des séances,
 // navigation par mois ; toucher un jour montre ses séances, qu'on peut ouvrir.
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Flame } from 'lucide-react';
@@ -6,13 +6,13 @@ import { addDays, addMonths, endOfMonth, format, isSameMonth, parseISO, startOfM
 import { fr } from 'date-fns/locale';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
-import { useUnits } from '@/sport/useUnits';
+import { applyGroups } from '@/sport/groups';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { workoutDate, type HevyWorkout } from '@/sport/hevy';
-import { dayStates, flame, flameRecord, mondayOf, weekDates, weekLit, weekPieces, weekSessions, type Session } from '@/sport/plan';
+import { dayStates, flame, flameRecord, mondayOf, weekDates, weekSessions, type Session } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
 import { BottomSheet } from './BottomSheet';
-import { ActivityLine } from './ActivityPicker';
+import { ActivityLine } from './ActivityLine';
 
 const FLAME = '#FF9F0A';
 const GREY = '#8E8E93';
@@ -26,7 +26,8 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
   const accent = useAppStore(s => s.settings.accentColor);
   const tasks = useAppStore(s => s.tasks);
   const plan = useSportStore(s => s.plan);
-  const { units } = useUnits();
+  const workouts = useSportStore(s => s.workouts);
+  const units = useMemo(() => applyGroups(workouts, plan.groups), [workouts, plan.groups]);
   const today = toLocalDateStr();
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
   const [picked, setPicked] = useState<string | null>(null);
@@ -38,9 +39,12 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
     return out;
   }, [month]);
   const states = useMemo(() => dayStates(plan, units, weeks.flat(), today), [plan, units, weeks, today]);
-  const fl = useMemo(() => flame(plan, units, today), [plan, units, today]);
-  const record = useMemo(() => flameRecord(plan, units, today), [plan, units, today]);
-  const pieces = useMemo(() => weekPieces(plan, units, toLocalDateStr(mondayOf(new Date()))), [plan, units]);
+  const fl = useMemo(() => flame(units, today), [units, today]);
+  const record = useMemo(() => flameRecord(workouts), [workouts]);
+  // Règle de la flamme : une semaine est en feu dès qu'elle compte au moins une séance
+  const litWeeks = useMemo(() => new Set(units.map(w => toLocalDateStr(mondayOf(parseISO(workoutDate(w)))))), [units]);
+  const thisWeek = weekDates(mondayOf(new Date()));
+  const weekCount = units.filter(w => thisWeek.includes(workoutDate(w))).length;
   const daySessions = useMemo(() => {
     if (!picked) return [];
     return weekSessions(plan, units, tasks, weekDates(mondayOf(parseISO(picked))), today)
@@ -54,7 +58,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
       <div className="mt-3 grid grid-cols-3 gap-2">
         {[
           { v: fl.count, l: `semaine${fl.count > 1 ? 's' : ''} en feu`, c: fl.lit ? FLAME : 'var(--text-primary)' },
-          { v: `${pieces.count}/${pieces.total}`, l: 'pièces cette semaine', c: 'var(--text-primary)' },
+          { v: weekCount, l: `séance${weekCount > 1 ? 's' : ''} cette semaine`, c: 'var(--text-primary)' },
           { v: record, l: 'record', c: 'var(--text-primary)' },
         ].map(x => (
           <div key={x.l} className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -88,7 +92,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
         </div>
         <div className="mt-1 space-y-1.5">
           {weeks.map(days => {
-            const lit = days[0] <= today && weekLit(plan, units, days[0]);
+            const lit = litWeeks.has(days[0]);
             return (
               <div key={days[0]} className="relative grid grid-cols-7 rounded-full py-1"
                 style={{ backgroundColor: lit ? `${FLAME}2E` : 'transparent' }}>

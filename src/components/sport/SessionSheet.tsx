@@ -16,7 +16,6 @@ import type { Session } from '@/sport/plan';
 import { BottomSheet } from './BottomSheet';
 import { ExerciseThumb } from './ExerciseThumb';
 import { openHevy, planSession } from './sportActions';
-import { SearchActivities } from './SearchActivities';
 
 
 function muscleSplit(w: HevyWorkout, templates: Record<string, HevyTemplate>) {
@@ -391,7 +390,6 @@ export function SessionSheet({ session, workout, pager, onClose, onExercise }: {
             style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
             <ExternalLink size={18} /> Ouvrir Hevy
           </button>
-          {session.plannedDate && <SearchActivities key={session.key} session={session} onDone={onClose} />}
         </div>
       )}
     </BottomSheet>

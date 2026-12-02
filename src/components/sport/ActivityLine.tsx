@@ -1,9 +1,7 @@
-// Liste d'activités à cocher (toutes cochées au départ), avec un nom si on en regroupe plusieurs.
-import { useState } from 'react';
+// Ligne compacte d'une activité (calendrier de la flamme)
 import { Check } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { useAppStore } from '@/store/useAppStore';
 import { formatMinutes, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import { inferType } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
@@ -36,29 +34,3 @@ export function ActivityLine({ w, checked, onToggle, pending }: { w: HevyWorkout
   );
 }
 
-export function ActivityPicker({ items, defaultTitle, confirmLabel, onConfirm, initial }: {
-  items: HevyWorkout[]; defaultTitle: string; confirmLabel: (n: number) => string;
-  onConfirm: (ids: string[], title: string) => void; initial?: string[];
-}) {
-  const accent = useAppStore(s => s.settings.accentColor);
-  const [ids, setIds] = useState<string[]>(initial ?? items.map(w => w.id));
-  const [title, setTitle] = useState(defaultTitle);
-  const toggle = (id: string) => setIds(v => (v.includes(id) ? v.filter(x => x !== id) : [...v, id]));
-  return (
-    <div className="space-y-2">
-      {items.map(w => <ActivityLine key={w.id} w={w} checked={ids.includes(w.id)} onToggle={() => toggle(w.id)} />)}
-      {ids.length > 1 && (
-        <label className="block pt-1">
-          <span className="px-1 text-xs" style={{ color: 'var(--text-secondary)' }}>Nom de la séance regroupée</span>
-          <input value={title} onChange={e => setTitle(e.target.value)}
-            className="mt-1 w-full rounded-xl px-3 py-3 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-        </label>
-      )}
-      <button type="button" disabled={!ids.length || (ids.length > 1 && !title.trim())}
-        onClick={() => onConfirm(items.filter(w => ids.includes(w.id)).map(w => w.id), title.trim())}
-        className="w-full rounded-2xl py-3.5 text-[15px] font-semibold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>
-        {confirmLabel(ids.length)}
-      </button>
-    </div>
-  );
-}

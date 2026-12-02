@@ -7,8 +7,6 @@ import { useSportStore } from '@/sport/useSportStore';
 import { getTasksForDate, timeToMinutes, toLocalDateStr } from '@/lib/dateUtils';
 import { callHevy, isSportTask, workoutDate } from '@/sport/hevy';
 import { buildExercises, progressMessages } from '@/sport/progress';
-import { PENDING_MS } from '@/sport/plan';
-import { format } from 'date-fns';
 import type { TaskItem } from '@/types';
 
 const PERIODIC_MS = 5 * 60_000;
@@ -60,21 +58,10 @@ export function HevyManager() {
     const exercises = buildExercises(workouts, st.templates);
     // Seulement les séances récentes (un import d'historique ne déclenche pas de messages)
     const recent = fresh.filter(w => Date.now() - Date.parse(w.end_time) < 3 * 86_400_000);
-    const now = Date.now();
-    // Nouvelle activité : en attente 2 h (le temps que l'autre source arrive), puis ajoutée toute seule
-    const pendingMsgs = recent.map(w => ({
-      id: `pending-${w.id}`, at: now, kind: 'pending' as const, workoutId: w.id, exerciseKey: '', read: false, title: w.title,
-      text: `${w.title} reçue de ${w.garmin ? 'Garmin Connect' : 'Hevy'}. Ajoutée automatiquement à ${format(now + PENDING_MS, 'HH:mm')}.`,
-    }));
-    if (recent.length) {
-      st.updatePlan({ pending: { ...(st.plan.pending ?? {}), ...Object.fromEntries(recent.map(w => [w.id, now])) } },
-        useAppStore.getState().settings.syncCode);
-    }
     const msgs = recent.flatMap(w => progressMessages(exercises, w.id).map(m => ({
-      id: `${w.id}-${m.exerciseKey}`, at: Date.parse(w.end_time) || now, text: m.text, exerciseKey: m.exerciseKey, read: false,
-      kind: 'progress' as const,
+      id: `${w.id}-${m.exerciseKey}`, at: Date.parse(w.end_time) || Date.now(), text: m.text, exerciseKey: m.exerciseKey, read: false,
     })));
-    st.addMessages([...pendingMsgs, ...msgs], [...new Set([...st.seen, ...ids])]);
+    st.addMessages(msgs, [...new Set([...st.seen, ...ids])]);
   }, [workouts]);
 
   // Lien avec l'agenda : chaque séance récente coche la tâche sport la plus proche du même jour
