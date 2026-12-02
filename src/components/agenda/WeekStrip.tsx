@@ -1,6 +1,6 @@
 // Bandeau 7 jours avec swipe horizontal et indicateurs colorés des tâches
 import { motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Puzzle } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -147,7 +147,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
                     style={{ backgroundColor: color }}
                   />
                 ))}
-                {sport?.planned[dateStr] && <div className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: '#FF9F0A' }} />}
+                {sport?.planned[dateStr] && <Puzzle size={11} strokeWidth={2.4} color="#FF9F0A" aria-label="Séance prévue" />}
                 {taskColors.length === 0 && !sport?.planned[dateStr] && (
                   <div className="h-1.5 w-1.5 rounded-full opacity-0" />
                 )}
