@@ -2,7 +2,7 @@
 // les séances (prévues, faites, manquées, regroupées) et les statistiques par exercice.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, Check, ChevronDown, Flame, Pencil, Puzzle, RefreshCw, X } from 'lucide-react';
+import { Bell, Check, ChevronDown, ChevronRight, Flame, Pencil, Puzzle, RefreshCw, X } from 'lucide-react';
 import { addWeeks, differenceInCalendarWeeks, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
@@ -347,37 +347,39 @@ export function SportScreen() {
       <div className="flex-shrink-0 px-4 pt-safe pb-1">
         <div className="flex items-center justify-between mb-2">
           {header}
-          <div className="flex items-center gap-2">
-            {pieces.total > 0 && (
-              <div className="flex h-9 items-center gap-1 rounded-full px-3" style={{ backgroundColor: 'var(--bg-secondary)' }}
-                aria-label={`Puzzle : ${pieces.count} pièce${pieces.count > 1 ? 's' : ''} sur ${pieces.total}`}>
-                <Puzzle size={17} color={FLAME} fill={pieces.count === pieces.total ? FLAME : 'none'} />
-                <span className="text-[15px] font-bold tabular-nums" style={{ color: pieces.count ? FLAME : 'var(--text-secondary)' }}>
-                  {pieces.count}/{pieces.total}
-                </span>
-              </div>
-            )}
-            <button type="button" className="flex h-9 items-center gap-1 rounded-full px-3"
-              aria-label={`Flamme : ${fl.count} semaine${fl.count > 1 ? 's' : ''}`}
+          <div className="flex flex-shrink-0 items-center gap-1.5">
+            {/* Puzzle → flamme : les pièces de la semaine font monter la flamme */}
+            <button type="button" className="flex h-9 items-center gap-1 rounded-full px-2.5"
+              aria-label={`${pieces.total ? `Puzzle : ${pieces.count} sur ${pieces.total}, ` : ''}flamme : ${fl.count} semaine${fl.count > 1 ? 's' : ''}`}
               onClick={() => { vibrateLight(); setCalendarOpen(true); }}
               style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              <Flame size={17} color={fl.lit ? FLAME : 'var(--text-secondary)'} fill={fl.lit ? FLAME : 'none'} />
+              {pieces.total > 0 && (
+                <>
+                  <Puzzle size={16} color={FLAME} fill={FLAME} />
+                  <span className="text-[15px] font-bold tabular-nums" style={{ color: FLAME }}>{pieces.count}/{pieces.total}</span>
+                  <ChevronRight size={14} strokeWidth={2.75} className="mx-0.5" style={{ color: 'var(--text-secondary)', opacity: 0.7 }} />
+                </>
+              )}
+              <Flame size={16} color={fl.lit ? FLAME : 'var(--text-secondary)'} fill={fl.lit ? FLAME : 'none'} />
               <span className="text-[15px] font-bold tabular-nums" style={{ color: fl.lit ? FLAME : 'var(--text-secondary)' }}>{fl.count}</span>
             </button>
-            <button type="button" aria-label="Notifications" onClick={() => { vibrateLight(); setNotifOpen(true); }}
-              className="relative flex h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              <Bell size={16} style={{ color: 'var(--text-primary)' }} />
-              {badge > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold text-white"
-                  style={{ backgroundColor: RED }}>{badge}</span>
-              )}
-            </button>
-            <button type="button" aria-label="Synchronisation"
-              onClick={() => { vibrateLight(); setSyncOpen(true); if (code && !syncing) void pull(code); }}
-              className="flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-60"
-              style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} style={{ color: 'var(--text-primary)' }} />
-            </button>
+            {/* Notifications et synchro réunies dans un même encart */}
+            <div className="flex h-9 items-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+              <button type="button" aria-label="Notifications" onClick={() => { vibrateLight(); setNotifOpen(true); }}
+                className="relative flex h-9 w-9 items-center justify-center rounded-full">
+                <Bell size={16} style={{ color: 'var(--text-primary)' }} />
+                {badge > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold text-white"
+                    style={{ backgroundColor: RED }}>{badge}</span>
+                )}
+              </button>
+              <span className="h-4 w-px" style={{ backgroundColor: 'var(--text-secondary)', opacity: 0.3 }} />
+              <button type="button" aria-label="Synchronisation"
+                onClick={() => { vibrateLight(); setSyncOpen(true); if (code && !syncing) void pull(code); }}
+                className="flex h-9 w-9 items-center justify-center rounded-full">
+                <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} style={{ color: 'var(--text-primary)' }} />
+              </button>
+            </div>
           </div>
         </div>
 
