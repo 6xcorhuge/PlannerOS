@@ -9,7 +9,7 @@ import { useSportStore } from '@/sport/useSportStore';
 import { applyGroups } from '@/sport/groups';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { workoutDate, type HevyWorkout } from '@/sport/hevy';
-import { dayStates, flame, flameRecord, mondayOf, weekDates, weekSessions, type Session } from '@/sport/plan';
+import { assignWorkouts, dayStates, flame, flameRecord, mondayOf, weekDates, weekSessions, type Session } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
 import { BottomSheet } from './BottomSheet';
 import { ActivityLine } from './ActivityLine';
@@ -38,6 +38,11 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
     for (let m = mondayOf(month); m <= endOfMonth(month); m = addDays(m, 7)) out.push(weekDates(m));
     return out;
   }, [month]);
+  // Jours de séance « puzzle » : jour prévu couvert par une séance faite ce jour-là (en orange)
+  const pieceDays = useMemo(() => {
+    const { byPlanned } = assignWorkouts(plan, units);
+    return new Set([...byPlanned.entries()].filter(([d, w]) => workoutDate(w) === d).map(([d]) => d));
+  }, [plan, units]);
   const states = useMemo(() => dayStates(plan, units, weeks.flat(), today), [plan, units, weeks, today]);
   const fl = useMemo(() => flame(units, today), [units, today]);
   const record = useMemo(() => flameRecord(workouts), [workouts]);
@@ -100,7 +105,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
                 {days.map(d => {
                   const inMonth = isSameMonth(parseISO(d), month);
                   const st = states[d] ?? 'none';
-                  const circle = st === 'done' ? { backgroundColor: lit ? FLAME : accent, color: '#FFFFFF' }
+                  const circle = st === 'done' ? { backgroundColor: pieceDays.has(d) ? FLAME : accent, color: '#FFFFFF' }
                     : st === 'planned' ? { boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'missed' ? { backgroundImage: hatch(accent), boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'moved' ? { backgroundImage: hatch(GREY), boxShadow: `inset 0 0 0 1.5px ${GREY}99` }
