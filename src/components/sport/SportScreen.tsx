@@ -423,6 +423,7 @@ export function SportScreen() {
           weekOffset,
           onWeekOffsetChange: o => { vibrateLight(); setWeekOffset(o); },
           states,
+          planned: Object.fromEntries(dates.map(d => [d, isPlannedDate(plan, d)])),
           onPress: () => { vibrateLight(); setPlanOpen(true); },
         }} />
       </div>

@@ -14,6 +14,8 @@ export interface SportStripProps {
   weekOffset: number;
   onWeekOffsetChange: (offset: number) => void;
   states: Record<string, DayState>;
+  /** Jours où une séance est prévue : petit point orange dessous */
+  planned: Record<string, boolean>;
   onPress: () => void;
 }
 
@@ -111,7 +113,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
               <span
                 className="text-[11px] font-medium"
                 style={{
-                  color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  color: isSelected || (sport && isTodayDay) ? 'var(--text-primary)' : 'var(--text-secondary)',
                 }}
               >
                 {dayLabel}.
@@ -145,7 +147,8 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
                     style={{ backgroundColor: color }}
                   />
                 ))}
-                {taskColors.length === 0 && (
+                {sport?.planned[dateStr] && <div className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: '#FF9F0A' }} />}
+                {taskColors.length === 0 && !sport?.planned[dateStr] && (
                   <div className="h-1.5 w-1.5 rounded-full opacity-0" />
                 )}
               </div>

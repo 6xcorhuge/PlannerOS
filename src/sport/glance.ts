@@ -2,12 +2,13 @@
 // Chaque tuile dit sur quelle période elle porte (semaine affichée, mois, moyenne par nuit…).
 import { parseISO } from 'date-fns';
 import {
+  Puzzle,
   Activity, AudioWaveform, BatteryMedium, BedDouble, Brain, CalendarCheck, CalendarDays, CalendarRange, Clock, Dumbbell,
   Flame, Footprints, Gauge, Heart, HeartPulse, History, Layers, Moon, Mountain, Repeat, Route, Scale, Target, Timer,
   TrendingUp, Trophy, Weight, Wind, Zap, type LucideIcon,
 } from 'lucide-react';
 import { formatMinutes, workoutDate, workoutStats, type HealthDay, type HevyWorkout } from './hevy';
-import { flameRecord, type SportPlan } from './plan';
+import { flameRecord, weekPieces, type SportPlan } from './plan';
 
 export interface GlanceCtx {
   /** Activités de la semaine affichée (une par activité, même regroupées) */
@@ -64,6 +65,10 @@ export const GLANCE_TILES: GlanceTile[] = [
   // ---- Général ----
   { id: 'sessionsWeek', group: 'general', Icon: CalendarCheck, label: 'Séances', period: 'fait/prévu · sem.',
     value: c => (c.plannedCount ? `${c.sessionsDone}/${c.plannedCount}` : String(c.sessionsDone)) },
+  { id: 'piecesWeek', group: 'general', Icon: Puzzle, label: 'Pièces', period: 'puzzle · sem.', value: c => {
+    const p = weekPieces(c.plan, c.unitsAll, c.dates[0]);
+    return p.total ? `${p.count}/${p.total}` : NONE;
+  } },
   { id: 'durationWeek', group: 'general', Icon: Timer, label: 'Temps actif', period: 'semaine', value: c => formatMinutes(sum(c.week, s => s.minutes)) },
   { id: 'regularity', group: 'general', Icon: Target, label: 'Régularité', period: '4 dernières semaines',
     value: c => (c.regularity === null ? NONE : `${Math.round(c.regularity * 100)} %`) },
