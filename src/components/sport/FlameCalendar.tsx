@@ -100,9 +100,9 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
                 {days.map(d => {
                   const inMonth = isSameMonth(parseISO(d), month);
                   const st = states[d] ?? 'none';
-                  const circle = st === 'done' ? { backgroundColor: FLAME, color: '#FFFFFF' }
-                    : st === 'planned' ? { boxShadow: `inset 0 0 0 2px ${FLAME}` }
-                    : st === 'missed' ? { backgroundImage: hatch(FLAME), boxShadow: `inset 0 0 0 2px ${FLAME}` }
+                  const circle = st === 'done' ? { backgroundColor: lit ? FLAME : accent, color: '#FFFFFF' }
+                    : st === 'planned' ? { boxShadow: `inset 0 0 0 2px ${accent}` }
+                    : st === 'missed' ? { backgroundImage: hatch(accent), boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'moved' ? { backgroundImage: hatch(GREY), boxShadow: `inset 0 0 0 1.5px ${GREY}99` }
                     : {};
                   return (
