@@ -1,7 +1,8 @@
 // Carte de tâche interactive dans la timeline (drag vertical + complétion + détail)
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useCallback } from 'react';
-import { Check, Repeat, Calendar as CalendarIcon } from 'lucide-react';
+import { Check, Repeat } from 'lucide-react';
+import { SourceBadge } from '@/components/common/SourceBadge';
 import type { TaskItem } from '@/types';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -46,6 +47,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
       : task.completed;
 
   const handleComplete = useCallback(async (e: React.MouseEvent | React.TouchEvent) => {
+    if (task.source === 'calendar_ics') { e.stopPropagation(); return; } // lecture seule
     e.stopPropagation();
     if (completing) return;
 
@@ -211,9 +213,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
               {task.recurrence !== 'none' && (
                 <Repeat size={11} style={{ color: 'var(--text-secondary)' }} />
               )}
-              {isICS && (
-                <CalendarIcon size={11} style={{ color: task.color }} />
-              )}
+              {isICS && <SourceBadge task={task} withLabel />}
               {showDuration && (
                 <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                   ({formatDuration(task.durationMinutes)})
@@ -267,8 +267,8 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
           )}
         </div>
 
-        {/* Cercle de complétion tactile ≥ 44px */}
-        <motion.button
+        {/* Cercle de complétion tactile ≥ 44px (pas pour un événement importé : lecture seule) */}
+        {!isICS && <motion.button
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
@@ -298,7 +298,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
               )}
             </AnimatePresence>
           </div>
-        </motion.button>
+        </motion.button>}
       </motion.div>
     </motion.div>
   );
