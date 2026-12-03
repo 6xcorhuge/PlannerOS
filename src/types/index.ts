@@ -83,6 +83,8 @@ export interface AppSettings {
   morningPlanEnabled: boolean;
   morningPlanTime: string; // HH:mm
   overdueRemindersEnabled: boolean;
+  /** Rappel « Confirme ton TGV Max » 48 h avant chaque train détecté dans l'agenda */
+  trainConfirmReminderEnabled?: boolean;
   pushEnabled: boolean;
   energyMonitorEnabled: boolean;
   dailyEnergyBudget: number;

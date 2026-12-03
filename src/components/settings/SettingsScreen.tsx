@@ -640,6 +640,17 @@ export function SettingsScreen() {
                       accentColor={settings.accentColor}
                     />
                   </div>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Confirmer mes TGV Max</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>Rappel 48 h avant chaque train de l'agenda (calendriers importés compris), dès que la confirmation ouvre</span>
+                    </div>
+                    <Toggle
+                      checked={!!settings.trainConfirmReminderEnabled}
+                      onChange={v => void updateSettings({ trainConfirmReminderEnabled: v })}
+                      accentColor={settings.accentColor}
+                    />
+                  </div>
                   <div className="flex items-center justify-between gap-3 px-4 py-3.5">
                     <div className="min-w-0">
                       <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Faire le point le soir</span>

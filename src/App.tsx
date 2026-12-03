@@ -42,6 +42,20 @@ import { toLocalDateStr } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 import { importICSFromURL } from '@/lib/icsParser';
 
+let lastFeedRefresh = 0;
+async function refreshCalendarFeeds() {
+  if (Date.now() - lastFeedRefresh < 30 * 60_000) return;
+  lastFeedRefresh = Date.now();
+  for (const feed of useAppStore.getState().settings.calendarFeeds ?? []) {
+    if (!feed.enabled) continue;
+    try {
+      await useAppStore.getState().mirrorFeed(feed.id, await importICSFromURL(feed.url, feed.color, feed.id));
+    } catch {
+      // hors ligne : on réessaiera au prochain retour sur l'app
+    }
+  }
+}
+
 export function App() {
   const {
     activeTab, settings, initialize, rescheduleOpen,
@@ -92,17 +106,11 @@ export function App() {
         window.history.replaceState({}, '', window.location.pathname);
       }
 
-      // Synchronisation silencieuse des abonnements .ics au démarrage
-      const feeds = useAppStore.getState().settings.calendarFeeds ?? [];
-      for (const feed of feeds) {
-        if (!feed.enabled) continue;
-        try {
-          const parsed = await importICSFromURL(feed.url, feed.color, feed.id);
-          await useAppStore.getState().mirrorFeed(feed.id, parsed);
-        } catch {
-          // Ignorer silencieusement si hors-ligne
-        }
-      }
+      // Calendriers importés : au démarrage, puis au retour sur l'app (au plus toutes les 30 min)
+      void refreshCalendarFeeds();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') void refreshCalendarFeeds();
+      });
     });
   }, [initialize, addTask, importTasksBulk, setRescheduleOpen]);
 
