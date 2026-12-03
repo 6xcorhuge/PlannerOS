@@ -9,7 +9,7 @@ import { useSportStore } from '@/sport/useSportStore';
 import { applyGroups } from '@/sport/groups';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { workoutDate, type HevyWorkout } from '@/sport/hevy';
-import { assignWorkouts, dayStates, flame, flameRecord, mondayOf, weekDates, weekSessions, type Session } from '@/sport/plan';
+import { assignWorkouts, dayStates, flame, flameRecord, mondayOf, weekDates, weekLit, weekSessions, type Session } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
 import { BottomSheet } from './BottomSheet';
 import { ActivityLine } from './ActivityLine';
@@ -56,10 +56,10 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
   const h = hue(accent);
   const extraColor = h >= 15 && h <= 60 ? `color-mix(in srgb, ${accent} 45%, #FFFFFF)` : accent;
   const states = useMemo(() => dayStates(plan, units, weeks.flat(), today), [plan, units, weeks, today]);
-  const fl = useMemo(() => flame(units, today), [units, today]);
-  const record = useMemo(() => flameRecord(workouts), [workouts]);
+  const fl = useMemo(() => flame(plan, units, today), [plan, units, today]);
+  const record = useMemo(() => flameRecord(plan, units, today), [plan, units, today]);
   // Règle de la flamme : une semaine est en feu dès qu'elle compte au moins une séance
-  const litWeeks = useMemo(() => new Set(units.map(w => toLocalDateStr(mondayOf(parseISO(workoutDate(w)))))), [units]);
+  const litWeeks = useMemo(() => new Set(weeks.map(w => w[0]).filter(m => weekLit(plan, units, m))), [weeks, plan, units]);
   const thisWeek = weekDates(mondayOf(new Date()));
   const weekCount = units.filter(w => thisWeek.includes(workoutDate(w))).length;
   const daySessions = useMemo(() => {

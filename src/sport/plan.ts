@@ -21,6 +21,10 @@ export interface SportPlan {
   groups?: Record<string, WorkoutGroup>;
   /** Regroupements proposés puis refusés */
   groupNo?: string[];
+  /** Semaines (lundi) où la pièce joker a été refusée ou n'est plus à proposer */
+  bonusAsked?: string[];
+  /** Semaines (lundi) dont le message « flamme perdue / pas allumée » a été vu */
+  flameSeen?: string[];
   updatedAt: number;
 }
 
@@ -141,7 +145,7 @@ export function weekSessions(plan: SportPlan, workouts: HevyWorkout[], tasks: Ta
   return sessions.sort((a, b) => a.sortDate.localeCompare(b.sortDate));
 }
 
-export interface MatchQuestion { workout: HevyWorkout; target: string; missed: boolean }
+export interface MatchQuestion { workout: HevyWorkout; target: string; missed: boolean; bonus?: boolean; week?: string; pieces?: { count: number; total: number } }
 
 const LOOKBACK_DAYS = 14;
 
@@ -171,28 +175,82 @@ export function pendingMatches(plan: SportPlan, workouts: HevyWorkout[], tasks: 
     if (next) { question = { workout: w, target: next, missed: false }; break; }
     matches[w.id] = auto[w.id] = null; // rien à remplacer : séance en plus
   }
+  if (!question) question = jokerQuestion({ ...plan, matches }, workouts, today);
   return { auto, question };
 }
 
-/** Flamme : semaines d'affilée avec au moins une séance (la semaine en cours ne casse pas la série) */
-export function flame(workouts: HevyWorkout[], today: string) {
-  const weeks = new Set(workouts.map(w => toLocalDateStr(mondayOf(parseISO(workoutDate(w))))));
-  let cursor = mondayOf(parseISO(today));
-  const lit = weeks.has(toLocalDateStr(cursor));
-  if (!lit) cursor = addDays(cursor, -7);
+/** Une vraie séance (peut servir de pièce joker) : au moins 300 kcal ou 45 min */
+export function isSubstantial(w: HevyWorkout) {
+  const g = w.garmin ?? w.watch;
+  const minutes = (Date.parse(w.end_time) - Date.parse(w.start_time)) / 60000;
+  return (g?.calories ?? 0) >= 300 || minutes >= 45;
+}
+
+/** Semaine à bilan : dimanche à partir de 18 h (semaine en cours), ou lundi (semaine qui vient de finir) */
+export function reviewWeek(now = new Date()) {
+  const today = toLocalDateStr(now);
+  const monday = toLocalDateStr(mondayOf(parseISO(today)));
+  if (now.getDay() === 0 && now.getHours() >= 18) return monday;
+  if (now.getDay() === 1) return toLocalDateStr(addDays(parseISO(monday), -7));
+  return null;
+}
+
+/**
+ * Pièce joker : il manque des pièces mais une vraie séance a été faite en plus cette semaine-là.
+ * Proposée le dimanche soir (dès 18 h) ou le lundi ; une séance par question.
+ */
+export function jokerQuestion(plan: SportPlan, workouts: HevyWorkout[], _today: string, now = new Date()): MatchQuestion | null {
+  const week = reviewWeek(now);
+  if (!week || !Object.keys(plan.days).length || (plan.bonusAsked ?? []).includes(week)) return null;
+  const dates = weekDates(parseISO(week));
+  const p = weekPieces(plan, workouts, dates);
+  const missing = p.planned.filter(d => !p.done.includes(d));
+  if (!p.total || !missing.length) return null;
+  const { used } = assignWorkouts(plan, workouts);
+  const extra = workouts
+    .filter(w => !used.has(w.id) && isSubstantial(w) && dates.includes(workoutDate(w)))
+    .sort((a, b) => ((b.garmin ?? b.watch)?.calories ?? 0) - ((a.garmin ?? a.watch)?.calories ?? 0))[0];
+  return extra ? { workout: extra, target: missing[0], missed: true, bonus: true, week, pieces: { count: p.count, total: p.total } } : null;
+}
+
+/** Semaine en feu : toutes les pièces prévues obtenues (sans planning cette semaine-là : au moins une séance) */
+export function weekLit(plan: SportPlan, units: HevyWorkout[], monday: string) {
+  const dates = weekDates(parseISO(monday));
+  const p = weekPieces(plan, units, dates);
+  if (p.total > 0) return p.count === p.total;
+  if (Object.keys(plan.days).length && monday >= toLocalDateStr(mondayOf(parseISO(planStart(plan))))) return false;
+  return units.some(w => dates.includes(workoutDate(w)));
+}
+
+/** Flamme : semaines en feu d'affilée (la semaine en cours ne casse pas la série tant qu'elle n'est pas finie) */
+export function flame(plan: SportPlan, units: HevyWorkout[], today: string) {
+  const monday = toLocalDateStr(mondayOf(parseISO(today)));
+  const lit = weekLit(plan, units, monday);
+  let cursor = lit ? parseISO(monday) : addDays(parseISO(monday), -7);
   let count = 0;
-  while (weeks.has(toLocalDateStr(cursor))) { count++; cursor = addDays(cursor, -7); }
+  for (let i = 0; i < 520 && weekLit(plan, units, toLocalDateStr(cursor)); i++) { count++; cursor = addDays(cursor, -7); }
   return { lit, count };
 }
 
-/** Plus longue série de semaines avec au moins une séance */
-export function flameRecord(workouts: HevyWorkout[]) {
-  const weeks = [...new Set(workouts.map(w => toLocalDateStr(mondayOf(parseISO(workoutDate(w))))))].sort();
-  let best = 0, run = 0, prev: string | null = null;
-  for (const wk of weeks) {
-    run = prev && toLocalDateStr(addDays(parseISO(prev), 7)) === wk ? run + 1 : 1;
+/** Série de semaines en feu qui se terminait la semaine d'avant `monday` */
+export function streakBefore(plan: SportPlan, units: HevyWorkout[], monday: string) {
+  let cursor = addDays(parseISO(monday), -7);
+  let count = 0;
+  for (let i = 0; i < 520 && weekLit(plan, units, toLocalDateStr(cursor)); i++) { count++; cursor = addDays(cursor, -7); }
+  return count;
+}
+
+/** Plus longue série de semaines en feu */
+export function flameRecord(plan: SportPlan, units: HevyWorkout[], today: string) {
+  const first = [...units].sort((a, b) => a.start_time.localeCompare(b.start_time))[0];
+  if (!first) return 0;
+  let cursor = mondayOf(parseISO(workoutDate(first)));
+  const end = mondayOf(parseISO(today));
+  let best = 0, run = 0;
+  while (cursor <= end) {
+    run = weekLit(plan, units, toLocalDateStr(cursor)) ? run + 1 : 0;
     best = Math.max(best, run);
-    prev = wk;
+    cursor = addDays(cursor, 7);
   }
   return best;
 }

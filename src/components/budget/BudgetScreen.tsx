@@ -177,7 +177,7 @@ export function BudgetScreen() {
 
       <div ref={swipeArea} className="flex-1 overflow-y-auto overflow-x-hidden scroll-touch">
       <div className="pointer-events-none sticky top-0 z-10 -mb-4 h-4" style={{ background: 'linear-gradient(var(--bg-app), transparent)' }} />
-      <motion.div className="min-h-full px-4 pt-1 pb-32 space-y-4" style={{ x }}>
+      <motion.div className="min-h-full px-4 pt-4 pb-32 space-y-4" style={{ x }}>
         {/* Préparer le mois */}
         {!plan && month >= thisMonth && (
           <button type="button" onClick={() => setWizardOpen(true)} className="flex w-full items-center gap-3 rounded-2xl p-4 text-left" style={{ backgroundColor: `${accent}1F` }}>

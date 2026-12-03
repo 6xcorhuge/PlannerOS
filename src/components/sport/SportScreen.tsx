@@ -13,6 +13,7 @@ import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sp
 import {
   dayStates, flame, inferType, weekPieces, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
   type WorkoutGroup,
+  planStart, streakBefore, weekLit,
 } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
 import { GROUPS, tileById, type GlanceCtx } from '@/sport/glance';
@@ -208,7 +209,7 @@ export function SportScreen() {
   const weekWorkouts = workouts.filter(w => dates.includes(workoutDate(w)));
   const plannedCount = sessions.filter(s => s.kind === 'planned').length;
   const sessionsDone = sessions.filter(s => s.state === 'done').length;
-  const fl = useMemo(() => flame(units, today), [units, today]);
+  const fl = useMemo(() => flame(plan, units, today), [plan, units, today]);
   // Puzzle : une pièce par jour prévu, gagnée dès qu'une séance le couvre
   const shownPieces = useMemo(() => weekPieces(plan, units, dates), [plan, units, dKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const pieces = useMemo(() => weekPieces(plan, units, weekDates(mondayOf(new Date()))), [plan, units]);
@@ -248,7 +249,7 @@ export function SportScreen() {
     }
     return due ? done / due : null;
   }, [plan, units, tasks, today]);
-  const ctx: GlanceCtx = { week: weekWorkouts, all: workouts, sessionsDone, plannedCount, unitsAll: units, today, dates, health, regularity };
+  const ctx: GlanceCtx = { plan, week: weekWorkouts, all: workouts, sessionsDone, plannedCount, unitsAll: units, today, dates, health, regularity };
 
   const weekLabel = weekOffset === 0 ? 'Cette semaine' : weekOffset === -1 ? 'La semaine dernière'
     : weekOffset === 1 ? 'La semaine prochaine' : `Semaine du ${format(weekStart, 'd MMM', { locale: fr })}`;
@@ -256,7 +257,29 @@ export function SportScreen() {
   const answer = (yes: boolean) => {
     if (!question) return;
     vibrateLight();
+    if (question.bonus) {
+      // Oui : la séance en plus remplit la pièce manquante (on reproposera s'il en manque encore)
+      // Non : on ne redemande plus pour cette semaine
+      updatePlan(yes
+        ? { matches: { ...plan.matches, [question.workout.id]: question.target } }
+        : { bonusAsked: [...new Set([...(plan.bonusAsked ?? []), question.week!])] }, code);
+      return;
+    }
     updatePlan({ matches: { ...plan.matches, [question.workout.id]: yes ? question.target : null } }, code);
+  };
+
+  // Bilan de la semaine passée : flamme perdue ou pas allumée (une fois, après la question joker)
+  const flameNotice = useMemo(() => {
+    if (!Object.keys(plan.days).length || question) return null;
+    const last = toLocalDateStr(addWeeks(mondayOf(new Date()), -1));
+    if (last < toLocalDateStr(mondayOf(parseISO(planStart(plan)))) || (plan.flameSeen ?? []).includes(last)) return null;
+    if (weekLit(plan, units, last)) return null;
+    return { week: last, lost: streakBefore(plan, units, last) };
+  }, [plan, units, question]);
+  const closeNotice = (planNow: boolean) => {
+    if (!flameNotice) return;
+    updatePlan({ flameSeen: [...new Set([...(plan.flameSeen ?? []), flameNotice.week])].slice(-20) }, code);
+    if (planNow) setPlanOpen(true);
   };
 
   // Titre proposé pour un regroupement : celui de la séance prévue ce jour-là
@@ -522,6 +545,30 @@ export function SportScreen() {
           </motion.div>
         )}
       </AnimatePresence>
+      <BottomSheet open={!!flameNotice && !planOpen && !openKey && !openWorkout && !editorOpen && !notifOpen && !syncOpen && !calendarOpen}
+        onClose={() => closeNotice(false)} height="70dvh" z={60}>
+        {flameNotice && (
+          <div className="px-5 pb-8 text-center">
+            <Flame size={44} className="mx-auto" color="var(--text-secondary)" strokeWidth={1.6} />
+            <p className="mt-3 text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>
+              {flameNotice.lost > 0 ? 'Tu as perdu ta flamme' : "Ta flamme ne s'est pas allumée"}
+            </p>
+            <p className="mt-2 text-[15px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+              {flameNotice.lost > 0
+                ? `Ta série de ${flameNotice.lost} semaine${flameNotice.lost > 1 ? 's' : ''} s'arrête. Ne lâche rien : planifie tes séances pour rallumer la flamme cette semaine.`
+                : 'Il manquait des pièces la semaine dernière. Réessaie cette semaine : chaque séance prévue faite te donne une pièce.'}
+            </p>
+            <div className="mt-6 space-y-2">
+              <button type="button" onClick={() => closeNotice(true)} className="w-full rounded-2xl py-3.5 text-[15px] font-bold text-white" style={{ backgroundColor: '#FF9F0A' }}>
+                Planifier mes séances
+              </button>
+              <button type="button" onClick={() => closeNotice(false)} className="w-full rounded-2xl py-3 text-[15px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                OK
+              </button>
+            </div>
+          </div>
+        )}
+      </BottomSheet>
       <MatchDialog question={planOpen || openKey || openWorkout || editorOpen || notifOpen || syncOpen || selecting || calendarOpen ? null : question} onAnswer={answer} />
     </div>
   );
