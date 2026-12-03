@@ -97,8 +97,8 @@ export function App() {
       for (const feed of feeds) {
         if (!feed.enabled) continue;
         try {
-          const parsed = await importICSFromURL(feed.url, feed.color);
-          await importTasksBulk(parsed);
+          const parsed = await importICSFromURL(feed.url, feed.color, feed.id);
+          await useAppStore.getState().mirrorFeed(feed.id, parsed);
         } catch {
           // Ignorer silencieusement si hors-ligne
         }

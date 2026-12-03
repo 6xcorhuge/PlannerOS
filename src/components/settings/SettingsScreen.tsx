@@ -207,10 +207,11 @@ export function SettingsScreen() {
     const normalized = normalizeICSUrl(icsUrl);
     setIcsLoading(true);
     try {
-      const parsed = await importICSFromURL(normalized, settings.accentColor);
-      const added = await importTasksBulk(parsed);
+      const feedId = generateId();
+      const parsed = await importICSFromURL(normalized, settings.accentColor, feedId);
+      const { added } = await useAppStore.getState().mirrorFeed(feedId, parsed);
       const newFeed = {
-        id: generateId(),
+        id: feedId,
         name: icsFeedName.trim() || 'Calendrier iCloud / Web',
         url: normalized,
         color: settings.accentColor,
@@ -234,15 +235,15 @@ export function SettingsScreen() {
     if (!feed) return;
     setIcsLoading(true);
     try {
-      const parsed = await importICSFromURL(feed.url, feed.color);
-      const added = await importTasksBulk(parsed);
+      const parsed = await importICSFromURL(feed.url, feed.color, feed.id);
+      const { added, removed } = await useAppStore.getState().mirrorFeed(feed.id, parsed);
       await updateSettings({
         calendarFeeds: (settings.calendarFeeds ?? []).map(f =>
           f.id === feedId ? { ...f, lastSynced: Date.now() } : f
         ),
       });
       vibrateSuccess();
-      flashStatus(`${feed.name} synchronisé (${added} nouveaux événements).`);
+      flashStatus(`${feed.name} à jour (${added} ajouté${added > 1 ? 's' : ''}, ${removed} retiré${removed > 1 ? 's' : ''}).`);
     } catch {
       vibrateError();
       flashStatus(`Erreur lors de la synchronisation de ${feed.name}.`);
@@ -255,7 +256,10 @@ export function SettingsScreen() {
     await updateSettings({
       calendarFeeds: (settings.calendarFeeds ?? []).filter(f => f.id !== feedId),
     });
-    flashStatus('Abonnement supprimé.');
+    // Ses événements disparaissent de l'agenda
+    const mine = useAppStore.getState().tasks.filter(t => t.feedId === feedId);
+    if (mine.length) await useAppStore.getState().mirrorFeed(feedId, []);
+    flashStatus('Abonnement supprimé, ses événements aussi.');
   };
 
   const handleBulkReminders = async () => {

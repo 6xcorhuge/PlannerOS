@@ -52,6 +52,10 @@ export interface TaskItem {
   subtasks: SubTask[];
   source: 'user' | 'calendar_ics' | 'ai';
   externalId?: string;
+  /** Abonnement .ics d'origine (événement importé, en lecture seule) */
+  feedId?: string;
+  /** Origine de l'événement importé, pour l'icône */
+  provider?: 'icloud' | 'google' | 'other';
   createdAt: number; // timestamp ms
 }
 

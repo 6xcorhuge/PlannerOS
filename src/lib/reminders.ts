@@ -88,7 +88,7 @@ export function computeReminders(
         });
       }
 
-      if (options?.overdueRemindersEnabled) {
+      if (options?.overdueRemindersEnabled && task.source !== 'calendar_ics') {
         const fireAt = start + (task.durationMinutes + LATE_DELAY_MINUTES) * 60_000;
         if (inRange(fireAt)) {
           reminders.push({
@@ -152,7 +152,7 @@ export function isOverdue(
   now: Date,
   settings: Pick<AppSettings, 'includeRecurringInReschedule' | 'includeAllDayInReschedule'>
 ): boolean {
-  if (task.completed || !task.date) return false;
+  if (task.completed || !task.date || task.source === 'calendar_ics') return false;
   if (!settings.includeRecurringInReschedule && task.recurrence !== 'none') return false;
   if (!settings.includeAllDayInReschedule && task.isAllDay) return false;
   const today = toLocalDateStr(now);

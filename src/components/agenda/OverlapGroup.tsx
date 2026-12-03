@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
+import { SourceBadge } from '@/components/common/SourceBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 
 const VISIBLE = 2;
@@ -69,6 +70,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
         <div className="grid grid-cols-2 gap-2">
           {shown.map(task => {
             const done = isDone(task, date);
+            const isICS = task.source === 'calendar_ics';
             const end = minutesToTime(timeToMinutes(task.startTime!) + task.durationMinutes);
             return (
               <motion.div
@@ -79,7 +81,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
                 className={`relative flex cursor-pointer flex-col gap-1 select-none ${minimal ? 'rounded-xl px-2.5 py-1.5' : 'rounded-2xl p-2.5'}`}
                 style={{
                   backgroundColor: 'var(--bg-secondary)',
-                  borderLeft: `4px solid ${task.color}`,
+                  borderLeft: `4px ${isICS ? 'dashed' : 'solid'} ${task.color}`,
                   opacity: done ? 0.58 : compact ? 0.5 : 1,
                   minHeight: cardMinHeight(task.durationMinutes, compact, density),
                 }}
@@ -101,7 +103,10 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
                 >
                   {task.title}
                 </span>
-                <button
+                {isICS && (
+                  <span className={`absolute right-2.5 ${minimal ? 'top-1/2 -translate-y-1/2' : 'top-2.5'}`}><SourceBadge task={task} size={13} /></span>
+                )}
+                {!isICS && <button
                   type="button"
                   onClick={e => {
                     e.stopPropagation();
@@ -116,7 +121,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
                   >
                     {done && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
                   </div>
-                </button>
+                </button>}
               </motion.div>
             );
           })}

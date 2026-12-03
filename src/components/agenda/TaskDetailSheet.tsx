@@ -12,6 +12,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
+import { SourceBadge, sourceLabel } from '@/components/common/SourceBadge';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
 import { isSportTask } from '@/sport/hevy';
@@ -83,6 +84,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const liveTask = tasks.find(t => t.id === baseId) ?? task;
 
   const isRecurring = liveTask.recurrence !== 'none';
+  const isICS = liveTask.source === 'calendar_ics';
   // Date de l'occurrence affichée (l'id d'une occurrence est « série__date »)
   const occurrenceDate = task.id.includes('__') ? task.id.split('__')[1] : date;
 
@@ -299,6 +301,22 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
             </div>
 
             <div className="overflow-y-auto scroll-touch px-5 pb-8" style={{ maxHeight: 'calc(88vh - 90px)' }}>
+              {isICS ? (
+                <div className="mt-4 space-y-4">
+                  <div className="flex items-start gap-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                    <SourceBadge task={liveTask} size={18} />
+                    <p className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                      Événement de ton calendrier {sourceLabel(liveTask)}, en lecture seule.
+                      <span className="block mt-1" style={{ color: 'var(--text-secondary)' }}>
+                        Pour le modifier ou le supprimer, fais-le dans {sourceLabel(liveTask)} : l'agenda se met à jour tout seul.
+                      </span>
+                    </p>
+                  </div>
+                  {liveTask.notes && (
+                    <p className="whitespace-pre-wrap text-sm" style={{ color: 'var(--text-secondary)' }}>{liveTask.notes}</p>
+                  )}
+                </div>
+              ) : (<>
               {/* Choix de portée pour une tâche récurrente */}
               {pending && (
                 <div
@@ -560,6 +578,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   </span>
                 </motion.button>
               </div>
+              </>)}
             </div>
           </motion.div>
         </>

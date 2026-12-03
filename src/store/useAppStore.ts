@@ -47,6 +47,8 @@ interface AppState {
   loadTasks: () => Promise<void>;
   addTask: (task: Omit<TaskItem, 'id' | 'createdAt'>) => Promise<void>;
   importTasksBulk: (tasks: TaskItem[]) => Promise<number>;
+  /** Remplace exactement les événements d'un abonnement .ics (miroir en lecture seule) */
+  mirrorFeed: (feedId: string, tasks: TaskItem[] | null) => Promise<{ total: number; added: number; removed: number }>;
   updateTask: (id: string, updates: Partial<TaskItem>) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
   /** Supprime plusieurs tâches d'un coup (tombstones pour la synchro) */
@@ -165,6 +167,30 @@ export const useAppStore = create<AppState>()(
       await db.tasks.bulkAdd(toInsert);
       set(state => ({ tasks: [...state.tasks, ...toInsert] }));
       return toInsert.length;
+    },
+
+    mirrorFeed: async (feedId, incoming) => {
+      const list = incoming ?? [];
+      const byId = new Map(list.map(t => [t.id, t]));
+      // Anciens imports (avant la lecture seule) : id aléatoire, sans abonnement. On retire
+      // ceux qui viennent de ce flux (même UID) pour supprimer les doublons d'avant.
+      const uids = new Set(list.map(t => t.externalId?.split('|')[0]).filter(Boolean));
+      const current = get().tasks;
+      const stale = current.filter(t => t.source === 'calendar_ics' && (
+        (t.feedId === feedId && !byId.has(t.id)) ||
+        (!t.feedId && (incoming === null || uids.has(t.externalId?.split('__')[0])))
+      ));
+      const existing = new Set(current.map(t => t.id));
+      const added = list.filter(t => !existing.has(t.id)).length;
+      // Pas de « suppression » enregistrée : ces événements ne sont jamais synchronisés,
+      // chaque appareil relit lui-même le calendrier.
+      await db.transaction('rw', db.tasks, async () => {
+        if (stale.length) await db.tasks.bulkDelete(stale.map(t => t.id));
+        if (list.length) await db.tasks.bulkPut(list);
+      });
+      const gone = new Set(stale.map(t => t.id));
+      set(state => ({ tasks: [...state.tasks.filter(t => !gone.has(t.id) && !byId.has(t.id)), ...list] }));
+      return { total: list.length, added, removed: stale.length };
     },
 
     updateTask: async (id, updates) => {
