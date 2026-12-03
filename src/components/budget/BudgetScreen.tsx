@@ -2,12 +2,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { animate, motion, useMotionValue } from 'framer-motion';
 import { useAxisSwipe } from '@/budget/useAxisSwipe';
-import { CreditCard, RefreshCw, Settings2, ArrowLeftRight, HandCoins } from 'lucide-react';
+import { CalendarCheck, Pencil, PiggyBank, CreditCard, RefreshCw, Settings2, ArrowLeftRight, HandCoins } from 'lucide-react';
 import { addMonths, format, isToday, isYesterday, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { selectCards, selectCategories, selectMovements, useBudgetStore } from '@/budget/useBudgetStore';
+import { selectCards, selectCategories, selectMovements, selectPlan, useBudgetStore } from '@/budget/useBudgetStore';
+import { computeMonth } from '@/budget/compute';
+import { toLocalDateStr } from '@/lib/dateUtils';
+import { PlanWizard } from './PlanWizard';
 import type { Movement } from '@/budget/types';
 import { iconFor } from '@/budget/icons';
 import { euro } from '@/budget/format';
@@ -43,8 +46,22 @@ export function BudgetScreen() {
   const earned = counted.filter(m => m.type === 'income').reduce((a, m) => a + m.amount, 0);
   const advances = list.filter(m => m.advance).reduce((a, m) => a + m.amount, 0);
 
+  const plan = useMemo(() => selectPlan(items, month), [items, month]);
+  const res = useMemo(() => (plan ? computeMonth(plan, all, toLocalDateStr()) : null), [plan, all]);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  // L'assistant s'ouvre tout seul une fois par mois, tant que le mois n'est pas préparé
+  useEffect(() => {
+    const now = format(new Date(), 'yyyy-MM');
+    if (month !== now || plan) return;
+    const k = `planneros:budget-wizard:${now}`;
+    try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }
+    const t = setTimeout(() => setWizardOpen(true), 500);
+    return () => clearTimeout(t);
+  }, [month, plan]);
+
   const byCategory = useMemo(() => {
     const map = new Map<string, { total: number; subs: Map<string, number> }>();
+    for (const id of Object.keys(plan?.budgets ?? {})) map.set(id, { total: 0, subs: new Map() });
     for (const m of counted) {
       if (m.type !== 'expense' || !m.categoryId) continue;
       const e = map.get(m.categoryId) ?? { total: 0, subs: new Map() };
@@ -53,8 +70,8 @@ export function BudgetScreen() {
       e.subs.set(sk, (e.subs.get(sk) ?? 0) + m.amount);
       map.set(m.categoryId, e);
     }
-    return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
-  }, [counted]);
+    return [...map.entries()].sort((a, b) => b[1].total - a[1].total || (plan?.budgets[b[0]] ?? 0) - (plan?.budgets[a[0]] ?? 0));
+  }, [counted, plan]);
   const maxCat = byCategory[0]?.[1].total ?? 1;
 
   const days = useMemo(() => {
@@ -116,6 +133,62 @@ export function BudgetScreen() {
 
       <div ref={swipeArea} className="flex-1 overflow-y-auto overflow-x-hidden scroll-touch">
       <motion.div className="min-h-full px-4 pt-1 pb-32 space-y-4" style={{ x }}>
+        {/* Préparer le mois */}
+        {!plan && month >= thisMonth && (
+          <button type="button" onClick={() => setWizardOpen(true)} className="flex w-full items-center gap-3 rounded-2xl p-4 text-left" style={{ backgroundColor: `${accent}1F` }}>
+            <CalendarCheck size={26} color={accent} />
+            <span className="flex-1">
+              <span className="block text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Prépare {format(monthDate, 'MMMM', { locale: fr })}</span>
+              <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>2 minutes : tes recettes, tes fixes et ton budget par jour.</span>
+            </span>
+          </button>
+        )}
+
+        {/* L'essentiel : mon argent et aujourd'hui */}
+        {res && (
+          <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{res.todayIndex > res.daysInMonth ? 'Fin du mois' : 'Mon argent'}</p>
+                <p className="text-[34px] font-bold leading-tight tabular-nums" style={{ color: res.moneyNow < 0 ? '#FF453A' : 'var(--text-primary)' }}>{euro(res.moneyNow)}</p>
+              </div>
+              <button type="button" onClick={() => setWizardOpen(true)} className="flex h-8 w-8 items-center justify-center rounded-full" aria-label="Modifier le plan du mois"
+                style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}><Pencil size={14} /></button>
+            </div>
+            {res.todayIndex >= 1 && res.todayIndex <= res.daysInMonth && (
+              <>
+                <div className="mt-3 flex items-baseline justify-between">
+                  <span className="text-[15px] font-medium" style={{ color: 'var(--text-primary)' }}>Aujourd'hui</span>
+                  <span className="text-[20px] font-bold tabular-nums" style={{ color: res.leftToday < 0 ? '#FF453A' : 'var(--text-primary)' }}>
+                    {euro(res.spentToday)} <span className="text-[15px] font-semibold" style={{ color: 'var(--text-secondary)' }}>/ {euro(res.dailyBudget)}</span>
+                  </span>
+                </div>
+                <span className="mt-2 block h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                  <span className="block h-full rounded-full" style={{ width: `${Math.min(100, res.dailyBudget ? (res.spentToday / res.dailyBudget) * 100 : 100)}%`, backgroundColor: res.leftToday < 0 ? '#FF453A' : accent }} />
+                </span>
+                <p className="mt-2 text-[13px]" style={{ color: res.leftToday < 0 ? '#FF453A' : 'var(--text-secondary)' }}>
+                  {res.leftToday < 0 ? `Dépassé de ${euro(-res.leftToday)}${res.bonus > 0 ? ', pris sur ton bonus' : ''}` : `Il te reste ${euro(res.leftToday)} aujourd'hui`}
+                </p>
+                {res.reduced && (
+                  <p className="mt-1 text-[13px] font-semibold" style={{ color: '#FF453A' }}>
+                    Tu n'as plus que {euro(res.dailyBudget)}/jour jusqu'au {res.daysInMonth} (au lieu de {euro(res.baseDaily)}).
+                  </p>
+                )}
+                {res.bonus >= 1 && (
+                  <p className="mt-2 rounded-xl px-3 py-2 text-[13px] font-medium" style={{ backgroundColor: '#30D1581F', color: '#30D158' }}>
+                    Bonus : tu peux te permettre {euro(res.bonus)} grâce à tes économies.
+                  </p>
+                )}
+              </>
+            )}
+            {res.savingsNow < res.savingsPlanned - 0.5 && (
+              <p className="mt-2 flex items-center gap-2 text-[13px] font-semibold" style={{ color: '#FF9F0A' }}>
+                <PiggyBank size={16} /> Ton épargne du mois passe de {euro(res.savingsPlanned)} à {euro(res.savingsNow)}.
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Totaux du mois */}
         <div className="grid grid-cols-2 gap-2.5">
           <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
@@ -134,7 +207,7 @@ export function BudgetScreen() {
         )}
         {syncError && <p className="px-1 text-[13px]" style={{ color: '#FF453A' }}>{syncError}</p>}
 
-        {list.length === 0 ? (
+        {list.length === 0 && !plan ? (
           <div className="rounded-2xl px-5 py-8 text-center" style={{ backgroundColor: 'var(--bg-card)' }}>
             <p className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Rien ce mois-ci</p>
             <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>Touche + pour noter une dépense ou une recette.</p>
@@ -155,6 +228,10 @@ export function BudgetScreen() {
                   const Icon = iconFor(c?.icon);
                   const color = c?.color ?? '#8E8E93';
                   const open = openCat === id;
+                  const b = res?.byCategory[id];
+                  const hasBudget = !!b && b.budget > 0;
+                  const ratio = hasBudget ? b.spent / b.budget : e.total / maxCat;
+                  const barColor = hasBudget && ratio > 1 ? '#FF453A' : hasBudget && b.strict && ratio >= 0.8 ? '#FF9F0A' : color;
                   return (
                     <div key={id}>
                       <button type="button" onClick={() => { vibrateLight(); setOpenCat(open ? null : id); }}
@@ -165,10 +242,12 @@ export function BudgetScreen() {
                         <span className="min-w-0 flex-1">
                           <span className="flex items-baseline justify-between gap-2">
                             <span className="truncate text-[15px] font-medium" style={{ color: 'var(--text-primary)' }}>{c?.name ?? 'Autre'}</span>
-                            <span className="text-[15px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euro(e.total)}</span>
+                            <span className="text-[15px] font-semibold tabular-nums" style={{ color: hasBudget && ratio > 1 ? '#FF453A' : 'var(--text-primary)' }}>
+                              {euro(hasBudget ? b.spent : e.total)}{hasBudget && <span className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}> / {euro(b.budget)}</span>}
+                            </span>
                           </span>
                           <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                            <span className="block h-full rounded-full" style={{ width: `${Math.max(3, (e.total / maxCat) * 100)}%`, backgroundColor: color }} />
+                            <span className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.max(3, ratio * 100))}%`, backgroundColor: barColor }} />
                           </span>
                         </span>
                       </button>
@@ -234,6 +313,7 @@ export function BudgetScreen() {
       </motion.div>
       </div>
 
+      <PlanWizard month={month} open={wizardOpen} onClose={() => setWizardOpen(false)} />
       <BudgetSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );

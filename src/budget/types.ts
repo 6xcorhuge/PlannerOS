@@ -16,6 +16,8 @@ export interface Movement {
   fixed?: boolean;
   /** Payé pour quelqu'un, à me faire rembourser : hors budget */
   advance?: boolean;
+  /** Grosse dépense exceptionnelle : prise sur le bonus puis l'épargne, pas sur le budget du jour */
+  offBudget?: boolean;
   /** Carte utilisée (id), ou null pour virement / prélèvement / espèces */
   cardId?: string | null;
   source?: 'manual' | 'applepay' | 'bank';
@@ -44,3 +46,31 @@ export interface Card {
 
 /** Élément synchronisé : la version la plus récente gagne */
 export interface SyncItem<T = unknown> { updatedAt: number; deleted?: boolean; data?: T }
+
+/** Ligne prévue du plan (recette ou dépense fixe), qui revient à un jour du mois */
+export interface PlanLine {
+  id: string;
+  categoryId: string;
+  title?: string;
+  amount: number;
+  /** Jour du mois (1-31) ; au-delà de la fin du mois → dernier jour */
+  day?: number;
+}
+
+/** Plan d'un mois (clé `plan:AAAA-MM`) */
+export interface MonthPlan {
+  month: string;
+  /** Solde du compte au début du mois */
+  startBalance: number;
+  /** Encours des cartes à débit différé au début du mois (id de carte → montant) */
+  cardOutstanding: Record<string, number>;
+  incomes: PlanLine[];
+  fixed: PlanLine[];
+  /** Budget variable par catégorie de dépense */
+  budgets: Record<string, number>;
+  /** Catégories à plafond strict (alerte dès 80 %) */
+  strict: string[];
+  /** Découvert autorisé (facultatif) */
+  overdraft?: number;
+  validatedAt: number;
+}

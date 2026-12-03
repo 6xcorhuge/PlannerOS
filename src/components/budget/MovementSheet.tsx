@@ -40,6 +40,7 @@ export function MovementSheet() {
   const [cardId, setCardId] = useState<string | null>(null);
   const [fixed, setFixed] = useState(false);
   const [advance, setAdvance] = useState(false);
+  const [offBudget, setOffBudget] = useState(false);
   const [touchedCat, setTouchedCat] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
 
@@ -56,6 +57,7 @@ export function MovementSheet() {
     setCardId(m ? m.cardId ?? null : cards[0]?.id ?? null);
     setFixed(!!m?.fixed);
     setAdvance(!!m?.advance);
+    setOffBudget(!!m?.offBudget);
     setTouchedCat(!!m);
     if (!m) setTimeout(() => amountRef.current?.focus(), 350);
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -88,6 +90,7 @@ export function MovementSheet() {
       categoryId: type === 'transfer' ? null : category!.id, subcategory: type === 'transfer' ? null : sub,
       title: title.trim() || undefined, cardId: type === 'expense' ? cardId : null,
       fixed: type !== 'transfer' && fixed, advance: type === 'expense' && advance,
+      offBudget: type === 'expense' && !fixed && !advance && offBudget,
       source: editing?.source ?? 'manual',
     });
     if (title.trim() && category) rememberMerchant(title, category.id, sub);
@@ -204,6 +207,9 @@ export function MovementSheet() {
               <Toggle label={t === 'income' ? 'Recette fixe (chaque mois)' : 'Dépense fixe (loyer, abonnement…)'} checked={fixed} onChange={setFixed} accent={accent} />
               {t === 'expense' && (
                 <Toggle label="Avance, à me faire rembourser" hint="Ne compte pas dans ton budget" checked={advance} onChange={setAdvance} accent={accent} border />
+              )}
+              {t === 'expense' && !fixed && !advance && (
+                <Toggle label="Hors budget du jour" hint="Grosse dépense : prise sur ton bonus, puis ton épargne" checked={offBudget} onChange={setOffBudget} accent={accent} border />
               )}
             </div>
           )}

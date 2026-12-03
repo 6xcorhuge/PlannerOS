@@ -2,7 +2,7 @@
 // Chaque élément (mouvement, catégories, cartes…) porte sa date de modification : la plus récente gagne.
 import { create } from 'zustand';
 import { generateId } from '@/lib/dateUtils';
-import type { Card, Category, Movement, SyncItem } from './types';
+import type { Card, Category, MonthPlan, Movement, SyncItem } from './types';
 import { DEFAULT_CATEGORIES, MERCHANT_PRESETS } from './defaults';
 
 const LS_KEY = 'planneros:budget';
@@ -34,6 +34,7 @@ interface BudgetState extends Persisted {
   deleteMovement: (id: string) => void;
   saveCategories: (cats: Category[]) => void;
   saveCards: (cards: Card[]) => void;
+  savePlan: (plan: MonthPlan) => void;
   rememberMerchant: (title: string, categoryId: string, subcategory?: string | null) => void;
   sync: (code: string) => Promise<void>;
 }
@@ -68,6 +69,7 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
   deleteMovement: (id) => get().remove(`mv:${id}`),
   saveCategories: (cats) => get().put('cfg:categories', cats),
   saveCards: (cards) => get().put('cfg:cards', cards),
+  savePlan: (plan) => get().put(`plan:${plan.month}`, plan),
   rememberMerchant: (title, categoryId, subcategory) => {
     const k = merchantKey(title);
     if (!k) return;
@@ -136,4 +138,15 @@ export function guessCategory(items: Items, title: string): [string, string | nu
   if (learned?.[k]) return learned[k];
   const preset = MERCHANT_PRESETS.find(([rx]) => rx.test(k));
   return preset ? [preset[1], preset[2] ?? null] : null;
+}
+
+export function selectPlan(items: Items, month: string): MonthPlan | null {
+  const v = items[`plan:${month}`];
+  return v && !v.deleted && v.data ? (v.data as MonthPlan) : null;
+}
+
+/** Dernier plan validé avant ce mois (pour pré-remplir l'assistant) */
+export function selectPreviousPlan(items: Items, month: string): MonthPlan | null {
+  const keys = Object.keys(items).filter(k => k.startsWith('plan:') && k.slice(5) < month && !items[k].deleted).sort();
+  return keys.length ? (items[keys[keys.length - 1]].data as MonthPlan) : null;
 }

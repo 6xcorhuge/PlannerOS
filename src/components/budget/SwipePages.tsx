@@ -36,7 +36,7 @@ export function SwipePages({ index, onChange, children }: { index: number; onCha
       <motion.div className="flex h-full" style={{ x, width: `${n * 100}%` }}>
         {children.map((c, i) => (
           <div key={i} className="h-full overflow-y-auto overflow-x-hidden scroll-touch pb-safe"
-            style={{ width: `${100 / n}%`, overscrollBehavior: 'contain' }} aria-hidden={i !== index}>
+            style={{ width: `${100 / n}%`, overscrollBehavior: 'contain' }} aria-hidden={i !== index} inert={i !== index}>
             {c}
           </div>
         ))}
