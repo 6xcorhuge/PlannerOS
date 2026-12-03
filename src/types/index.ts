@@ -109,7 +109,7 @@ export interface FreeTimeSlot {
   endTime: string; // HH:mm
 }
 
-export type TabId = 'inbox' | 'agenda' | 'sport' | 'ai' | 'settings';
+export type TabId = 'inbox' | 'agenda' | 'sport' | 'budget' | 'ai' | 'settings';
 
 export interface NLPResult {
   title: string;

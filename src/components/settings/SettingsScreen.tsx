@@ -931,7 +931,7 @@ export function SettingsScreen() {
                     { key: 'smartColorEnabled' as const, label: 'Prédiction de couleur' },
                     { key: 'smartIconsEnabled' as const, label: 'Icônes intelligentes 2.0' },
                     { key: 'smartSuggestionsEnabled' as const, label: 'Suggestions 2.0' },
-                    { key: 'aiAssistantVisible' as const, label: "Afficher l'onglet IA" },
+                    { key: 'aiAssistantVisible' as const, label: 'Afficher la bulle IA' },
                   ].map((item, idx, arr) => (
                     <div
                       key={item.key}

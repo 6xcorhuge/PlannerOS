@@ -1,4 +1,5 @@
 // Racine de l'application Routine (clone complet Structured PWA)
+import { AIBubble } from '@/components/layout/AIBubble';
 import { useEffect, lazy, Suspense } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
@@ -25,6 +26,8 @@ function lazyWithReload<T>(load: () => Promise<T>, pick: (m: T) => React.Compone
   });
 }
 const SportScreen = lazyWithReload(() => import('@/components/sport/SportScreen'), m => m.SportScreen);
+const BudgetScreen = lazyWithReload(() => import('@/components/budget/BudgetScreen'), m => m.BudgetScreen);
+const MovementSheet = lazyWithReload(() => import('@/components/budget/MovementSheet'), m => m.MovementSheet);
 const AIScreen = lazyWithReload(() => import('@/components/ai/AIScreen'), m => m.AIScreen);
 const SettingsScreen = lazyWithReload(() => import('@/components/settings/SettingsScreen'), m => m.SettingsScreen);
 const RescheduleScreen = lazyWithReload(() => import('@/components/reschedule/RescheduleScreen'), m => m.RescheduleScreen);
@@ -147,6 +150,7 @@ export function App() {
         {activeTab === 'agenda' && <AgendaScreen />}
         <Suspense fallback={null}>
           {activeTab === 'sport' && <SportScreen />}
+          {activeTab === 'budget' && <BudgetScreen />}
           {activeTab === 'ai' && <AIScreen />}
           {activeTab === 'settings' && <SettingsScreen />}
         </Suspense>
@@ -154,6 +158,8 @@ export function App() {
 
       {/* Barre de navigation flottante + FAB */}
       <BottomNav />
+      <AIBubble />
+      <Suspense fallback={null}>{activeTab === 'budget' && <MovementSheet />}</Suspense>
 
       {/* Modale de création / édition */}
       <TaskModal />
