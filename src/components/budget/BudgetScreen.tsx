@@ -1,6 +1,8 @@
 // Onglet Budget — livraison 1 : saisie et vue du mois (le plan mensuel et le budget du jour arrivent ensuite).
-import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, CreditCard, RefreshCw, Settings2, ArrowLeftRight, HandCoins } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { animate, motion, useMotionValue } from 'framer-motion';
+import { useAxisSwipe } from '@/budget/useAxisSwipe';
+import { CreditCard, RefreshCw, Settings2, ArrowLeftRight, HandCoins } from 'lucide-react';
 import { addMonths, format, isToday, isYesterday, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
@@ -63,36 +65,57 @@ export function BudgetScreen() {
 
   const isCurrent = month === format(new Date(), 'yyyy-MM');
   const monthDate = parseISO(`${month}-01`);
-  const shift = (n: number) => { vibrateLight(); setMonth(format(addMonths(monthDate, n), 'yyyy-MM')); setOpenCat(null); };
+  const thisMonth = format(new Date(), 'yyyy-MM');
+  const shift = (n: number) => { vibrateLight(); setMonth(m => format(addMonths(parseISO(`${m}-01`), n), 'yyyy-MM')); setOpenCat(null); };
+
+  // Glisser sur le côté pour changer de mois (pas de mois futur)
+  const swipeArea = useRef<HTMLDivElement>(null);
+  const x = useMotionValue(0);
+  const current = useRef(isCurrent);
+  current.current = isCurrent;
+  useAxisSwipe(swipeArea, {
+    onMove: dx => x.set(dx < 0 && current.current ? dx * 0.2 : dx),
+    onEnd: async (dx, speed) => {
+      const dir = dx < -60 || speed < -0.5 ? 1 : dx > 60 || speed > 0.5 ? -1 : 0;
+      if (!dir || (dir === 1 && current.current)) { void animate(x, 0, { type: 'spring', stiffness: 500, damping: 40 }); return; }
+      const w = swipeArea.current?.clientWidth ?? 390;
+      await animate(x, -dir * w, { duration: 0.16, ease: 'easeIn' });
+      shift(dir);
+      x.set(dir * w);
+      void animate(x, 0, { type: 'spring', stiffness: 420, damping: 40 });
+      swipeArea.current?.scrollTo({ top: 0 });
+    },
+  });
+  const label = month === thisMonth ? 'Ce mois-ci' : format(monthDate, 'MMMM yyyy', { locale: fr });
   const catOf = (id: string | null) => categories.find(c => c.id === id);
 
   return (
     <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
       <div className="flex-shrink-0 px-4 pt-safe pb-1">
-        <div className="mb-2 flex items-center justify-between pt-2">
-          <div className="flex items-center gap-1">
-            <button type="button" onClick={() => shift(-1)} className="rounded-full p-1.5" aria-label="Mois précédent"
-              style={{ color: 'var(--text-secondary)' }}><ChevronLeft size={22} /></button>
-            <h1 className="min-w-[150px] text-center text-[22px] font-bold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>
-              {format(monthDate, 'MMMM yyyy', { locale: fr })}
-            </h1>
-            <button type="button" onClick={() => shift(1)} disabled={isCurrent} className="rounded-full p-1.5 disabled:opacity-25" aria-label="Mois suivant"
-              style={{ color: 'var(--text-secondary)' }}><ChevronRight size={22} /></button>
-          </div>
-          <div className="flex items-center rounded-full" style={{ backgroundColor: 'var(--bg-card)' }}>
+        <div className="mb-2 flex items-center justify-between">
+          <button type="button" onClick={() => { if (!isCurrent) { vibrateLight(); setMonth(thisMonth); setOpenCat(null); } }}
+            className="flex min-h-[44px] min-w-0 flex-col items-start justify-center text-left" aria-label={isCurrent ? undefined : 'Revenir à ce mois-ci'}>
+            <span className="text-[13px] font-semibold first-letter:uppercase" style={{ color: accent }}>
+              {label}{isCurrent ? ` · ${format(monthDate, 'MMMM', { locale: fr })}` : ''}
+            </span>
+            <span className="text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>Budget</span>
+          </button>
+          <div className="flex h-9 flex-shrink-0 items-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             {syncCode && (
-              <button type="button" onClick={() => void sync(syncCode)} className="p-2.5" aria-label="Synchroniser"
-                style={{ color: syncError ? '#FF453A' : 'var(--text-secondary)' }}>
-                <RefreshCw size={18} className={syncing ? 'animate-spin' : ''} />
+              <button type="button" onClick={() => void sync(syncCode)} className="flex h-9 w-9 items-center justify-center rounded-full" aria-label="Synchroniser"
+                style={{ color: syncError ? '#FF453A' : 'var(--text-primary)' }}>
+                <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} />
               </button>
             )}
-            <button type="button" onClick={() => setSettingsOpen(true)} className="p-2.5" aria-label="Réglages du budget"
-              style={{ color: 'var(--text-secondary)' }}><Settings2 size={18} /></button>
+            {syncCode && <span className="h-4 w-px" style={{ backgroundColor: 'var(--text-secondary)', opacity: 0.3 }} />}
+            <button type="button" onClick={() => setSettingsOpen(true)} className="flex h-9 w-9 items-center justify-center rounded-full" aria-label="Réglages du budget"
+              style={{ color: 'var(--text-primary)' }}><Settings2 size={16} /></button>
           </div>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto scroll-touch px-4 pt-1 pb-32 space-y-4">
+      <div ref={swipeArea} className="flex-1 overflow-y-auto overflow-x-hidden scroll-touch">
+      <motion.div className="min-h-full px-4 pt-1 pb-32 space-y-4" style={{ x }}>
         {/* Totaux du mois */}
         <div className="grid grid-cols-2 gap-2.5">
           <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
@@ -208,6 +231,7 @@ export function BudgetScreen() {
             Enregistré sur cet appareil. Active la synchro dans Paramètres pour le retrouver partout.
           </p>
         )}
+      </motion.div>
       </div>
 
       <BudgetSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
