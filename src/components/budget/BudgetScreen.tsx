@@ -252,7 +252,11 @@ export function BudgetScreen() {
 
         {res && <LateItems items={res.late} categories={categories} />}
         {todayGroup && renderDay(todayGroup[0], todayGroup[1])}
-        {res && <MoneyChart series={res.series} accent={accent} overdraft={plan?.overdraft} />}
+        {res && <MoneyChart series={res.series} accent={accent} overdraft={plan?.overdraft} alertDate={res.overdraftFrom}
+          events={[
+            ...res.cardDebits.map(d => ({ date: d.date, label: 'débit' })),
+            ...res.incomes.filter(x => x.status === 'upcoming' || x.status === 'late').map(x => ({ date: x.date, label: /salaire|paie/i.test(`${x.line.title ?? ''} ${x.line.categoryId}`) ? 'salaire' : 'recette' })),
+          ]} />}
         {res && plan && <AccountLines res={res} plan={plan} movements={list} categories={categories} cards={cards} />}
 
         {/* Totaux du mois (sans plan) */}
