@@ -18,6 +18,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   c('sante', 'expense', 'Santé & soins', 'HeartPulse', '#66D4CF', ['Pharmacie', 'Médecin', 'Coiffeur & beauté']),
   c('animaux', 'expense', 'Animaux', 'PawPrint', '#AC8E68', ['Nourriture', 'Vétérinaire', 'Accessoires']),
   c('logement', 'expense', 'Logement', 'House', '#8E8E93', ['Loyer', 'Charges', 'Assurance']),
+  { ...c('tabac', 'expense', 'Tabac & vape', 'Cigarette', '#A2845E', ['Cigarettes', 'Vape', 'Autre']), hidden: true },
   c('frais', 'expense', 'Frais & divers', 'Receipt', '#98989D', ['Petits achats', 'Frais bancaires & agios', 'Administratif', 'Assurances']),
   c('salaire', 'income', 'Salaire & stage', 'Briefcase', '#30D158', []),
   c('famille', 'income', 'Famille', 'Users', '#64D2FF', []),
@@ -51,4 +52,5 @@ export const MERCHANT_PRESETS: [RegExp, string, string?][] = [
   [/leetchi|lydia.*cagnotte/, 'cadeaux', 'Cagnottes'],
   [/fleur/, 'cadeaux'],
   [/maif|macif|axa|matmut/, 'frais', 'Assurances'],
+  [/tabac|vape|vapot|cigarette|e-liquide/, 'tabac'],
 ];

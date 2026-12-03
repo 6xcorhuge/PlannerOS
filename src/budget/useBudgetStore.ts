@@ -26,7 +26,7 @@ interface BudgetState extends Persisted {
   syncing: boolean;
   syncError: string | null;
   /** Clé d'un mouvement à ouvrir (feuille d'ajout / modification) */
-  editor: { movement?: Movement; type?: Movement['type'] } | null;
+  editor: { movement?: Movement; type?: Movement['type']; prefill?: Partial<Movement> } | null;
   openEditor: (e: BudgetState['editor']) => void;
   put: (key: string, data: unknown) => void;
   remove: (key: string) => void;
@@ -122,7 +122,18 @@ export function selectMovements(items: Items): Movement[] {
 
 export function selectCategories(items: Items): Category[] {
   const v = items['cfg:categories'];
-  return v && !v.deleted && Array.isArray(v.data) ? (v.data as Category[]) : DEFAULT_CATEGORIES;
+  if (!v || v.deleted || !Array.isArray(v.data)) return DEFAULT_CATEGORIES;
+  // Les catégories ajoutées à l'app après coup apparaissent aussi chez ceux qui ont déjà personnalisé les leurs
+  const mine = v.data as Category[];
+  const missing = DEFAULT_CATEGORIES.filter(d => !mine.some(c => c.id === d.id));
+  if (!missing.length) return mine;
+  const out = [...mine];
+  for (const d of missing) {
+    const i = DEFAULT_CATEGORIES.indexOf(d);
+    const after = DEFAULT_CATEGORIES.slice(0, i).reverse().find(p => out.some(c => c.id === p.id));
+    out.splice(after ? out.findIndex(c => c.id === after.id) + 1 : out.length, 0, d);
+  }
+  return out;
 }
 
 export function selectCards(items: Items): Card[] {

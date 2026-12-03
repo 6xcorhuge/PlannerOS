@@ -11,6 +11,9 @@ import { selectCards, selectCategories, selectMovements, selectPlan, useBudgetSt
 import { computeMonth } from '@/budget/compute';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { PlanWizard } from './PlanWizard';
+import { AccountLines } from './AccountLines';
+import { LateItems } from './LateItems';
+import { MoneyChart } from './MoneyChart';
 import type { Movement } from '@/budget/types';
 import { iconFor } from '@/budget/icons';
 import { euro } from '@/budget/format';
@@ -189,8 +192,12 @@ export function BudgetScreen() {
           </div>
         )}
 
-        {/* Totaux du mois */}
-        <div className="grid grid-cols-2 gap-2.5">
+        {res && <LateItems items={res.late} categories={categories} />}
+        {res && <MoneyChart series={res.series} accent={accent} />}
+        {res && plan && <AccountLines res={res} plan={plan} movements={list} categories={categories} cards={cards} />}
+
+        {/* Totaux du mois (sans plan) */}
+        {!plan && <div className="grid grid-cols-2 gap-2.5">
           <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
             <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Dépensé</p>
             <p className="mt-1 text-[24px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euro(spent)}</p>
@@ -199,7 +206,7 @@ export function BudgetScreen() {
             <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Reçu</p>
             <p className="mt-1 text-[24px] font-bold tabular-nums" style={{ color: '#30D158' }}>{euro(earned)}</p>
           </div>
-        </div>
+        </div>}
         {advances > 0 && (
           <p className="flex items-center gap-2 px-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
             <HandCoins size={15} /> {euro(advances)} avancés, à te faire rembourser

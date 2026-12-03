@@ -6,7 +6,7 @@ import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { guessCategory, selectCards, selectCategories, useBudgetStore } from '@/budget/useBudgetStore';
-import type { MovementType } from '@/budget/types';
+import type { Movement, MovementType } from '@/budget/types';
 import { iconFor } from '@/budget/icons';
 import { parseAmount } from '@/budget/format';
 import { toLocalDateStr } from '@/lib/dateUtils';
@@ -47,18 +47,18 @@ export function MovementSheet() {
   // Ouverture : on remplit le formulaire
   useEffect(() => {
     if (!editor) return;
-    const m = editor.movement;
+    const m = editor.movement ?? (editor.prefill as Movement | undefined);
     setType(m?.type ?? editor.type ?? 'expense');
-    setAmount(m ? String(m.amount).replace('.', ',') : '');
+    setAmount(m?.amount != null ? String(m.amount).replace('.', ',') : '');
     setTitle(m?.title ?? '');
     setCategoryId(m?.categoryId ?? null);
     setSub(m?.subcategory ?? null);
     setDate(m?.date ?? toLocalDateStr());
-    setCardId(m ? m.cardId ?? null : cards[0]?.id ?? null);
+    setCardId(m?.cardId !== undefined ? m.cardId ?? null : cards[0]?.id ?? null);
     setFixed(!!m?.fixed);
     setAdvance(!!m?.advance);
     setOffBudget(!!m?.offBudget);
-    setTouchedCat(!!m);
+    setTouchedCat(!!m?.categoryId);
     if (!m) setTimeout(() => amountRef.current?.focus(), 350);
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
 

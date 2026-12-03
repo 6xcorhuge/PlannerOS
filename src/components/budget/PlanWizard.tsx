@@ -15,7 +15,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 
 type Line = PlanLine & { on: boolean; amountText: string };
-interface Draft { start: string; overdraft: string; outstanding: Record<string, string>; incomes: Line[]; fixed: Line[]; budgets: Record<string, string>; strict: string[] }
+interface Draft { start: string; neg: boolean; gapNote: string; overdraft: string; outstanding: Record<string, string>; incomes: Line[]; fixed: Line[]; budgets: Record<string, string>; strict: string[] }
 
 const STEPS = ['Argent de départ', 'Recettes du mois', 'Dépenses fixes', 'Budget par catégorie', 'Récap'];
 const txt = (n?: number) => (n ? String(Math.round(n * 100) / 100).replace('.', ',') : '');
@@ -43,7 +43,14 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
 
   const [step, setStep] = useState(0);
   const [d, setD] = useState<Draft | null>(null);
-  const [startHint, setStartHint] = useState<number | null>(null);
+  const openEditor = useBudgetStore(s => s.openEditor);
+  // Ce que l'app prévoyait sur le compte à la fin du dernier mois préparé (pour le rapprochement)
+  const startHint = useMemo(() => {
+    const prev = selectPreviousPlan(items, month);
+    if (!prev) return null;
+    const r = computeMonth(prev, movements, toLocalDateStr());
+    return r.todayIndex > r.daysInMonth ? r.moneyNow : r.projectedEnd;
+  }, [items, month, movements]);
 
   // Ouverture : on repart du plan de ce mois, sinon du dernier plan, sinon du mois dernier
   useEffect(() => {
@@ -52,10 +59,6 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
     const current = selectPlan(items, month);
     const prev = selectPreviousPlan(items, month);
     const base = current ?? prev;
-    if (prev && !current) {
-      const r = computeMonth(prev, movements, toLocalDateStr());
-      setStartHint(r.todayIndex > r.daysInMonth ? r.moneyNow : r.projectedEnd);
-    } else setStartHint(null);
     const fixed: Line[] = (base?.fixed ?? []).map(l => toLine({ ...l, id: current ? l.id : generateId() }));
     for (const m of last.fixedMs) {
       if (fixed.some(f => f.categoryId === m.categoryId && (f.title?.toLowerCase() === m.title?.toLowerCase() || Math.abs(f.amount - m.amount) < 1))) continue;
@@ -65,7 +68,7 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
       ? base.incomes.map(l => toLine({ ...l, id: current ? l.id : generateId() }))
       : categories.filter(c => c.kind === 'income' && last.byCat[c.id]).map(c => toLine({ id: generateId(), categoryId: c.id, amount: Math.round(last.byCat[c.id]) }));
     setD({
-      start: txt(current?.startBalance), overdraft: txt(base?.overdraft),
+      start: txt(current ? Math.abs(current.startBalance) : undefined), neg: (current?.startBalance ?? 0) < 0, gapNote: current?.gapNote ?? '', overdraft: txt(base?.overdraft),
       outstanding: Object.fromEntries(Object.entries(current?.cardOutstanding ?? {}).map(([k, v]) => [k, txt(v)])),
       incomes, fixed,
       budgets: Object.fromEntries(Object.entries(base?.budgets ?? {}).map(([k, v]) => [k, txt(v)])),
@@ -81,7 +84,8 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
   const savings = incomeTotal - fixedTotal - variableTotal;
   const outstandingTotal = Object.values(d.outstanding).reduce((a, v) => a + num(v), 0);
   const startOk = d.start.trim() !== '' && Number.isFinite(Number(d.start.replace(/\s/g, '').replace(',', '.')));
-  const startValue = startOk ? Number(d.start.replace(/\s/g, '').replace(',', '.')) : 0;
+  const startValue = startOk ? (d.neg ? -1 : 1) * Number(d.start.replace(/\s/g, '').replace(',', '.')) : 0;
+  const missingDay = (ls: Line[]) => ls.some(l => l.on && num(l.amountText) > 0 && !l.day);
   const days = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
   const expenseCats = categories.filter(c => c.kind === 'expense' && !c.hidden);
 
@@ -89,6 +93,9 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
     const lines = (ls: Line[]) => ls.filter(l => l.on && num(l.amountText) > 0).map(({ on: _on, amountText, ...l }) => ({ ...l, amount: num(amountText), title: l.title?.trim() || undefined }));
     const plan: MonthPlan = {
       month, startBalance: startValue,
+      startDate: selectPlan(items, month)?.startDate ?? (month === toLocalDateStr().slice(0, 7) ? toLocalDateStr() : `${month}-01`),
+      gapNote: d.gapNote.trim() || undefined,
+      expectedBalance: selectPlan(items, month)?.expectedBalance ?? (startHint ?? undefined),
       cardOutstanding: Object.fromEntries(Object.entries(d.outstanding).filter(([, v]) => num(v) > 0).map(([k, v]) => [k, num(v)])),
       incomes: lines(d.incomes), fixed: lines(d.fixed),
       budgets: Object.fromEntries(Object.entries(d.budgets).filter(([, v]) => num(v) > 0).map(([k, v]) => [k, num(v)])),
@@ -109,14 +116,15 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
     </div>
   );
 
-  const canNext = step !== 0 || startOk;
+  const canNext = step === 0 ? startOk : step === 1 ? !missingDay(d.incomes) : step === 2 ? !missingDay(d.fixed) : true;
+  const gap = startOk && startHint != null ? startValue - outstandingTotal - startHint : null;
   return (
     <BottomSheet open={open} onClose={onClose} header={header} fixed scroll={false} z={58}>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scroll-touch px-5 pb-4">
         {step === 0 && (
           <div className="space-y-4">
-            <Field label="Solde de ton compte en ce moment" hint={startHint != null ? `Prévu en fin de mois dernier : ${euro(startHint)}` : 'Celui affiché par ta banque (négatif accepté)'}>
-              <Amount value={d.start} onChange={v => set({ start: v })} negative autoFocus />
+            <Field label="Solde de ton compte aujourd'hui" hint="Celui affiché par ta banque. Ce qui a déjà été débité y est compris : pas besoin de le saisir.">
+              <Amount value={d.start} onChange={v => set({ start: v })} neg={d.neg} onToggleSign={() => set({ neg: !d.neg })} />
             </Field>
             {cards.map(c => (
               <Field key={c.id} label={`Encours ${c.name}`} hint={`Ce qui sera débité le ${c.debitDay === 'last' ? 'dernier jour du mois' : c.debitDay}`}>
@@ -127,6 +135,19 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
               <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                 <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Ton argent réel de départ</p>
                 <p className="text-[26px] font-bold tabular-nums" style={{ color: startValue - outstandingTotal < 0 ? '#FF453A' : 'var(--text-primary)' }}>{euro(startValue - outstandingTotal)}</p>
+              </div>
+            )}
+            {gap != null && Math.abs(gap) >= 1 && (
+              <div className="space-y-2 rounded-2xl p-4" style={{ border: '1.5px dashed #FF9F0A' }}>
+                <p className="text-[14px]" style={{ color: 'var(--text-primary)' }}>
+                  L'app prévoyait <b>{euro(startHint!)}</b>, ta banque dit <b>{euro(startValue - outstandingTotal)}</b> : écart de <b style={{ color: '#FF9F0A' }}>{euro(gap, true)}</b>.
+                </p>
+                <input value={d.gapNote} onChange={e => set({ gapNote: e.target.value })} placeholder="D'où vient l'écart ? (facultatif)"
+                  className="w-full rounded-xl px-3 py-2.5 text-[14px] outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+                <button type="button" onClick={() => openEditor({ type: 'expense', prefill: { type: 'expense', date: format(parseISO(`${month}-01`).getTime() - 864e5, 'yyyy-MM-dd') } })}
+                  className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: accent }}>
+                  <Plus size={15} /> Ajouter une dépense oubliée du mois dernier
+                </button>
               </div>
             )}
             <Field label="Découvert autorisé (facultatif)">
@@ -221,12 +242,19 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-function Amount({ value, onChange, negative, autoFocus }: { value: string; onChange: (v: string) => void; negative?: boolean; autoFocus?: boolean }) {
+function Amount({ value, onChange, neg, onToggleSign }: { value: string; onChange: (v: string) => void; neg?: boolean; onToggleSign?: () => void }) {
   return (
-    <div className="flex items-center rounded-xl px-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-      <input value={value} autoFocus={autoFocus} inputMode={negative ? 'text' : 'decimal'} placeholder="0"
-        onChange={e => onChange(e.target.value.replace(negative ? /[^\d,.\-−]/g : /[^\d,.]/g, '').replace('−', '-'))}
-        className="min-w-0 flex-1 bg-transparent py-3 text-[18px] font-semibold tabular-nums outline-none" style={{ color: 'var(--text-primary)' }} />
+    <div className="flex items-center gap-2 rounded-xl px-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+      {onToggleSign && (
+        <button type="button" onClick={onToggleSign} aria-label={neg ? 'Solde négatif' : 'Solde positif'}
+          className="-ml-1 flex h-8 min-w-[44px] items-center justify-center rounded-lg px-2 text-[15px] font-bold"
+          style={{ backgroundColor: neg ? '#FF453A26' : 'var(--bg-card)', color: neg ? '#FF453A' : 'var(--text-secondary)' }}>
+          {neg ? '−' : '+'}/−
+        </button>
+      )}
+      <input value={value} inputMode="decimal" placeholder="0"
+        onChange={e => onChange(e.target.value.replace(/[^\d,.]/g, ''))}
+        className="min-w-0 flex-1 bg-transparent py-3 text-[18px] font-semibold tabular-nums outline-none" style={{ color: neg ? '#FF453A' : 'var(--text-primary)' }} />
       <span className="text-[18px] font-semibold" style={{ color: 'var(--text-secondary)' }}>€</span>
     </div>
   );
@@ -275,7 +303,7 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
             </div>
             <div className="mt-2 flex items-center justify-between pl-[46px]">
               <button type="button" onClick={() => setOpenPicker(openPicker?.id === l.id && openPicker.what === 'day' ? null : { id: l.id, what: 'day' })}
-                className="text-[13px] font-semibold" style={{ color: accent }}>{dayLabel} {l.day ? `le ${l.day}` : 'le …'}</button>
+                className="text-[13px] font-semibold" style={{ color: l.day || !l.on ? accent : '#FF453A' }}>{l.day ? `${dayLabel} le ${l.day}` : `${dayLabel} le … (choisis le jour)`}</button>
               {last && c && last[c.id] != null && <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Mois dernier {euro(last[c.id])}</span>}
             </div>
             {openPicker?.id === l.id && openPicker.what === 'day' && (

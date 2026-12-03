@@ -60,7 +60,13 @@ export interface PlanLine {
 /** Plan d'un mois (clé `plan:AAAA-MM`) */
 export interface MonthPlan {
   month: string;
-  /** Solde du compte au début du mois */
+  /** Jour du solde saisi (AAAA-MM-JJ) : tout ce qui est daté avant est déjà dans ce solde */
+  startDate?: string;
+  /** Explication de l'écart entre le solde prévu par l'app et le solde réel (rapprochement) */
+  gapNote?: string;
+  /** Solde prévu par l'app au moment du rapprochement */
+  expectedBalance?: number;
+  /** Solde du compte au jour de départ */
   startBalance: number;
   /** Encours des cartes à débit différé au début du mois (id de carte → montant) */
   cardOutstanding: Record<string, number>;

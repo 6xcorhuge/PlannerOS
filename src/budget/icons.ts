@@ -1,10 +1,10 @@
 import {
-  Briefcase, CircleDollarSign, Gift, HandCoins, HeartPulse, House, Layers, Martini, PawPrint, Plane, Receipt, Repeat,
+  Briefcase, Cigarette, CircleDollarSign, Gift, HandCoins, HeartPulse, House, Layers, Martini, PawPrint, Plane, Receipt, Repeat,
   RotateCcw, ShoppingBag, ShoppingCart, Tag, Ticket, TrainFront, Users, UtensilsCrossed, Wallet, type LucideIcon,
 } from 'lucide-react';
 
 export const CATEGORY_ICONS: Record<string, LucideIcon> = {
-  Briefcase, CircleDollarSign, Gift, HandCoins, HeartPulse, House, Layers, Martini, PawPrint, Plane, Receipt, Repeat,
+  Briefcase, Cigarette, CircleDollarSign, Gift, HandCoins, HeartPulse, House, Layers, Martini, PawPrint, Plane, Receipt, Repeat,
   RotateCcw, ShoppingBag, ShoppingCart, Tag, Ticket, TrainFront, Users, UtensilsCrossed, Wallet,
 };
 export const iconFor = (name?: string) => (name && CATEGORY_ICONS[name]) || Wallet;
