@@ -1,8 +1,8 @@
-// Onglet Budget — livraison 1 : saisie et vue du mois (le plan mensuel et le budget du jour arrivent ensuite).
+// Onglet Budget : l'essentiel d'abord (ce qu'il reste aujourd'hui), le détail au toucher.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { animate, motion, useMotionValue } from 'framer-motion';
 import { useAxisSwipe } from '@/budget/useAxisSwipe';
-import { CalendarCheck, Pencil, PiggyBank, CreditCard, RefreshCw, Settings2, ArrowLeftRight, HandCoins } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, ChevronDown, Pencil, PiggyBank, CreditCard, RefreshCw, Settings2, ArrowLeftRight, HandCoins } from 'lucide-react';
 import { addMonths, format, isToday, isYesterday, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
@@ -29,6 +29,7 @@ export function BudgetScreen() {
   const [month, setMonth] = useState(() => format(new Date(), 'yyyy-MM'));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [openCat, setOpenCat] = useState<string | null>(null);
+  const [showAllCats, setShowAllCats] = useState(false);
 
   // Synchro à l'ouverture, puis peu après chaque modification
   useEffect(() => { if (syncCode) void sync(syncCode); }, [syncCode, sync]);
@@ -50,7 +51,7 @@ export function BudgetScreen() {
   const advances = list.filter(m => m.advance).reduce((a, m) => a + m.amount, 0);
 
   const plan = useMemo(() => selectPlan(items, month), [items, month]);
-  const res = useMemo(() => (plan ? computeMonth(plan, all, toLocalDateStr()) : null), [plan, all]);
+  const res = useMemo(() => (plan ? computeMonth(plan, all, toLocalDateStr(), cards) : null), [plan, all, cards]);
   const [wizardOpen, setWizardOpen] = useState(false);
   // L'assistant s'ouvre tout seul une fois par mois, tant que le mois n'est pas préparé
   useEffect(() => {
@@ -109,173 +110,8 @@ export function BudgetScreen() {
   const label = month === thisMonth ? 'Ce mois-ci' : format(monthDate, 'MMMM yyyy', { locale: fr });
   const catOf = (id: string | null) => categories.find(c => c.id === id);
 
-  return (
-    <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
-      <div className="flex-shrink-0 px-4 pt-safe pb-1">
-        <div className="mb-2 flex items-center justify-between">
-          <button type="button" onClick={() => { if (!isCurrent) { vibrateLight(); setMonth(thisMonth); setOpenCat(null); } }}
-            className="flex min-h-[44px] min-w-0 flex-col items-start justify-center text-left" aria-label={isCurrent ? undefined : 'Revenir à ce mois-ci'}>
-            <span className="text-[13px] font-semibold first-letter:uppercase" style={{ color: accent }}>
-              {label}{isCurrent ? ` · ${format(monthDate, 'MMMM', { locale: fr })}` : ''}
-            </span>
-            <span className="text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>Budget</span>
-          </button>
-          <div className="flex h-9 flex-shrink-0 items-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            {syncCode && (
-              <button type="button" onClick={() => void sync(syncCode)} className="flex h-9 w-9 items-center justify-center rounded-full" aria-label="Synchroniser"
-                style={{ color: syncError ? '#FF453A' : 'var(--text-primary)' }}>
-                <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} />
-              </button>
-            )}
-            {syncCode && <span className="h-4 w-px" style={{ backgroundColor: 'var(--text-secondary)', opacity: 0.3 }} />}
-            <button type="button" onClick={() => setSettingsOpen(true)} className="flex h-9 w-9 items-center justify-center rounded-full" aria-label="Réglages du budget"
-              style={{ color: 'var(--text-primary)' }}><Settings2 size={16} /></button>
-          </div>
-        </div>
-      </div>
-
-      <div ref={swipeArea} className="flex-1 overflow-y-auto overflow-x-hidden scroll-touch">
-      <motion.div className="min-h-full px-4 pt-1 pb-32 space-y-4" style={{ x }}>
-        {/* Préparer le mois */}
-        {!plan && month >= thisMonth && (
-          <button type="button" onClick={() => setWizardOpen(true)} className="flex w-full items-center gap-3 rounded-2xl p-4 text-left" style={{ backgroundColor: `${accent}1F` }}>
-            <CalendarCheck size={26} color={accent} />
-            <span className="flex-1">
-              <span className="block text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Prépare {format(monthDate, 'MMMM', { locale: fr })}</span>
-              <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>2 minutes : tes recettes, tes fixes et ton budget par jour.</span>
-            </span>
-          </button>
-        )}
-
-        {/* L'essentiel : mon argent et aujourd'hui */}
-        {res && (
-          <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{res.todayIndex > res.daysInMonth ? 'Fin du mois' : 'Mon argent'}</p>
-                <p className="text-[34px] font-bold leading-tight tabular-nums" style={{ color: res.moneyNow < 0 ? '#FF453A' : 'var(--text-primary)' }}>{euro(res.moneyNow)}</p>
-              </div>
-              <button type="button" onClick={() => setWizardOpen(true)} className="flex h-8 w-8 items-center justify-center rounded-full" aria-label="Modifier le plan du mois"
-                style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}><Pencil size={14} /></button>
-            </div>
-            {res.todayIndex >= 1 && res.todayIndex <= res.daysInMonth && (
-              <>
-                <div className="mt-3 flex items-baseline justify-between">
-                  <span className="text-[15px] font-medium" style={{ color: 'var(--text-primary)' }}>Aujourd'hui</span>
-                  <span className="text-[20px] font-bold tabular-nums" style={{ color: res.leftToday < 0 ? '#FF453A' : 'var(--text-primary)' }}>
-                    {euro(res.spentToday)} <span className="text-[15px] font-semibold" style={{ color: 'var(--text-secondary)' }}>/ {euro(res.dailyBudget)}</span>
-                  </span>
-                </div>
-                <span className="mt-2 block h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                  <span className="block h-full rounded-full" style={{ width: `${Math.min(100, res.dailyBudget ? (res.spentToday / res.dailyBudget) * 100 : 100)}%`, backgroundColor: res.leftToday < 0 ? '#FF453A' : accent }} />
-                </span>
-                <p className="mt-2 text-[13px]" style={{ color: res.leftToday < 0 ? '#FF453A' : 'var(--text-secondary)' }}>
-                  {res.leftToday < 0 ? `Dépassé de ${euro(-res.leftToday)}${res.bonus > 0 ? ', pris sur ton bonus' : ''}` : `Il te reste ${euro(res.leftToday)} aujourd'hui`}
-                </p>
-                {res.reduced && (
-                  <p className="mt-1 text-[13px] font-semibold" style={{ color: '#FF453A' }}>
-                    Tu n'as plus que {euro(res.dailyBudget)}/jour jusqu'au {res.daysInMonth} (au lieu de {euro(res.baseDaily)}).
-                  </p>
-                )}
-                {res.bonus >= 1 && (
-                  <p className="mt-2 rounded-xl px-3 py-2 text-[13px] font-medium" style={{ backgroundColor: '#30D1581F', color: '#30D158' }}>
-                    Bonus : tu peux te permettre {euro(res.bonus)} grâce à tes économies.
-                  </p>
-                )}
-              </>
-            )}
-            {res.savingsNow < res.savingsPlanned - 0.5 && (
-              <p className="mt-2 flex items-center gap-2 text-[13px] font-semibold" style={{ color: '#FF9F0A' }}>
-                <PiggyBank size={16} /> Ton épargne du mois passe de {euro(res.savingsPlanned)} à {euro(res.savingsNow)}.
-              </p>
-            )}
-          </div>
-        )}
-
-        {res && <LateItems items={res.late} categories={categories} />}
-        {res && <MoneyChart series={res.series} accent={accent} />}
-        {res && plan && <AccountLines res={res} plan={plan} movements={list} categories={categories} cards={cards} />}
-
-        {/* Totaux du mois (sans plan) */}
-        {!plan && <div className="grid grid-cols-2 gap-2.5">
-          <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
-            <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Dépensé</p>
-            <p className="mt-1 text-[24px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euro(spent)}</p>
-          </div>
-          <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
-            <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Reçu</p>
-            <p className="mt-1 text-[24px] font-bold tabular-nums" style={{ color: '#30D158' }}>{euro(earned)}</p>
-          </div>
-        </div>}
-        {advances > 0 && (
-          <p className="flex items-center gap-2 px-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-            <HandCoins size={15} /> {euro(advances)} avancés, à te faire rembourser
-          </p>
-        )}
-        {syncError && <p className="px-1 text-[13px]" style={{ color: '#FF453A' }}>{syncError}</p>}
-
-        {list.length === 0 && !plan ? (
-          <div className="rounded-2xl px-5 py-8 text-center" style={{ backgroundColor: 'var(--bg-card)' }}>
-            <p className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Rien ce mois-ci</p>
-            <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>Touche + pour noter une dépense ou une recette.</p>
-            {cards.length === 0 && (
-              <button type="button" onClick={() => setSettingsOpen(true)} className="mt-4 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold"
-                style={{ backgroundColor: `${accent}22`, color: accent }}>
-                <CreditCard size={16} /> Ajouter mes cartes
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* Par catégorie : une barre par catégorie, touche pour le détail */}
-            {byCategory.length > 0 && (
-              <div className="rounded-2xl p-2" style={{ backgroundColor: 'var(--bg-card)' }}>
-                {byCategory.map(([id, e]) => {
-                  const c = catOf(id);
-                  const Icon = iconFor(c?.icon);
-                  const color = c?.color ?? '#8E8E93';
-                  const open = openCat === id;
-                  const b = res?.byCategory[id];
-                  const hasBudget = !!b && b.budget > 0;
-                  const ratio = hasBudget ? b.spent / b.budget : e.total / maxCat;
-                  const barColor = hasBudget && ratio > 1 ? '#FF453A' : hasBudget && b.strict && ratio >= 0.8 ? '#FF9F0A' : color;
-                  return (
-                    <div key={id}>
-                      <button type="button" onClick={() => { vibrateLight(); setOpenCat(open ? null : id); }}
-                        className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left">
-                        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}26` }}>
-                          <Icon size={18} color={color} strokeWidth={2.2} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-baseline justify-between gap-2">
-                            <span className="truncate text-[15px] font-medium" style={{ color: 'var(--text-primary)' }}>{c?.name ?? 'Autre'}</span>
-                            <span className="text-[15px] font-semibold tabular-nums" style={{ color: hasBudget && ratio > 1 ? '#FF453A' : 'var(--text-primary)' }}>
-                              {euro(hasBudget ? b.spent : e.total)}{hasBudget && <span className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}> / {euro(b.budget)}</span>}
-                            </span>
-                          </span>
-                          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                            <span className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.max(3, ratio * 100))}%`, backgroundColor: barColor }} />
-                          </span>
-                        </span>
-                      </button>
-                      {open && (
-                        <div className="mb-1 ml-14 mr-2 space-y-1 pb-1">
-                          {[...e.subs.entries()].sort((a, b) => b[1] - a[1]).map(([s, v]) => (
-                            <div key={s} className="flex justify-between text-[13px]">
-                              <span style={{ color: 'var(--text-secondary)' }}>{s}</span>
-                              <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>{euro(v)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Mouvements jour par jour */}
-            {days.map(([day, ms]) => (
+  // Un jour de mouvements (aujourd'hui est affiché en haut, juste sous l'essentiel)
+  const renderDay = (day: string, ms: Movement[]) => (
               <div key={day}>
                 <p className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-wide first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>
                   {isToday(parseISO(day)) ? "Aujourd'hui" : isYesterday(parseISO(day)) ? 'Hier' : format(parseISO(day), 'EEEE d MMMM', { locale: fr })}
@@ -309,10 +145,206 @@ export function BudgetScreen() {
                   })}
                 </div>
               </div>
-            ))}
+
+  );
+  const todayGroup = days.find(([d]) => d === toLocalDateStr()) ?? null;
+  const openAdvancesTotal = res ? res.openAdvances.reduce((a, m) => a + m.amount, 0) : advances;
+
+  return (
+    <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
+      <div className="flex-shrink-0 px-4 pt-safe pb-1">
+        <div className="mb-2 flex items-center justify-between">
+          <button type="button" onClick={() => { if (!isCurrent) { vibrateLight(); setMonth(thisMonth); setOpenCat(null); } }}
+            className="flex min-h-[44px] min-w-0 flex-col items-start justify-center text-left" aria-label={isCurrent ? undefined : 'Revenir à ce mois-ci'}>
+            <span className="text-[13px] font-semibold first-letter:uppercase" style={{ color: accent }}>
+              {label}{isCurrent ? ` · ${format(monthDate, 'MMMM', { locale: fr })}` : ''}
+            </span>
+            <span className="text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>Budget</span>
+          </button>
+          <div className="flex h-9 flex-shrink-0 items-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            {syncCode && (
+              <button type="button" onClick={() => void sync(syncCode)} className="flex h-9 w-9 items-center justify-center rounded-full" aria-label="Synchroniser"
+                style={{ color: syncError ? '#FF453A' : 'var(--text-primary)' }}>
+                <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} />
+              </button>
+            )}
+            {syncCode && <span className="h-4 w-px" style={{ backgroundColor: 'var(--text-secondary)', opacity: 0.3 }} />}
+            <button type="button" onClick={() => setSettingsOpen(true)} className="flex h-9 w-9 items-center justify-center rounded-full" aria-label="Réglages du budget"
+              style={{ color: 'var(--text-primary)' }}><Settings2 size={16} /></button>
+          </div>
+        </div>
+      </div>
+
+      <div ref={swipeArea} className="flex-1 overflow-y-auto overflow-x-hidden scroll-touch">
+      <div className="pointer-events-none sticky top-0 z-10 -mb-4 h-4" style={{ background: 'linear-gradient(var(--bg-app), transparent)' }} />
+      <motion.div className="min-h-full px-4 pt-1 pb-32 space-y-4" style={{ x }}>
+        {/* Préparer le mois */}
+        {!plan && month >= thisMonth && (
+          <button type="button" onClick={() => setWizardOpen(true)} className="flex w-full items-center gap-3 rounded-2xl p-4 text-left" style={{ backgroundColor: `${accent}1F` }}>
+            <CalendarCheck size={26} color={accent} />
+            <span className="flex-1">
+              <span className="block text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Prépare {format(monthDate, 'MMMM', { locale: fr })}</span>
+              <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>2 minutes : tes recettes, tes fixes et ton budget par jour.</span>
+            </span>
+          </button>
+        )}
+
+        {/* Alerte : le compte bancaire va dépasser le découvert autorisé */}
+        {res && res.overdraftFrom && res.overdraftGap >= 1 && (
+          <div className="flex gap-3 rounded-2xl p-4" style={{ backgroundColor: '#FF453A1F', border: '1px solid #FF453A55' }}>
+            <AlertTriangle size={20} color="#FF453A" className="mt-0.5 flex-shrink-0" />
+            <p className="text-[14px] leading-snug" style={{ color: 'var(--text-primary)' }}>
+              <b>Le {format(parseISO(res.overdraftFrom), 'd MMMM', { locale: fr })}, ton compte passera sous {plan?.overdraft ? `ton découvert autorisé (−${String(Math.round(plan.overdraft)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f')} €)` : '0 €'}.</b>
+              {' '}Il descendra jusqu'à {euro(res.bankLow!.amount)} le {format(parseISO(res.bankLow!.date), 'd MMM', { locale: fr })} : remets au moins <b>{euro(Math.ceil(res.overdraftGap))}</b> sur ton compte d'ici le {format(new Date(parseISO(res.overdraftFrom).getTime() - 864e5), 'd MMMM', { locale: fr })}.
+            </p>
+          </div>
+        )}
+
+        {/* L'essentiel : ce qu'il reste aujourd'hui (le chiffre qui sert à agir) */}
+        {res && (
+          <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
+            {res.todayIndex >= 1 && res.todayIndex <= res.daysInMonth ? (
+              <>
+                <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{res.leftToday < 0 ? "Dépassé aujourd'hui" : "Il te reste aujourd'hui"}</p>
+                <p className="whitespace-nowrap text-[40px] font-bold leading-tight tabular-nums" style={{ color: res.leftToday < 0 ? '#FF453A' : 'var(--text-primary)' }}>
+                  {euro(Math.abs(res.leftToday))}
+                </p>
+                <span className="mt-2 block h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                  <span className="block h-full rounded-full" style={{ width: `${Math.min(100, res.dailyBudget ? (res.spentToday / res.dailyBudget) * 100 : 100)}%`, backgroundColor: res.leftToday < 0 ? '#FF453A' : accent }} />
+                </span>
+                <p className="mt-1.5 text-[13px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                  {euro(res.spentToday)} dépensés sur {euro(res.dailyBudget)}{res.leftToday < 0 && res.bonus > 0 ? ' · le reste est pris sur ton bonus' : ''}
+                </p>
+                {res.reduced && (
+                  <p className="mt-1 text-[13px] font-semibold" style={{ color: '#FF453A' }}>
+                    Tu n'as plus que {euro(res.dailyBudget)}/jour jusqu'au {res.daysInMonth} (au lieu de {euro(res.baseDaily)}).
+                  </p>
+                )}
+                {res.bonus >= 1 && (
+                  <p className="mt-2 rounded-xl px-3 py-2 text-[13px] font-medium" style={{ backgroundColor: '#30D1581F', color: '#30D158' }}>
+                    Bonus : tu peux te permettre {euro(res.bonus)} grâce à tes économies.
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{res.todayIndex > res.daysInMonth ? 'Mois terminé' : 'Mois à venir'}</p>
+            )}
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>Mon argent réel</p>
+                <p className="whitespace-nowrap text-[17px] font-bold tabular-nums" style={{ color: res.moneyNow < 0 ? '#FF453A' : 'var(--text-primary)' }}>{euro(res.moneyNow)}</p>
+              </div>
+              <div className="min-w-0 text-right">
+                <p className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>{res.todayIndex > res.daysInMonth ? 'Fin du mois' : 'Fin du mois prévue'}</p>
+                <p className="whitespace-nowrap text-[17px] font-bold tabular-nums" style={{ color: res.projectedEnd < 0 ? '#FF453A' : '#30D158' }}>{euro(res.todayIndex > res.daysInMonth ? res.moneyNow : res.projectedEnd)}</p>
+              </div>
+            </div>
+            {res.savingsNow < res.savingsPlanned - 0.5 && (
+              <p className="mt-2 flex items-center gap-2 text-[13px] font-semibold" style={{ color: '#FF9F0A' }}>
+                <PiggyBank size={16} /> Ton surplus du mois passe de {euro(res.savingsPlanned)} à {euro(res.savingsNow)}.
+              </p>
+            )}
+            <button type="button" onClick={() => setWizardOpen(true)} className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: accent }}>
+              <Pencil size={13} /> Modifier le plan du mois
+            </button>
+          </div>
+        )}
+
+        {res && <LateItems items={res.late} categories={categories} />}
+        {todayGroup && renderDay(todayGroup[0], todayGroup[1])}
+        {res && <MoneyChart series={res.series} accent={accent} overdraft={plan?.overdraft} />}
+        {res && plan && <AccountLines res={res} plan={plan} movements={list} categories={categories} cards={cards} />}
+
+        {/* Totaux du mois (sans plan) */}
+        {!plan && <div className="grid grid-cols-2 gap-2.5">
+          <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
+            <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Dépensé</p>
+            <p className="mt-1 text-[24px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euro(spent)}</p>
+          </div>
+          <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
+            <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Reçu</p>
+            <p className="mt-1 text-[24px] font-bold tabular-nums" style={{ color: '#30D158' }}>{euro(earned)}</p>
+          </div>
+        </div>}
+        {openAdvancesTotal > 0 && (
+          <p className="flex items-center gap-2 px-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+            <HandCoins size={15} /> {euro(openAdvancesTotal)} avancés, à te faire rembourser
+          </p>
+        )}
+        {syncError && <p className="px-1 text-[13px]" style={{ color: '#FF453A' }}>{syncError}</p>}
+
+        {list.length === 0 && !plan ? (
+          <div className="rounded-2xl px-5 py-8 text-center" style={{ backgroundColor: 'var(--bg-card)' }}>
+            <p className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Rien ce mois-ci</p>
+            <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>Touche + pour noter une dépense ou une recette.</p>
+            {cards.length === 0 && (
+              <button type="button" onClick={() => setSettingsOpen(true)} className="mt-4 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold"
+                style={{ backgroundColor: `${accent}22`, color: accent }}>
+                <CreditCard size={16} /> Ajouter mes cartes
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Par catégorie : une barre par catégorie, touche pour le détail */}
+            {byCategory.length > 0 && (
+              <div className="rounded-2xl p-2" style={{ backgroundColor: 'var(--bg-card)' }}>
+                {byCategory.filter(([, e]) => showAllCats || e.total > 0).map(([id, e]) => {
+                  const c = catOf(id);
+                  const Icon = iconFor(c?.icon);
+                  const color = c?.color ?? '#8E8E93';
+                  const open = openCat === id;
+                  const b = res?.byCategory[id];
+                  const hasBudget = !!b && b.budget > 0;
+                  const ratio = hasBudget ? b.spent / b.budget : e.total / maxCat;
+                  const barColor = hasBudget && ratio > 1 ? '#FF453A' : hasBudget && b.strict && ratio >= 0.8 ? '#FF9F0A' : color;
+                  return (
+                    <div key={id}>
+                      <button type="button" onClick={() => { vibrateLight(); setOpenCat(open ? null : id); }}
+                        className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left">
+                        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}26` }}>
+                          <Icon size={18} color={color} strokeWidth={2.2} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-baseline justify-between gap-2">
+                            <span className="truncate text-[15px] font-medium" style={{ color: 'var(--text-primary)' }}>{c?.name ?? 'Autre'}</span>
+                            <span className="text-[15px] font-semibold tabular-nums" style={{ color: hasBudget && ratio > 1 ? '#FF453A' : 'var(--text-primary)' }}>
+                              {euro(hasBudget ? b.spent : e.total)}{hasBudget && <span className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}> / {euro(b.budget)}</span>}
+                            </span>
+                          </span>
+                          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                            <span className="block h-full rounded-full" style={{ width: `${ratio > 0 ? Math.min(100, Math.max(3, ratio * 100)) : 0}%`, backgroundColor: barColor }} />
+                          </span>
+                        </span>
+                      </button>
+                      {open && (
+                        <div className="mb-1 ml-14 mr-2 space-y-1 pb-1">
+                          {[...e.subs.entries()].sort((a, b) => b[1] - a[1]).map(([s, v]) => (
+                            <div key={s} className="flex justify-between text-[13px]">
+                              <span style={{ color: 'var(--text-secondary)' }}>{s}</span>
+                              <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>{euro(v)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {byCategory.some(([, e]) => e.total === 0) && (
+                  <button type="button" onClick={() => setShowAllCats(v => !v)} className="flex w-full items-center justify-center gap-1 py-2 text-[13px] font-semibold" style={{ color: accent }}>
+                    {showAllCats ? 'Masquer les catégories sans dépense' : `+ ${byCategory.filter(([, e]) => e.total === 0).length} catégories sans dépense`}
+                    <ChevronDown size={14} style={{ transform: showAllCats ? 'rotate(180deg)' : 'none' }} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Mouvements des autres jours */}
+            {days.filter(([d]) => !todayGroup || d !== todayGroup[0]).map(([day, ms]) => renderDay(day, ms))}
           </>
         )}
         {!syncCode && (
+
           <p className="px-1 text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
             Enregistré sur cet appareil. Active la synchro dans Paramètres pour le retrouver partout.
           </p>

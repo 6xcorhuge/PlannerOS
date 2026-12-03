@@ -161,3 +161,15 @@ export function selectPreviousPlan(items: Items, month: string): MonthPlan | nul
   const keys = Object.keys(items).filter(k => k.startsWith('plan:') && k.slice(5) < month && !items[k].deleted).sort();
   return keys.length ? (items[keys[keys.length - 1]].data as MonthPlan) : null;
 }
+
+/** Avances pas encore remboursées (liées explicitement, ou recette « Remboursements » du même montant) */
+export function selectOpenAdvances(items: Items, exceptRepaymentId?: string): Movement[] {
+  const ms = selectMovements(items);
+  const repay = ms.filter(m => m.type === 'income' && m.id !== exceptRepaymentId && (m.reimburses || m.categoryId === 'rembours'));
+  const used = new Set<string>();
+  return ms.filter(m => m.type === 'expense' && m.advance).filter(a => {
+    const r = repay.find(x => !used.has(x.id) && (x.reimburses === a.id || (!x.reimburses && Math.abs(x.amount - a.amount) < 0.01)));
+    if (r) { used.add(r.id); return false; }
+    return true;
+  });
+}

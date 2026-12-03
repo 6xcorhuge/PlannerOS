@@ -10,6 +10,7 @@ import { dateInMonth } from '@/budget/compute';
 import { euro } from '@/budget/format';
 
 const d = (s: string) => format(parseISO(s), 'd MMM', { locale: fr });
+const dd = d;
 
 export function AccountLines({ res, plan, movements, categories, cards }: {
   res: MonthResult; plan: MonthPlan; movements: Movement[]; categories: Category[]; cards: Card[];
@@ -32,49 +33,50 @@ export function AccountLines({ res, plan, movements, categories, cards }: {
           <Detail key={id} label={`Encours ${cards.find(c => c.id === id)?.name ?? 'carte'}, déjà déduit`} value={-v} />
         ))}
       </Line>
-      <Line label="+ Recettes jusqu'à maintenant" value={res.incomeSoFar} color="#30D158">
+      <Line label="Recettes jusqu'à maintenant" value={res.incomeSoFar} color="#30D158">
         {[...incomeByCat.entries()].map(([n, v]) => <Detail key={n} label={n} value={v} />)}
         {incomeByCat.size === 0 && <Empty />}
       </Line>
-      <Line label="− Dépenses jusqu'à maintenant" value={-res.expenseSoFar}>
+      <Line label="Dépenses jusqu'à maintenant" value={-res.expenseSoFar}>
         <Detail label="Variables (budget du jour)" value={-k.variable} />
         <Detail label="Fixes" value={-k.fixed} />
         {k.offBudget > 0 && <Detail label="Hors budget du jour" value={-k.offBudget} />}
         {k.advances > 0 && <Detail label="Avances à récupérer" value={-k.advances} />}
       </Line>
-      <Total label={finished ? 'Sur mon compte en fin de mois' : 'Sur mon compte maintenant'} value={res.moneyNow} />
+      <Total label={finished ? 'Mon argent réel en fin de mois' : 'Mon argent réel maintenant'} value={res.moneyNow}
+        note={res.bankNow !== res.moneyNow ? `Sur le compte bancaire : ${euro(res.bankNow)} (achats carte pas encore débités)` : undefined} />
 
       {!finished && (
         <>
-          <Line label="− Dépenses à venir" value={-(res.fixedUpcoming + res.variableLeft)}>
+          <Line label="Dépenses à venir" value={-(res.fixedUpcoming + res.variableLeft)}>
             {pendingFixed.map(x => (
               <Detail key={x.line.id} label={`${x.line.title || name(x.line.categoryId)} · ${d(x.date)}`} value={-x.line.amount} late={x.status === 'late'} />
             ))}
             <Detail label={`Budget du jour restant (${euro(res.dailyBudget)}/jour)`} value={-res.variableLeft} />
-            {cards.filter(c => c.deferred && c.debitDay).map(c => {
-              const day = c.debitDay === 'last' ? res.daysInMonth : (c.debitDay as number);
-              const date = dateInMonth(plan.month, day);
-              const v = plan.cardOutstanding[c.id];
-              return date >= (res.todayIndex >= 1 ? dateInMonth(plan.month, res.todayIndex) : res.startDate) && v ? (
-                <p key={c.id} className="pt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Débit {c.name} le {d(date)} : {euro(-v)} (déjà déduit de ton argent)
-                </p>
-              ) : null;
-            })}
+            {res.cardDebits.filter(d => d.date >= (res.todayIndex >= 1 ? dateInMonth(plan.month, res.todayIndex) : res.startDate)).map(d => (
+              <p key={d.cardId} className="pt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Débit {cards.find(c => c.id === d.cardId)?.name ?? 'carte'} le {dd(d.date)} : {euro(-d.amount)} sur le compte bancaire (déjà compté dans ton argent réel)
+              </p>
+            ))}
           </Line>
-          <Line label="+ Recettes à venir" value={res.incomeUpcoming} color="#30D158">
+          <Line label="Recettes à venir" value={res.incomeUpcoming} color="#30D158">
             {pendingIncome.map(x => (
               <Detail key={x.line.id} label={`${x.line.title || name(x.line.categoryId)} · ${d(x.date)}`} value={x.line.amount} late={x.status === 'late'} />
             ))}
             {pendingIncome.length === 0 && <Empty />}
           </Line>
-          <Total label="= Fin du mois prévue" value={res.projectedEnd} />
+          <Total label="Fin du mois prévue" value={res.projectedEnd} />
         </>
       )}
 
-      <Line label="Épargne du mois" value={res.savingsNow} color={res.savingsNow < res.savingsPlanned - 0.5 ? '#FF9F0A' : '#30D158'}>
-        <Detail label="Prévue" value={res.savingsPlanned} />
-        {res.savingsNow < res.savingsPlanned - 0.5 && <Detail label="Entamée par les dépassements" value={res.savingsNow - res.savingsPlanned} />}
+      <Line label="Surplus du mois" value={res.savingsNow} color={res.savingsNow < 0 ? '#FF453A' : res.savingsNow < res.savingsPlanned - 0.5 ? '#FF9F0A' : '#30D158'}>
+        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+          Recettes − fixes − budget du mois. {res.startMoney < 0
+            ? `Tu pars de ${euro(res.startMoney)} : ce surplus réduit d'abord ton découvert réel.`
+            : 'C\'est ce que tu peux mettre de côté.'}
+        </p>
+        <Detail label="Prévu" value={res.savingsPlanned} />
+        {res.savingsNow < res.savingsPlanned - 0.5 && <Detail label="Entamé par les dépassements" value={res.savingsNow - res.savingsPlanned} />}
         {res.bonus > 0 && <p className="pt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>Le bonus restant en fin de mois s'y ajoute.</p>}
       </Line>
     </div>
@@ -86,8 +88,8 @@ function Line({ label, value, color, children }: { label: string; value: number;
   return (
     <div style={{ borderTop: '1px solid var(--border-subtle)' }} className="first:border-t-0">
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-4 py-3 text-left" aria-expanded={open}>
-        <span className="flex-1 text-[15px]" style={{ color: 'var(--text-primary)' }}>{label}</span>
-        <span className="text-[15px] font-semibold tabular-nums" style={{ color: color ?? (value < 0 ? 'var(--text-primary)' : 'var(--text-primary)') }}>{euro(value)}</span>
+        <span className="min-w-0 flex-1 text-[15px] leading-tight" style={{ color: 'var(--text-primary)' }}>{label}</span>
+        <span className="whitespace-nowrap text-[15px] font-semibold tabular-nums" style={{ color: color ?? (value < 0 ? 'var(--text-primary)' : 'var(--text-primary)') }}>{euro(value)}</span>
         <ChevronDown size={16} style={{ color: 'var(--text-secondary)', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />
       </button>
       {open && <div className="space-y-1 px-4 pb-3 pl-6">{children}</div>}
@@ -95,11 +97,14 @@ function Line({ label, value, color, children }: { label: string; value: number;
   );
 }
 
-function Total({ label, value }: { label: string; value: number }) {
+function Total({ label, value, note }: { label: string; value: number; note?: string }) {
   return (
-    <div className="flex items-center justify-between px-4 py-3" style={{ borderTop: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-secondary)' }}>
-      <span className="text-[15px] font-bold" style={{ color: 'var(--text-primary)' }}>{label}</span>
-      <span className="pr-6 text-[17px] font-bold tabular-nums" style={{ color: value < 0 ? '#FF453A' : 'var(--text-primary)' }}>{euro(value)}</span>
+    <div className="px-4 py-3" style={{ borderTop: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-secondary)' }}>
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0 text-[15px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>{label}</span>
+        <span className="whitespace-nowrap pr-6 text-[17px] font-bold tabular-nums" style={{ color: value < 0 ? '#FF453A' : 'var(--text-primary)' }}>{euro(value)}</span>
+      </div>
+      {note && <p className="mt-0.5 text-xs" style={{ color: 'var(--text-secondary)' }}>{note}</p>}
     </div>
   );
 }

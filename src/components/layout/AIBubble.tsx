@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 
-const SIZE = 52;
+const SIZE = 44;
 const LS_KEY = 'planneros:ai-bubble';
 const MARGIN = 12;
 
@@ -23,6 +23,14 @@ export function AIBubble() {
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const [ready, setReady] = useState(false);
+  // Pendant le défilement, la bulle s'efface presque pour laisser lire ce qui est dessous
+  const [scrolling, setScrolling] = useState(false);
+  useEffect(() => {
+    let t = 0;
+    const on = () => { setScrolling(true); window.clearTimeout(t); t = window.setTimeout(() => setScrolling(false), 700); };
+    document.addEventListener('scroll', on, { capture: true, passive: true });
+    return () => { document.removeEventListener('scroll', on, { capture: true }); window.clearTimeout(t); };
+  }, []);
   const dragged = useRef(false);
 
   // Position enregistrée : côté (gauche/droite) + hauteur en proportion de l'écran
@@ -56,6 +64,8 @@ export function AIBubble() {
       onDragEnd={onDragEnd}
       onClick={() => { if (dragged.current) return; vibrateLight(); setActiveTab('ai'); }}
       whileTap={{ scale: 0.9 }}
+      animate={{ opacity: scrolling ? 0.2 : 0.92 }}
+      transition={{ duration: 0.2 }}
       className="fixed left-0 top-0 z-30 flex items-center justify-center rounded-full touch-none"
       style={{
         x, y, width: SIZE, height: SIZE,
@@ -63,7 +73,7 @@ export function AIBubble() {
         boxShadow: `0 6px 20px ${accent}55`,
       }}
     >
-      <Sparkles size={24} color="#FFFFFF" strokeWidth={2.2} />
+      <Sparkles size={20} color="#FFFFFF" strokeWidth={2.2} />
     </motion.button>
   );
 }

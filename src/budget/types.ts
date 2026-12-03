@@ -16,6 +16,8 @@ export interface Movement {
   fixed?: boolean;
   /** Payé pour quelqu'un, à me faire rembourser : hors budget */
   advance?: boolean;
+  /** Recette qui rembourse une avance (id du mouvement avancé) */
+  reimburses?: string;
   /** Grosse dépense exceptionnelle : prise sur le bonus puis l'épargne, pas sur le budget du jour */
   offBudget?: boolean;
   /** Carte utilisée (id), ou null pour virement / prélèvement / espèces */
@@ -55,6 +57,8 @@ export interface PlanLine {
   amount: number;
   /** Jour du mois (1-31) ; au-delà de la fin du mois → dernier jour */
   day?: number;
+  /** Ligne annuelle : seulement ce mois-là (1-12). Absent = chaque mois */
+  month?: number;
 }
 
 /** Plan d'un mois (clé `plan:AAAA-MM`) */
@@ -68,8 +72,10 @@ export interface MonthPlan {
   expectedBalance?: number;
   /** Solde du compte au jour de départ */
   startBalance: number;
-  /** Encours des cartes à débit différé au début du mois (id de carte → montant) */
+  /** Encours total des cartes à débit différé au départ (id de carte → montant) */
   cardOutstanding: Record<string, number>;
+  /** Dont prochain débit (ce que la banque prélèvera au prochain jour de débit) */
+  cardNextDebit?: Record<string, number>;
   incomes: PlanLine[];
   fixed: PlanLine[];
   /** Budget variable par catégorie de dépense */

@@ -5,7 +5,7 @@ import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { guessCategory, selectCards, selectCategories, useBudgetStore } from '@/budget/useBudgetStore';
+import { guessCategory, selectCards, selectCategories, selectOpenAdvances, useBudgetStore } from '@/budget/useBudgetStore';
 import type { Movement, MovementType } from '@/budget/types';
 import { iconFor } from '@/budget/icons';
 import { parseAmount } from '@/budget/format';
@@ -29,6 +29,7 @@ export function MovementSheet() {
   const { vibrateLight, vibrateSuccess } = useHaptics();
   const categories = useMemo(() => selectCategories(items).filter(c => !c.hidden), [items]);
   const cards = useMemo(() => selectCards(items), [items]);
+  const openAdvances = useMemo(() => selectOpenAdvances(items, editor?.movement?.id), [items, editor]);
   const editing = editor?.movement;
 
   const [type, setType] = useState<MovementType>('expense');
@@ -41,6 +42,7 @@ export function MovementSheet() {
   const [fixed, setFixed] = useState(false);
   const [advance, setAdvance] = useState(false);
   const [offBudget, setOffBudget] = useState(false);
+  const [reimburses, setReimburses] = useState<string | null>(null);
   const [touchedCat, setTouchedCat] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
 
@@ -58,6 +60,7 @@ export function MovementSheet() {
     setFixed(!!m?.fixed);
     setAdvance(!!m?.advance);
     setOffBudget(!!m?.offBudget);
+    setReimburses(m?.reimburses ?? null);
     setTouchedCat(!!m?.categoryId);
     if (!m) setTimeout(() => amountRef.current?.focus(), 350);
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -91,6 +94,7 @@ export function MovementSheet() {
       title: title.trim() || undefined, cardId: type === 'expense' ? cardId : null,
       fixed: type !== 'transfer' && fixed, advance: type === 'expense' && advance,
       offBudget: type === 'expense' && !fixed && !advance && offBudget,
+      reimburses: type === 'income' && reimburses ? reimburses : undefined,
       source: editing?.source ?? 'manual',
     });
     if (title.trim() && category) rememberMerchant(title, category.id, sub);
@@ -175,7 +179,27 @@ export function MovementSheet() {
             </p>
           )}
 
-          {/* Date et carte */}
+          {t === 'income' && categoryId === 'rembours' && openAdvances.length > 0 && (
+          <div>
+            <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>Ça rembourse</p>
+            <div className="flex flex-wrap gap-2">
+              {openAdvances.slice(0, 8).map(a => (
+                <button key={a.id} type="button" onClick={() => {
+                  vibrateLight();
+                  setReimburses(r => (r === a.id ? null : a.id));
+                  if (!amount) setAmount(String(a.amount).replace('.', ','));
+                  if (!title && a.title) setTitle(a.title);
+                }}
+                  className="rounded-full px-3 py-1.5 text-[13px] font-medium"
+                  style={reimburses === a.id ? { backgroundColor: '#30D158', color: '#FFFFFF' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                  {a.title || 'Avance'} · {String(a.amount).replace('.', ',')} €
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Date et carte */}
           <div className="space-y-2 rounded-2xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <label className="flex items-center justify-between px-3 py-2.5">
               <span className="text-[15px]" style={{ color: 'var(--text-primary)' }}>Date</span>

@@ -15,7 +15,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 
 type Line = PlanLine & { on: boolean; amountText: string };
-interface Draft { start: string; neg: boolean; gapNote: string; overdraft: string; outstanding: Record<string, string>; incomes: Line[]; fixed: Line[]; budgets: Record<string, string>; strict: string[] }
+interface Draft { start: string; neg: boolean; gapNote: string; overdraft: string; next: Record<string, string>; pending: Record<string, string>; incomes: Line[]; fixed: Line[]; budgets: Record<string, string>; strict: string[] }
 
 const STEPS = ['Argent de départ', 'Recettes du mois', 'Dépenses fixes', 'Budget par catégorie', 'Récap'];
 const txt = (n?: number) => (n ? String(Math.round(n * 100) / 100).replace('.', ',') : '');
@@ -69,7 +69,8 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
       : categories.filter(c => c.kind === 'income' && last.byCat[c.id]).map(c => toLine({ id: generateId(), categoryId: c.id, amount: Math.round(last.byCat[c.id]) }));
     setD({
       start: txt(current ? Math.abs(current.startBalance) : undefined), neg: (current?.startBalance ?? 0) < 0, gapNote: current?.gapNote ?? '', overdraft: txt(base?.overdraft),
-      outstanding: Object.fromEntries(Object.entries(current?.cardOutstanding ?? {}).map(([k, v]) => [k, txt(v)])),
+      next: Object.fromEntries(Object.entries(current?.cardOutstanding ?? {}).map(([k, v]) => [k, txt(current?.cardNextDebit?.[k] ?? v)])),
+      pending: Object.fromEntries(Object.entries(current?.cardOutstanding ?? {}).map(([k, v]) => [k, txt(Math.round((v - (current?.cardNextDebit?.[k] ?? v)) * 100) / 100)])),
       incomes, fixed,
       budgets: Object.fromEntries(Object.entries(base?.budgets ?? {}).map(([k, v]) => [k, txt(v)])),
       strict: base?.strict ?? [],
@@ -78,11 +79,14 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
 
   if (!d) return null;
   const set = (p: Partial<Draft>) => setD({ ...d, ...p });
-  const incomeTotal = d.incomes.filter(l => l.on).reduce((a, l) => a + num(l.amountText), 0);
-  const fixedTotal = d.fixed.filter(l => l.on).reduce((a, l) => a + num(l.amountText), 0);
+  const monthNum = Number(month.slice(5, 7));
+  const inThisMonth = (l: Line) => l.on && (!l.month || l.month === monthNum);
+  const incomeTotal = d.incomes.filter(inThisMonth).reduce((a, l) => a + num(l.amountText), 0);
+  const fixedTotal = d.fixed.filter(inThisMonth).reduce((a, l) => a + num(l.amountText), 0);
   const variableTotal = Object.values(d.budgets).reduce((a, v) => a + num(v), 0);
   const savings = incomeTotal - fixedTotal - variableTotal;
-  const outstandingTotal = Object.values(d.outstanding).reduce((a, v) => a + num(v), 0);
+  const outstandingOf = (id: string) => num(d.next[id] ?? '') + num(d.pending[id] ?? '');
+  const outstandingTotal = cards.reduce((a, c) => a + outstandingOf(c.id), 0);
   const startOk = d.start.trim() !== '' && Number.isFinite(Number(d.start.replace(/\s/g, '').replace(',', '.')));
   const startValue = startOk ? (d.neg ? -1 : 1) * Number(d.start.replace(/\s/g, '').replace(',', '.')) : 0;
   const missingDay = (ls: Line[]) => ls.some(l => l.on && num(l.amountText) > 0 && !l.day);
@@ -96,7 +100,8 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
       startDate: selectPlan(items, month)?.startDate ?? (month === toLocalDateStr().slice(0, 7) ? toLocalDateStr() : `${month}-01`),
       gapNote: d.gapNote.trim() || undefined,
       expectedBalance: selectPlan(items, month)?.expectedBalance ?? (startHint ?? undefined),
-      cardOutstanding: Object.fromEntries(Object.entries(d.outstanding).filter(([, v]) => num(v) > 0).map(([k, v]) => [k, num(v)])),
+      cardOutstanding: Object.fromEntries(cards.filter(c => outstandingOf(c.id) > 0).map(c => [c.id, Math.round(outstandingOf(c.id) * 100) / 100])),
+      cardNextDebit: Object.fromEntries(cards.filter(c => num(d.next[c.id] ?? '') > 0).map(c => [c.id, num(d.next[c.id])])),
       incomes: lines(d.incomes), fixed: lines(d.fixed),
       budgets: Object.fromEntries(Object.entries(d.budgets).filter(([, v]) => num(v) > 0).map(([k, v]) => [k, num(v)])),
       strict: d.strict, overdraft: num(d.overdraft) || undefined, validatedAt: Date.now(),
@@ -127,9 +132,15 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
               <Amount value={d.start} onChange={v => set({ start: v })} neg={d.neg} onToggleSign={() => set({ neg: !d.neg })} />
             </Field>
             {cards.map(c => (
-              <Field key={c.id} label={`Encours ${c.name}`} hint={`Tout ce que tu as payé avec cette carte et qui n'est pas encore débité : le prochain débit (le ${c.debitDay === 'last' ? 'dernier jour du mois' : c.debitDay}) + les opérations en cours. Les achats d'aujourd'hui, saisis-les plutôt dans l'app.`}>
-                <Amount value={d.outstanding[c.id] ?? ''} onChange={v => set({ outstanding: { ...d.outstanding, [c.id]: v } })} />
-              </Field>
+              <div key={c.id} className="space-y-3 rounded-2xl p-3" style={{ border: '1px solid var(--border-subtle)' }}>
+                <p className="px-1 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{c.name} · débit différé</p>
+                <Field label={`Prochain débit (le ${c.debitDay === 'last' ? 'dernier jour du mois' : c.debitDay})`} hint="Le montant que ta banque annonce pour ce jour-là.">
+                  <Amount value={d.next[c.id] ?? ''} onChange={v => set({ next: { ...d.next, [c.id]: v } })} />
+                </Field>
+                <Field label="Opérations en cours" hint="Les achats déjà faits mais débités au débit suivant. Sans ceux d'aujourd'hui : saisis-les dans l'app.">
+                  <Amount value={d.pending[c.id] ?? ''} onChange={v => set({ pending: { ...d.pending, [c.id]: v } })} />
+                </Field>
+              </div>
             ))}
             {startOk && (
               <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -161,7 +172,7 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
         )}
         {step === 2 && (
           <Lines lines={d.fixed} onChange={fixed => set({ fixed })} categories={categories.filter(c => c.kind === 'expense')}
-            accent={accent} addLabel="Ajouter une dépense fixe" dayLabel="Prélevée" checkable />
+            accent={accent} addLabel="Ajouter une dépense fixe" dayLabel="Prélevée" checkable annual />
         )}
         {step === 3 && (
           <div className="space-y-3">
@@ -269,8 +280,10 @@ function Recap({ label, value, color, bold }: { label: string; value: number; co
   );
 }
 
-function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, checkable }: {
-  lines: Line[]; onChange: (l: Line[]) => void; categories: Category[]; last?: Record<string, number>; accent: string; addLabel: string; dayLabel: string; checkable?: boolean;
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, checkable, annual }: {
+  lines: Line[]; onChange: (l: Line[]) => void; categories: Category[]; last?: Record<string, number>; accent: string; addLabel: string; dayLabel: string; checkable?: boolean; annual?: boolean;
 }) {
   const [openPicker, setOpenPicker] = useState<{ id: string; what: 'cat' | 'day' } | null>(null);
   const upd = (id: string, p: Partial<Line>) => onChange(lines.map(l => (l.id === id ? { ...l, ...p } : l)));
@@ -305,6 +318,13 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
               <button type="button" onClick={() => setOpenPicker(openPicker?.id === l.id && openPicker.what === 'day' ? null : { id: l.id, what: 'day' })}
                 className="text-[13px] font-semibold" style={{ color: l.day || !l.on ? accent : '#FF453A' }}>{l.day ? `${dayLabel} le ${l.day}` : `${dayLabel} le … (choisis le jour)`}</button>
               {last && c && last[c.id] != null && <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Mois dernier {euro(last[c.id])}</span>}
+              {annual && (
+                <select value={l.month ?? 0} onChange={e => upd(l.id, { month: Number(e.target.value) || undefined })} aria-label="Fréquence"
+                  className="rounded-lg bg-transparent px-1 py-0.5 text-right text-[12px] font-medium outline-none" style={{ color: l.month ? '#FF9F0A' : 'var(--text-secondary)' }}>
+                  <option value={0}>chaque mois</option>
+                  {MONTHS.map((m, i) => <option key={m} value={i + 1}>chaque année en {m}</option>)}
+                </select>
+              )}
             </div>
             {openPicker?.id === l.id && openPicker.what === 'day' && (
               <div className="mt-2 grid grid-cols-7 gap-1">
