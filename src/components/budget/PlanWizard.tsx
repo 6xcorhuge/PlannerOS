@@ -127,7 +127,7 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
               <Amount value={d.start} onChange={v => set({ start: v })} neg={d.neg} onToggleSign={() => set({ neg: !d.neg })} />
             </Field>
             {cards.map(c => (
-              <Field key={c.id} label={`Encours ${c.name}`} hint={`Ce qui sera débité le ${c.debitDay === 'last' ? 'dernier jour du mois' : c.debitDay}`}>
+              <Field key={c.id} label={`Encours ${c.name}`} hint={`Tout ce que tu as payé avec cette carte et qui n'est pas encore débité : le prochain débit (le ${c.debitDay === 'last' ? 'dernier jour du mois' : c.debitDay}) + les opérations en cours. Les achats d'aujourd'hui, saisis-les plutôt dans l'app.`}>
                 <Amount value={d.outstanding[c.id] ?? ''} onChange={v => set({ outstanding: { ...d.outstanding, [c.id]: v } })} />
               </Field>
             ))}
