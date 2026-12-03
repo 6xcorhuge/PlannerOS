@@ -4,10 +4,12 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 
-export function BottomSheet({ open, onClose, children, header, height = '92dvh', z = 50, fixed = false }: {
+export function BottomSheet({ open, onClose, children, header, height = '92dvh', z = 50, fixed = false, scroll = true }: {
   open: boolean; onClose: () => void; children: ReactNode; height?: string; z?: number;
   /** Hauteur toujours égale à height (le contenu défile dedans) au lieu de s'adapter au contenu */
   fixed?: boolean;
+  /** false : le contenu gère lui-même son défilement (ex. pages qu'on fait glisser) */
+  scroll?: boolean;
   /** En-tête (titre…) : on peut aussi le tirer vers le bas pour fermer */
   header?: ReactNode;
 }) {
@@ -43,7 +45,7 @@ export function BottomSheet({ open, onClose, children, header, height = '92dvh',
               </div>
               {header}
             </div>
-            <div className="flex-1 overflow-y-auto scroll-touch pb-safe">{children}</div>
+            <div className={scroll ? 'flex-1 overflow-y-auto scroll-touch pb-safe' : 'flex min-h-0 flex-1 flex-col overflow-hidden'}>{children}</div>
           </motion.div>
         </>
       )}

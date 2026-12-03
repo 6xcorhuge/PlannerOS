@@ -12,6 +12,7 @@ import { parseAmount } from '@/budget/format';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from '@/components/sport/BottomSheet';
+import { SwipePages } from './SwipePages';
 
 const TYPES: { id: MovementType; label: string }[] = [
   { id: 'expense', label: 'Dépense' },
@@ -69,8 +70,12 @@ export function MovementSheet() {
     }
   }, [title, type, touchedCat, items, categories]);
 
-  const shown = categories.filter(c => c.kind === (type === 'income' ? 'income' : 'expense'));
-  const category = shown.find(c => c.id === categoryId) ?? null;
+  const category = categories.find(c => c.id === categoryId && c.kind === (type === 'income' ? 'income' : 'expense')) ?? null;
+  const index = TYPES.findIndex(t => t.id === type);
+  const goType = (t: MovementType) => {
+    if (t === type) return;
+    vibrateLight(); setType(t); setCategoryId(null); setSub(null); setTouchedCat(false);
+  };
   const value = parseAmount(amount);
   const canSave = !!value && (type === 'transfer' || !!category);
   const close = () => openEditor(null);
@@ -94,12 +99,12 @@ export function MovementSheet() {
   });
 
   return (
-    <BottomSheet open={!!editor} onClose={close} z={60}
+    <BottomSheet open={!!editor} onClose={close} z={60} fixed scroll={false}
       header={
         <div className="px-5 pb-2">
           <div className="flex rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             {TYPES.map(t => (
-              <button key={t.id} type="button" onClick={() => { vibrateLight(); setType(t.id); setCategoryId(null); setSub(null); setTouchedCat(false); }}
+              <button key={t.id} type="button" onClick={() => goType(t.id)}
                 className="flex-1 rounded-lg py-2 text-[13px] font-semibold transition-colors"
                 style={{ backgroundColor: type === t.id ? 'var(--bg-card)' : 'transparent', color: type === t.id ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
                 {t.label}
@@ -108,112 +113,116 @@ export function MovementSheet() {
           </div>
         </div>
       }>
-      <div className="space-y-5 px-5 pb-10 pt-2">
-        {/* Montant */}
-        <div className="flex items-baseline justify-center gap-1">
-          <span className="text-[34px] font-bold" style={{ color: type === 'income' ? '#30D158' : 'var(--text-primary)' }}>
-            {type === 'income' ? '+' : type === 'expense' ? '−' : ''}
-          </span>
-          <input ref={amountRef} value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d,.]/g, ''))}
-            inputMode="decimal" placeholder="0,00" aria-label="Montant"
-            className="bg-transparent text-center text-[44px] font-bold tabular-nums outline-none"
-            style={{ fontSize: 44, width: `${Math.max(4, amount.length) * 0.62 + 0.3}em`, maxWidth: '70vw', color: type === 'income' ? '#30D158' : 'var(--text-primary)' }} />
-          <span className="text-[28px] font-bold" style={{ color: 'var(--text-secondary)' }}>€</span>
-        </div>
+      <SwipePages index={index} onChange={i => goType(TYPES[i].id)}>
+        {TYPES.map(({ id: t }) => (
+        <div key={t} className="space-y-5 px-5 pb-10 pt-2">
+          {/* Montant */}
+          <div className="flex items-baseline justify-center gap-1">
+            <span className="text-[34px] font-bold" style={{ color: t === 'income' ? '#30D158' : 'var(--text-primary)' }}>
+              {t === 'income' ? '+' : t === 'expense' ? '−' : ''}
+            </span>
+            <input ref={t === type ? amountRef : undefined} value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d,.]/g, ''))}
+              inputMode="decimal" placeholder="0,00" aria-label="Montant"
+              className="bg-transparent text-center text-[44px] font-bold tabular-nums outline-none"
+              style={{ fontSize: 44, width: `${Math.max(4, amount.length) * 0.62 + 0.3}em`, maxWidth: '70vw', color: t === 'income' ? '#30D158' : 'var(--text-primary)' }} />
+            <span className="text-[28px] font-bold" style={{ color: 'var(--text-secondary)' }}>€</span>
+          </div>
 
-        <input value={title} onChange={e => setTitle(e.target.value)}
-          placeholder={type === 'transfer' ? 'Ex. Recharge Revolut' : type === 'income' ? 'Ex. Salaire, Vinted…' : 'Ex. Monoprix, Uber Eats… (facultatif)'}
-          className="w-full rounded-xl px-4 py-3 text-[15px] outline-none"
-          style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+          <input value={title} onChange={e => setTitle(e.target.value)}
+            placeholder={t === 'transfer' ? 'Ex. Recharge Revolut' : t === 'income' ? 'Ex. Salaire, Vinted…' : 'Ex. Monoprix, Uber Eats… (facultatif)'}
+            className="w-full rounded-xl px-4 py-3 text-[15px] outline-none"
+            style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
 
-        {/* Catégorie */}
-        {type !== 'transfer' ? (
-          <div>
-            <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>Catégorie</p>
-            <div className="grid grid-cols-4 gap-x-2 gap-y-3">
-              {shown.map(c => {
-                const Icon = iconFor(c.icon);
-                const active = c.id === categoryId;
-                return (
-                  <button key={c.id} type="button" onClick={() => { vibrateLight(); setTouchedCat(true); setCategoryId(c.id); setSub(null); }}
-                    className="flex flex-col items-center gap-1.5">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl transition-transform"
-                      style={{ backgroundColor: active ? c.color : `${c.color}26`, transform: active ? 'scale(1.08)' : 'none' }}>
-                      <Icon size={22} color={active ? '#FFFFFF' : c.color} strokeWidth={2.2} />
-                    </span>
-                    <span className="line-clamp-2 text-center text-[11px] leading-tight"
-                      style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: active ? 600 : 400 }}>{c.name}</span>
-                  </button>
-                );
-              })}
+          {/* Catégorie */}
+          {t !== 'transfer' ? (
+            <div>
+              <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>Catégorie</p>
+              <div className="grid grid-cols-4 gap-x-2 gap-y-3">
+                {categories.filter(c => c.kind === (t === 'income' ? 'income' : 'expense')).map(c => {
+                  const Icon = iconFor(c.icon);
+                  const active = c.id === categoryId;
+                  return (
+                    <button key={c.id} type="button" onClick={() => { vibrateLight(); setTouchedCat(true); setCategoryId(c.id); setSub(null); }}
+                      className="flex flex-col items-center gap-1.5">
+                      <span className="flex h-12 w-12 items-center justify-center rounded-2xl transition-transform"
+                        style={{ backgroundColor: active ? c.color : `${c.color}26`, transform: active ? 'scale(1.08)' : 'none' }}>
+                        <Icon size={22} color={active ? '#FFFFFF' : c.color} strokeWidth={2.2} />
+                      </span>
+                      <span className="line-clamp-2 text-center text-[11px] leading-tight"
+                        style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: active ? 600 : 400 }}>{c.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {category && category.subcategories.length > 0 && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {category.subcategories.map(s => (
+                    <button key={s} type="button" onClick={() => { vibrateLight(); setSub(v => (v === s ? null : s)); }}
+                      className="rounded-full px-3 py-1.5 text-[13px] font-medium"
+                      style={sub === s ? { backgroundColor: category.color, color: '#FFFFFF' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-            {category && category.subcategories.length > 0 && (
-              <div className="no-scrollbar -mx-5 mt-4 flex gap-2 overflow-x-auto px-5">
-                {category.subcategories.map(s => (
-                  <button key={s} type="button" onClick={() => { vibrateLight(); setSub(v => (v === s ? null : s)); }}
-                    className="flex-shrink-0 rounded-full px-3 py-1.5 text-[13px] font-medium"
-                    style={sub === s ? { backgroundColor: category.color, color: '#FFFFFF' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
-                    {s}
+          ) : (
+            <p className="rounded-xl px-4 py-3 text-sm" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
+              Un virement entre tes comptes (recharge Revolut, Lydia…) n'est ni une dépense ni une recette : il ne change pas ton budget.
+            </p>
+          )}
+
+          {/* Date et carte */}
+          <div className="space-y-2 rounded-2xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <label className="flex items-center justify-between px-3 py-2.5">
+              <span className="text-[15px]" style={{ color: 'var(--text-primary)' }}>Date</span>
+              <span className="relative text-[15px] font-semibold first-letter:uppercase" style={{ color: accent }}>
+                {date === toLocalDateStr() ? "Aujourd'hui" : format(parseISO(date), 'EEE d MMM yyyy', { locale: fr })}
+                <input type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)}
+                  className="absolute inset-0 w-full min-w-0 opacity-0" aria-label="Date" />
+              </span>
+            </label>
+            {t === 'expense' && cards.length > 0 && (
+              <div className="flex flex-wrap gap-2 px-3 pb-2.5">
+                {cards.map(card => (
+                  <button key={card.id} type="button" onClick={() => setCardId(card.id)}
+                    className="rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === card.id)}>
+                    {card.name}{card.deferred ? ' · différé' : ''}
                   </button>
                 ))}
+                <button type="button" onClick={() => setCardId(null)}
+                  className="rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === null)}>
+                  Virement / espèces
+                </button>
               </div>
             )}
           </div>
-        ) : (
-          <p className="rounded-xl px-4 py-3 text-sm" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
-            Un virement entre tes comptes (recharge Revolut, Lydia…) n'est ni une dépense ni une recette : il ne change pas ton budget.
-          </p>
-        )}
 
-        {/* Date et carte */}
-        <div className="space-y-2 rounded-2xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-          <label className="flex items-center justify-between px-3 py-2.5">
-            <span className="text-[15px]" style={{ color: 'var(--text-primary)' }}>Date</span>
-            <span className="relative text-[15px] font-semibold first-letter:uppercase" style={{ color: accent }}>
-              {date === toLocalDateStr() ? "Aujourd'hui" : format(parseISO(date), 'EEE d MMM yyyy', { locale: fr })}
-              <input type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)}
-                className="absolute inset-0 opacity-0" aria-label="Date" />
-            </span>
-          </label>
-          {type === 'expense' && cards.length > 0 && (
-            <div className="no-scrollbar flex gap-2 overflow-x-auto px-3 pb-2.5">
-              {cards.map(card => (
-                <button key={card.id} type="button" onClick={() => setCardId(card.id)}
-                  className="flex-shrink-0 rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === card.id)}>
-                  {card.name}{card.deferred ? ' · différé' : ''}
-                </button>
-              ))}
-              <button type="button" onClick={() => setCardId(null)}
-                className="flex-shrink-0 rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === null)}>
-                Virement / espèces
-              </button>
+          {/* Options */}
+          {t !== 'transfer' && (
+            <div className="rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+              <Toggle label={t === 'income' ? 'Recette fixe (chaque mois)' : 'Dépense fixe (loyer, abonnement…)'} checked={fixed} onChange={setFixed} accent={accent} />
+              {t === 'expense' && (
+                <Toggle label="Avance, à me faire rembourser" hint="Ne compte pas dans ton budget" checked={advance} onChange={setAdvance} accent={accent} border />
+              )}
             </div>
           )}
-        </div>
 
-        {/* Options */}
-        {type !== 'transfer' && (
-          <div className="rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <Toggle label={type === 'income' ? 'Recette fixe (chaque mois)' : 'Dépense fixe (loyer, abonnement…)'} checked={fixed} onChange={setFixed} accent={accent} />
-            {type === 'expense' && (
-              <Toggle label="Avance, à me faire rembourser" hint="Ne compte pas dans ton budget" checked={advance} onChange={setAdvance} accent={accent} border />
-            )}
-          </div>
-        )}
-
-        <button type="button" disabled={!canSave} onClick={submit}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[16px] font-bold text-white disabled:opacity-40"
-          style={{ backgroundColor: accent }}>
-          <Check size={20} strokeWidth={3} /> {editing ? 'Enregistrer' : 'Ajouter'}
-        </button>
-        {editing && (
-          <button type="button" onClick={() => { deleteMovement(editing.id); close(); }}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
-            style={{ backgroundColor: 'var(--bg-secondary)', color: '#FF453A' }}>
-            <Trash2 size={18} /> Supprimer
+          <button type="button" disabled={!canSave || t !== type} onClick={submit}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[16px] font-bold text-white disabled:opacity-40"
+            style={{ backgroundColor: accent }}>
+            <Check size={20} strokeWidth={3} /> {editing ? 'Enregistrer' : 'Ajouter'}
           </button>
-        )}
-      </div>
+          {editing && (
+            <button type="button" onClick={() => { deleteMovement(editing.id); close(); }}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
+              style={{ backgroundColor: 'var(--bg-secondary)', color: '#FF453A' }}>
+              <Trash2 size={18} /> Supprimer
+            </button>
+          )}
+        </div>
+        ))}
+      </SwipePages>
     </BottomSheet>
   );
 }
