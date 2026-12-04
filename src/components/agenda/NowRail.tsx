@@ -81,8 +81,6 @@ export const NowRail = forwardRef<HTMLDivElement, {
       )}
       {live && (
         <>
-          {/* Trait horizontal fin : visible entre les tuiles, caché dessous */}
-          <div className="absolute h-[1.5px] transition-[top] duration-700" style={{ left: TL_RAIL_X, right: 8, top: nowY! - 0.75, background: `linear-gradient(to right, ${accent}, ${accent}55)` }} />
           <div className="absolute h-2.5 w-2.5 rounded-full transition-[top] duration-700" style={{
             left: TL_RAIL_X - 5, top: nowY! - 5, backgroundColor: accent, boxShadow: `0 0 0 3px var(--bg-card), 0 0 10px ${accent}`,
           }} />
