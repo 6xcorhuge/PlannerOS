@@ -58,8 +58,8 @@ export const usePrefs = create<PrefsState>((set, get) => ({
     const sent = get().dirty;
     const changes = Object.fromEntries(sent.map(k => [k, get().items[k]]).filter(([, v]) => v));
     try {
-      const res = await fetch('/api/prefs/sync', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, changes }),
+      const res = await fetch('/api/budget/sync', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, changes, scope: 'prefs' }),
       });
       const data = (await res.json().catch(() => ({}))) as { items?: Items };
       if (!res.ok || !data.items) return;
