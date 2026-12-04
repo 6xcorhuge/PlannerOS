@@ -21,6 +21,7 @@ import { WeekStrip } from './WeekStrip';
 import { TaskCard } from './TaskCard';
 import { FreeTimeGap } from './FreeTimeGap';
 import { OverlapGroup } from './OverlapGroup';
+import { NowRail } from './NowRail';
 import { TaskDetailSheet } from './TaskDetailSheet';
 import { EnergyMonitor } from './EnergyMonitor';
 import type { TaskItem, DisplayDensity } from '@/types';
@@ -156,6 +157,7 @@ export function AgendaScreen() {
   const [overdueDismissed, setOverdueDismissed] = useState(false);
   const timelineRef = useRef<HTMLDivElement>(null);
   const nowIndicatorRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   // Swipe gauche/droite sur la timeline : jour suivant / précédent
   const selectedDateRef = useRef(selectedDate);
@@ -521,10 +523,16 @@ export function AgendaScreen() {
               </p>
             </div>
           ) : (
-            <div className="pt-2">
+            <div ref={listRef} className="relative pt-2">
+              {/* Rail continu + heure actuelle (pas en vue minimaliste : une ligne par tâche, sans rail) */}
+              {settings.displayDensity !== 'minimal' && (
+                <NowRail ref={nowIndicatorRef} accent={settings.accentColor}
+                  nowMinutes={isTodaySelected ? now.getHours() * 60 + now.getMinutes() : selectedDate < todayStr ? Infinity : null}
+                  version={`${selectedDate}|${settings.displayDensity}|${displayItems.length}|${displayItems.map(i => (i.type === 'task' ? i.task.id + i.task.completed : i.type)).join()}`} />
+              )}
               {displayItems.map((item, index) => (
                 <Fragment key={item.type === 'task' ? item.task.id : item.type === 'group' ? `group-${item.tasks[0].id}` : `free-${index}`}>
-                  {isTodaySelected && index === nowInsertIndex && (
+                  {settings.displayDensity === 'minimal' && isTodaySelected && index === nowInsertIndex && (
                     <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
                   )}
                   {item.type === 'task' ? (
@@ -567,7 +575,7 @@ export function AgendaScreen() {
                   )}
                 </Fragment>
               ))}
-              {isTodaySelected && nowInsertIndex === displayItems.length && (
+              {settings.displayDensity === 'minimal' && isTodaySelected && nowInsertIndex === displayItems.length && (
                 <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
               )}
             </div>

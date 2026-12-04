@@ -12,6 +12,8 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, subtaskDoneCount } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
+import { cardHeight as heightFor, tintedBg } from './timeline';
+import { timeToMinutes } from '@/lib/dateUtils';
 
 interface TaskCardProps {
   task: TaskItem;
@@ -26,11 +28,6 @@ interface TaskCardProps {
   collapsedLabel?: string;
 }
 
-function getCardHeight(durationMinutes: number, density: 'complete' | 'simplified' | 'minimal'): number {
-  if (density === 'minimal') return 44;
-  if (density === 'simplified') return Math.min(110, Math.max(54, durationMinutes * 0.5));
-  return Math.min(240, Math.max(62, durationMinutes * 1.05));
-}
 
 export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd, collapsedLabel }: TaskCardProps) {
   const { toggleTaskComplete, settings } = useAppStore(
@@ -65,7 +62,12 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
     setTimeout(() => setCompleting(false), 350);
   }, [task.id, date, completing, toggleTaskComplete, vibrateSuccess, settings.soundEnabled, settings.soundPreset]);
 
-  const cardHeight = getCardHeight(task.durationMinutes, density);
+  const cardHeight = heightFor(task.durationMinutes, density);
+  const startMin = task.startTime ? timeToMinutes(task.startTime) : null;
+  // Passée ou faite : en retrait (mais la bulle reste opaque, pour cacher le rail)
+  const fade = isCompleted ? 0.58 : isPast ? 0.5 : 1;
+  // Repères pour le rail de la timeline (heure actuelle)
+  const tl = startMin === null || task.isAllDay ? {} : { 'data-tl-start': startMin, 'data-tl-end': startMin + task.durationMinutes };
   const showDuration = density !== 'minimal';
   const showNotes = density === 'complete' && Boolean(task.notes) && task.durationMinutes >= 45;
   const isICS = task.source === 'calendar_ics';
@@ -84,15 +86,16 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
         layout
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        className="flex items-center gap-3 px-3 py-1 select-none"
+        className="relative z-[1] flex items-center gap-2 px-2 py-1 select-none"
         onClick={() => onDetailOpen(task)}
+        {...(startMin !== null ? { 'data-tl-start': startMin, 'data-tl-end': startMin, 'data-tl-kind': 'line' } : {})}
       >
-        <div className="w-11 flex-shrink-0 text-right">
-          <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+        <div className="w-[38px] flex-shrink-0 text-right">
+          <span data-tl-label className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
             {task.startTime}
           </span>
         </div>
-        <div className="flex w-11 flex-shrink-0 justify-center">
+        <div className="flex w-9 flex-shrink-0 justify-center">
           <div className="flex h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
             <Check size={15} color="#FFFFFF" strokeWidth={3} />
           </div>
@@ -112,7 +115,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
           <button
             type="button"
             onClick={handleComplete}
-            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
+            className="-mr-2 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
             aria-label="Marquer comme non terminée"
           >
             <div className="flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
@@ -174,45 +177,39 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
     <motion.div
       layout
       initial={{ opacity: 0, x: -8 }}
-      animate={{ opacity: isCompleted ? 0.58 : isPast ? 0.5 : 1, x: 0 }}
+      animate={{ opacity: 1, x: 0 }}
       // Pas de glisser-déposer : sur mobile, faire défiler la liste déplaçait
       // des tâches par erreur. On décale une tâche depuis sa fiche.
-      className="flex items-stretch gap-3 px-3 py-1.5 select-none"
+      className="relative z-[1] flex items-stretch gap-2 px-2 py-1 select-none"
       onClick={() => onDetailOpen(task)}
-      style={{ minHeight: `${cardHeight}px` }}
+      style={{ minHeight: `${cardHeight + 8}px` }}
+      {...tl}
     >
-      {/* Colonne horaire à gauche (style Structured) */}
-      <div className="w-11 flex-shrink-0 pt-3 text-right">
-        <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+      {/* Colonne horaire à gauche, alignée sur le centre de la bulle */}
+      <div className="flex h-9 w-[38px] flex-shrink-0 items-center justify-end">
+        <span data-tl-label className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)', opacity: fade }}>
           {task.startTime ?? (task.isAllDay ? 'Jour' : '')}
         </span>
       </div>
 
-      {/* Rail vertical + badge circulaire 44px */}
-      <div className="flex flex-col items-center flex-shrink-0 w-11">
+      {/* Bulle d'icône (opaque : le rail de la timeline passe derrière) */}
+      <div className="flex w-9 flex-shrink-0 flex-col items-center">
         <div
-          className="flex h-11 w-11 items-center justify-center rounded-full flex-shrink-0 shadow-sm"
-          style={{
-            backgroundColor: `${task.color}25`,
-            border: `2px solid ${task.color}45`,
-          }}
+          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
+          style={{ background: tintedBg(task.color, fade < 1 ? '14' : '26'), boxShadow: `inset 0 0 0 2px ${task.color}${fade < 1 ? '28' : '50'}` }}
         >
-          <DynamicIcon name={task.icon} size={20} color={task.color} />
+          <span style={{ opacity: fade }}><DynamicIcon name={task.icon} size={17} color={task.color} /></span>
         </div>
-
-        <div
-          className="w-0.5 flex-1 mt-1 rounded-full opacity-25"
-          style={{ backgroundColor: task.color, minHeight: '10px' }}
-        />
       </div>
 
       {/* Contenu principal de la tâche */}
       <motion.div
-        className="flex flex-1 items-center gap-2 rounded-2xl px-3.5 py-2.5 cursor-pointer"
+        className="flex min-w-0 flex-1 items-center gap-1 rounded-2xl py-2 pl-3 pr-1 cursor-pointer"
         style={{
           backgroundColor: 'var(--bg-secondary)',
-          border: isICS ? `1.5px dashed ${task.color}55` : '1px solid var(--border-subtle)',
+          border: isICS ? `1.5px dashed ${task.color}70` : '1px solid var(--border-subtle)',
         }}
+        animate={{ opacity: fade }}
         whileTap={{ scale: 0.985 }}
       >
         <div className="flex flex-1 flex-col gap-0.5 overflow-hidden">
