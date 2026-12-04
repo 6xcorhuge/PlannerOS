@@ -1,4 +1,5 @@
 // Écran Paramètres complet – reproduction fidèle iOS + toutes fonctions PRO débloquées
+import { hiddenEvents, setOverride, usePrefs } from '@/lib/prefs';
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -1237,6 +1238,12 @@ export function SettingsScreen() {
                   </button>
                 </div>
 
+                <HiddenEvents onRestore={async (feedId) => {
+                  const feed = (settings.calendarFeeds ?? []).find(f => f.id === feedId);
+                  if (!feed) return;
+                  const parsed = await importICSFromURL(feed.url, feed.color, feed.id).catch(() => null);
+                  if (parsed) await useAppStore.getState().mirrorFeed(feed.id, parsed);
+                }} />
                 {(settings.calendarFeeds ?? []).length > 0 && (
                   <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
                     {(settings.calendarFeeds ?? []).map((feed, idx, arr) => (
@@ -1409,6 +1416,35 @@ export function SettingsScreen() {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Événements importés masqués : on peut les réafficher */
+function HiddenEvents({ onRestore }: { onRestore: (feedId: string) => Promise<void> }) {
+  const items = usePrefs(st => st.items);
+  const accent = useAppStore(st => st.settings.accentColor);
+  const [open, setOpen] = useState(false);
+  const list = hiddenEvents(items);
+  if (!list.length) return null;
+  return (
+    <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between px-4 py-3 text-left">
+        <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Événements masqués ({list.length})</span>
+        <ChevronRight size={16} style={{ color: 'var(--text-secondary)', transform: open ? 'rotate(90deg)' : 'none' }} />
+      </button>
+      {open && list.map(ev => (
+        <div key={ev.id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm" style={{ color: 'var(--text-primary)' }}>{ev.title ?? 'Événement'}</div>
+            {ev.date && <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{ev.date.split('-').reverse().join('/')}</div>}
+          </div>
+          <button type="button" onClick={() => { setOverride(ev.id, { hidden: false }); if (ev.feedId) void onRestore(ev.feedId); }}
+            className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>
+            Réafficher
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

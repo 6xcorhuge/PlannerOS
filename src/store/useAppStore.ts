@@ -1,4 +1,5 @@
 // Store global Zustand – gestion d'état de l'application
+import { getOverride } from '@/lib/prefs';
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { TaskItem, AppSettings, TabId, TaskDraft } from '@/types';
@@ -49,6 +50,8 @@ interface AppState {
   importTasksBulk: (tasks: TaskItem[]) => Promise<number>;
   /** Remplace exactement les événements d'un abonnement .ics (miroir en lecture seule) */
   mirrorFeed: (feedId: string, tasks: TaskItem[] | null) => Promise<{ total: number; added: number; removed: number }>;
+  /** Retire des événements importés de l'appareil, sans les marquer supprimés pour la synchro */
+  removeImported: (ids: string[]) => Promise<void>;
   updateTask: (id: string, updates: Partial<TaskItem>) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
   /** Supprime plusieurs tâches d'un coup (tombstones pour la synchro) */
@@ -170,7 +173,17 @@ export const useAppStore = create<AppState>()(
     },
 
     mirrorFeed: async (feedId, incoming) => {
-      const list = incoming ?? [];
+      // Choix faits sur les événements (synchronisés) : masqué, icône, fait, TGV Max confirmé
+      const list = (incoming ?? []).flatMap(t => {
+        const o = getOverride(t.id);
+        if (o.hidden) return [];
+        return [{
+          ...t,
+          ...(o.icon ? { icon: o.icon } : {}),
+          ...(o.done ? { completed: true, completedDates: [t.date!] } : {}),
+          ...(o.confirmed ? { trainConfirmed: true } : {}),
+        }];
+      });
       const byId = new Map(list.map(t => [t.id, t]));
       // Anciens imports (avant la lecture seule) : id aléatoire, sans abonnement. On retire
       // ceux qui viennent de ce flux (même UID) pour supprimer les doublons d'avant.
@@ -191,6 +204,12 @@ export const useAppStore = create<AppState>()(
       const gone = new Set(stale.map(t => t.id));
       set(state => ({ tasks: [...state.tasks.filter(t => !gone.has(t.id) && !byId.has(t.id)), ...list] }));
       return { total: list.length, added, removed: stale.length };
+    },
+
+    removeImported: async (ids) => {
+      await db.tasks.bulkDelete(ids);
+      const gone = new Set(ids);
+      set(state => ({ tasks: state.tasks.filter(t => !gone.has(t.id)) }));
     },
 
     updateTask: async (id, updates) => {

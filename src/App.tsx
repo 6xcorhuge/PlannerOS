@@ -1,4 +1,6 @@
 // Racine de l'application Routine (clone complet Structured PWA)
+import { getFeeds, usePrefs } from '@/lib/prefs';
+import type { CalendarFeed } from '@/types';
 import { AIBubble } from '@/components/layout/AIBubble';
 import { useEffect, lazy, Suspense } from 'react';
 import { AnimatePresence } from 'framer-motion';
@@ -43,9 +45,27 @@ import { guessIcon, guessColor } from '@/lib/nlp';
 import { importICSFromURL } from '@/lib/icsParser';
 
 let lastFeedRefresh = 0;
-async function refreshCalendarFeeds() {
-  if (Date.now() - lastFeedRefresh < 30 * 60_000) return;
+/** Abonnements (adresses .ics) et choix par événement : partagés entre appareils avec le code de synchro */
+const feedsKey = (feeds: CalendarFeed[]) => JSON.stringify(feeds.map(({ lastSynced: _l, ...f }) => f));
+async function syncCalendarPrefs() {
+  const { settings, updateSettings } = useAppStore.getState();
+  usePrefs.getState().setCode(settings.syncCode ?? null);
+  if (!settings.syncCode) return;
+  const local = settings.calendarFeeds ?? [];
+  if (!getFeeds() && local.length) usePrefs.getState().put('cfg:feeds', local); // premier appareil : on envoie
+  await usePrefs.getState().sync();
+  const remote = getFeeds();
+  if (remote && feedsKey(remote.feeds) !== feedsKey(local)) {
+    // Garde la date de dernière actualisation locale de chaque abonnement
+    await updateSettings({ calendarFeeds: remote.feeds.map(f => ({ ...f, lastSynced: local.find(l => l.id === f.id)?.lastSynced })) });
+    // Abonnement supprimé sur un autre appareil : ses événements disparaissent ici aussi
+    for (const f of local) if (!remote.feeds.some(r => r.id === f.id)) await useAppStore.getState().mirrorFeed(f.id, []);
+  }
+}
+async function refreshCalendarFeeds(force = false) {
+  if (!force && Date.now() - lastFeedRefresh < 30 * 60_000) return;
   lastFeedRefresh = Date.now();
+  await syncCalendarPrefs().catch(() => undefined);
   for (const feed of useAppStore.getState().settings.calendarFeeds ?? []) {
     if (!feed.enabled) continue;
     try {
@@ -108,6 +128,12 @@ export function App() {
 
       // Calendriers importés : au démarrage, puis au retour sur l'app (au plus toutes les 30 min)
       void refreshCalendarFeeds();
+      useAppStore.subscribe((st, prev) => {
+        if (st.settings.calendarFeeds === prev.settings.calendarFeeds) return;
+        const feeds = st.settings.calendarFeeds ?? [];
+        const cur = getFeeds();
+        if (!cur || feedsKey(cur.feeds) !== feedsKey(feeds)) usePrefs.getState().put('cfg:feeds', feeds);
+      });
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') void refreshCalendarFeeds();
       });

@@ -99,7 +99,7 @@ export function computeReminders(
       }
 
       // Train : « Confirme ton TGV Max » 48 h avant le départ, à la minute près
-      if (options?.trainConfirmReminderEnabled && isTrainEvent(task)) {
+      if (options?.trainConfirmReminderEnabled && !task.trainConfirmed && isTrainEvent(task)) {
         const fireAt = start - TRAIN_CONFIRM_HOURS * 3_600_000;
         if (inRange(fireAt)) {
           const when = new Date(start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });

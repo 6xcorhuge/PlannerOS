@@ -1,8 +1,10 @@
 // Carte de tâche interactive dans la timeline (drag vertical + complétion + détail)
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { Check, Repeat } from 'lucide-react';
 import { SourceBadge } from '@/components/common/SourceBadge';
+import { setOverride } from '@/lib/prefs';
+import { isTrainEvent, TRAIN_CONFIRM_HOURS } from '@/lib/reminders';
 import type { TaskItem } from '@/types';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -47,7 +49,8 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
       : task.completed;
 
   const handleComplete = useCallback(async (e: React.MouseEvent | React.TouchEvent) => {
-    if (task.source === 'calendar_ics') { e.stopPropagation(); return; } // lecture seule
+    // Événement importé : la case « fait » est gardée dans les préférences synchronisées
+    if (task.source === 'calendar_ics') setOverride(task.id, { done: !task.completed });
     e.stopPropagation();
     if (completing) return;
 
@@ -66,6 +69,12 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
   const showDuration = density !== 'minimal';
   const showNotes = density === 'complete' && Boolean(task.notes) && task.durationMinutes >= 45;
   const isICS = task.source === 'calendar_ics';
+  // Train : la confirmation TGV Max est ouverte (48 h avant le départ) et pas encore faite
+  const trainToConfirm = useMemo(() => {
+    if (!settings.trainConfirmReminderEnabled || task.trainConfirmed || !task.startTime || !task.date || !isTrainEvent(task)) return false;
+    const start = new Date(`${task.date}T${task.startTime}:00`).getTime();
+    return Date.now() >= start - TRAIN_CONFIRM_HOURS * 3_600_000 && Date.now() < start;
+  }, [settings.trainConfirmReminderEnabled, task]);
 
   // Finie en avance : une ligne compacte, le temps gagné apparaît en dessous
   // comme temps libre ; la carte reprend sa taille à l'heure de fin prévue.
@@ -185,7 +194,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
           className="flex h-11 w-11 items-center justify-center rounded-full flex-shrink-0 shadow-sm"
           style={{
             backgroundColor: `${task.color}25`,
-            border: isICS ? `2px dashed ${task.color}` : `2px solid ${task.color}45`,
+            border: `2px solid ${task.color}45`,
           }}
         >
           <DynamicIcon name={task.icon} size={20} color={task.color} />
@@ -201,8 +210,8 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
       <motion.div
         className="flex flex-1 items-center gap-2 rounded-2xl px-3.5 py-2.5 cursor-pointer"
         style={{
-          backgroundColor: isICS ? 'rgba(59, 130, 246, 0.08)' : 'var(--bg-secondary)',
-          border: isICS ? `1px dashed ${task.color}60` : '1px solid var(--border-subtle)',
+          backgroundColor: 'var(--bg-secondary)',
+          border: isICS ? `1.5px dashed ${task.color}55` : '1px solid var(--border-subtle)',
         }}
         whileTap={{ scale: 0.985 }}
       >
@@ -213,7 +222,10 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
               {task.recurrence !== 'none' && (
                 <Repeat size={11} style={{ color: 'var(--text-secondary)' }} />
               )}
-              {isICS && <SourceBadge task={task} withLabel />}
+              {isICS && <SourceBadge task={task} />}
+              {trainToConfirm && (
+                <span className="rounded-full px-1.5 py-px text-[10px] font-bold" style={{ backgroundColor: '#FF9F0A26', color: '#FF9F0A' }}>TGV Max à confirmer</span>
+              )}
               {showDuration && (
                 <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                   ({formatDuration(task.durationMinutes)})
@@ -268,7 +280,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
         </div>
 
         {/* Cercle de complétion tactile ≥ 44px (pas pour un événement importé : lecture seule) */}
-        {!isICS && <motion.button
+        {<motion.button
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}

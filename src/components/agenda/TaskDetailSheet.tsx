@@ -12,7 +12,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
-import { SourceBadge, sourceLabel } from '@/components/common/SourceBadge';
+import { ImportedEventPanel } from './ImportedEventPanel';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
 import { isSportTask } from '@/sport/hevy';
@@ -302,20 +302,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
 
             <div className="overflow-y-auto scroll-touch px-5 pb-8" style={{ maxHeight: 'calc(88vh - 90px)' }}>
               {isICS ? (
-                <div className="mt-4 space-y-4">
-                  <div className="flex items-start gap-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                    <SourceBadge task={liveTask} size={18} />
-                    <p className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                      Événement de ton calendrier {sourceLabel(liveTask)}, en lecture seule.
-                      <span className="block mt-1" style={{ color: 'var(--text-secondary)' }}>
-                        Pour le modifier ou le supprimer, fais-le dans {sourceLabel(liveTask)} : l'agenda se met à jour tout seul.
-                      </span>
-                    </p>
-                  </div>
-                  {liveTask.notes && (
-                    <p className="whitespace-pre-wrap text-sm" style={{ color: 'var(--text-secondary)' }}>{liveTask.notes}</p>
-                  )}
-                </div>
+                <ImportedEventPanel task={liveTask} date={date} onClose={onClose} />
               ) : (<>
               {/* Choix de portée pour une tâche récurrente */}
               {pending && (

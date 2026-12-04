@@ -9,6 +9,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
 import { SourceBadge } from '@/components/common/SourceBadge';
+import { setOverride } from '@/lib/prefs';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 
 const VISIBLE = 2;
@@ -46,6 +47,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
   const hidden = tasks.length - VISIBLE;
 
   const complete = async (task: TaskItem) => {
+    if (task.source === 'calendar_ics') setOverride(task.id, { done: !task.completed });
     if (!isDone(task, date)) {
       vibrateSuccess();
       if (settings.soundEnabled) playCompletionSound(settings.soundPreset);
@@ -92,6 +94,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
                     <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                       {task.startTime}–{end}
                     </span>
+                    {isICS && <SourceBadge task={task} size={11} />}
                   </div>
                 )}
                 <span
@@ -103,10 +106,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
                 >
                   {task.title}
                 </span>
-                {isICS && (
-                  <span className={`absolute right-2.5 ${minimal ? 'top-1/2 -translate-y-1/2' : 'top-2.5'}`}><SourceBadge task={task} size={13} /></span>
-                )}
-                {!isICS && <button
+                <button
                   type="button"
                   onClick={e => {
                     e.stopPropagation();
@@ -121,7 +121,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
                   >
                     {done && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
                   </div>
-                </button>}
+                </button>
               </motion.div>
             );
           })}

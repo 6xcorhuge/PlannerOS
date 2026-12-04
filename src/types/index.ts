@@ -56,6 +56,8 @@ export interface TaskItem {
   feedId?: string;
   /** Origine de l'événement importé, pour l'icône */
   provider?: 'icloud' | 'google' | 'other';
+  /** Train importé : TGV Max déjà confirmé (plus de rappel) */
+  trainConfirmed?: boolean;
   createdAt: number; // timestamp ms
 }
 

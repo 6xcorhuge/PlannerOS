@@ -77,6 +77,38 @@ function parseDuration(s?: string): number | null {
   return ((+(m[2] ?? 0) * 7 + +(m[3] ?? 0)) * 1440 + +(m[4] ?? 0) * 60 + +(m[5] ?? 0)) * 60_000;
 }
 
+/** Textes automatiques de Google (événements créés depuis Gmail…) : rien d'utile à afficher */
+const BOILERPLATE = [
+  /to see detailed information for automatically created events[^\n]*/gi,
+  /this event was created from an email you received in gmail[^\n]*/gi,
+  /https?:\/\/(g\.co|mail\.google\.com|calendar\.google\.com|www\.google\.com\/calendar)\S*/gi,
+  /-::~:~::~:~[\s\S]*$/g, // pied de page des invitations Google
+];
+export function cleanNotes(notes?: string) {
+  if (!notes) return undefined;
+  let t = notes;
+  for (const rx of BOILERPLATE) t = t.replace(rx, '');
+  t = t.replace(/\n{3,}/g, '\n\n').trim();
+  return t || undefined;
+}
+
+/** Titres automatiques en anglais (Gmail) → français */
+export function frenchTitle(title: string) {
+  return title
+    .replace(/^Train to (.+)$/i, 'Train pour $1')
+    .replace(/^Flight to (.+)$/i, 'Vol pour $1')
+    .replace(/^Bus to (.+)$/i, 'Bus pour $1')
+    .replace(/^Stay at (.+)$/i, 'Séjour à $1')
+    .replace(/^Reservation at (.+)$/i, 'Réservation : $1')
+    .replace(/^Car rental(?: at)? ?(.*)$/i, (_m, p: string) => (p ? `Location de voiture : ${p}` : 'Location de voiture'));
+}
+
+const TRANSPORT_ICON: [RegExp, string][] = [
+  [/\b(train|tgv|ouigo|inoui|sncf|ter|eurostar|intercit)/i, 'TrainFront'],
+  [/\b(vol|flight|avion)\b/i, 'Plane'],
+  [/\bbus\b/i, 'Bus'],
+];
+
 const unescape = (s: string) => s.replace(/\\n/gi, '\n').replace(/\\,/g, ',').replace(/\;/g, ';').replace(/\\\\/g, '\\');
 
 function parseEvents(content: string): VEvent[] {
@@ -165,11 +197,11 @@ export function parseICS(content: string, customColor?: string, opts?: { feedId?
     const allDay = e.dtstart!.isDate;
     const len = e.dtend ? toMs(e.dtend) - toMs(e.dtstart!) : parseDuration(e.duration) ?? (allDay ? 86_400_000 : 3_600_000);
     const d = new Date(startMs);
-    const title = e.summary!;
+    const title = frenchTitle(e.summary!);
     tasks.push({
       id: `ics_${hash(scope)}_${hash(key)}`,
       title,
-      notes: e.description || undefined,
+      notes: cleanNotes(e.description),
       date: toLocalDateStr(d),
       startTime: allDay ? null : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
       durationMinutes: allDay ? 1440 : Math.min(Math.max(Math.round(len / 60_000), 5), 24 * 60),
@@ -177,7 +209,7 @@ export function parseICS(content: string, customColor?: string, opts?: { feedId?
       completed: false,
       completedDates: [],
       color: customColor ?? guessColor(title),
-      icon: guessIcon(title),
+      icon: TRANSPORT_ICON.find(([rx]) => rx.test(title))?.[1] ?? guessIcon(title),
       recurrence: 'none',
       alerts: [],
       energyLevel: 0,
