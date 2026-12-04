@@ -8,7 +8,12 @@
 import { forwardRef, useLayoutEffect, useRef, useState } from 'react';
 import { TL_BUBBLE, TL_PAD, TL_RAIL_X, TL_TIME_W } from './timeline';
 
-interface Geo { top: number; bottom: number; nowY: number | null }
+interface Geo { top: number; bottom: number; nowY: number | null; labelY: number | null }
+
+/** Hauteur d'une étiquette d'heure + petit espace : en dessous, deux heures se chevauchent */
+const LABEL_GAP = 17;
+/** Assez près d'une heure fixe pour prendre sa place */
+const SNAP = 5;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -48,13 +53,26 @@ export const NowRail = forwardRef<HTMLDivElement, {
           break;
         }
       }
-      // L'heure fixe qui croise l'heure actuelle s'efface : c'est l'heure actuelle qui s'affiche à sa place
-      el.querySelectorAll<HTMLElement>('[data-tl-label]').forEach(l => {
+      // L'heure actuelle ne chevauche jamais une heure fixe : elle attend juste au-dessus,
+      // prend sa place (en bleu) quand elles sont égales, puis saute juste en dessous
+      // et attend que le point la rattrape.
+      let labelY = nowY;
+      const live = nowY !== null && Number.isFinite(nowMinutes);
+      const labels = [...el.querySelectorAll<HTMLElement>('[data-tl-label]')].map(l => {
+        l.style.visibility = '';
         const r = l.getBoundingClientRect();
-        const c = (r.top + r.bottom) / 2 - base;
-        l.style.visibility = nowY !== null && Number.isFinite(nowMinutes) && Math.abs(c - nowY) < 14 ? 'hidden' : '';
+        return { l, c: (r.top + r.bottom) / 2 - base };
       });
-      setGeo(g => (g && g.top === top && g.bottom === bottom && g.nowY === nowY ? g : { top, bottom, nowY }));
+      if (live && nowY !== null) {
+        let ly: number = nowY;
+        for (const { l, c } of labels) {
+          const d: number = ly - c;
+          if (Math.abs(d) <= SNAP) { l.style.visibility = 'hidden'; ly = c; break; }
+          if (Math.abs(d) < LABEL_GAP) ly = d < 0 ? c - LABEL_GAP : c + LABEL_GAP;
+        }
+        labelY = ly;
+      }
+      setGeo(g => (g && g.top === top && g.bottom === bottom && g.nowY === nowY && g.labelY === labelY ? g : { top, bottom, nowY, labelY }));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -64,7 +82,7 @@ export const NowRail = forwardRef<HTMLDivElement, {
   }, [nowMinutes, version]);
 
   if (!geo) return <div ref={root} className="hidden" />;
-  const { top, bottom, nowY } = geo;
+  const { top, bottom, nowY, labelY } = geo;
   const live = nowY !== null && nowMinutes !== null && Number.isFinite(nowMinutes);
   const fill = nowY === null ? 0 : nowY - top;
   return (
@@ -90,7 +108,7 @@ export const NowRail = forwardRef<HTMLDivElement, {
       {nowY !== null && <div ref={markerRef} className="absolute h-px w-px" style={{ top: nowY, left: 0 }} />}
       {live && (
         <span className="absolute z-[2] text-right text-[11px] font-bold tabular-nums transition-[top] duration-700"
-          style={{ left: TL_PAD, width: TL_TIME_W, top: nowY! - 8, color: accent }}>
+          style={{ left: TL_PAD, width: TL_TIME_W, top: (labelY ?? nowY!) - 8, color: accent }}>
           {pad(Math.floor(nowMinutes! / 60))}:{pad(Math.floor(nowMinutes!) % 60)}
         </span>
       )}
