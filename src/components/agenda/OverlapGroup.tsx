@@ -66,20 +66,20 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
   const allDone = tasks.every(t => isDone(t, date));
 
   return (
-    <div className="relative z-[1] flex gap-2 px-2 py-1" data-tl-start={start0} data-tl-end={end}>
-      {/* Heure de début du groupe, alignée sur la bulle */}
-      <div className="flex h-9 w-[38px] flex-shrink-0 items-center justify-end">
+    <div className={`relative z-[1] flex ${minimal ? 'gap-3 px-3 py-0.5' : 'gap-2 px-2 py-1'}`} data-tl-start={start0} data-tl-end={end}>
+      {/* Heure de début du groupe, alignée sur la bulle (vue minimaliste : comme les autres lignes, sans bulle) */}
+      <div className={`flex flex-shrink-0 justify-end ${minimal ? 'h-[22px] w-11 items-center' : 'h-9 w-[38px] items-center'}`}>
         <span data-tl-label className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
           {minutesToTime(start0)}
         </span>
       </div>
       {/* Bulle sur le rail */}
-      <div className="flex w-9 flex-shrink-0 justify-center">
+      {!minimal && <div className="flex w-9 flex-shrink-0 justify-center">
         <div className="flex h-9 w-9 items-center justify-center rounded-full"
           style={{ background: 'linear-gradient(var(--bg-secondary), var(--bg-secondary))', boxShadow: 'inset 0 0 0 2px var(--border-subtle)' }}>
           <Layers size={16} style={{ color: 'var(--text-secondary)' }} />
         </div>
-      </div>
+      </div>}
 
       <div className="min-w-0 flex-1">
         <p className="flex items-center justify-center gap-1 text-[11px] font-semibold" style={{ height: LABEL_H, color: 'var(--text-secondary)' }}>

@@ -8,7 +8,7 @@ export const TL_RAIL_X = TL_PAD + TL_TIME_W + TL_GAP + TL_BUBBLE / 2;
 
 /** Pixels par minute : au-delà de la hauteur minimale, une tuile mesure sa vraie durée */
 export function pxPerMinute(density: 'complete' | 'simplified' | 'minimal') {
-  return density === 'simplified' ? 0.7 : 1.1;
+  return density === 'minimal' ? 0.35 : density === 'simplified' ? 0.7 : 1.1;
 }
 export function minCardHeight(density: 'complete' | 'simplified' | 'minimal') {
   return density === 'minimal' ? 44 : density === 'simplified' ? 52 : 60;

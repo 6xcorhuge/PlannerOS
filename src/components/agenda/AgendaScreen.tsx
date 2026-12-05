@@ -215,7 +215,7 @@ export function AgendaScreen() {
       const container = scheduledTasks.some(o => {
         if (o.id === t.id || isDone(o)) return false;
         const r = range(o);
-        return r.s < e && r.e > s && r.e >= e;
+        return r.s <= s && r.e >= e; // vraiment contenue (commence avant ou en même temps, finit après)
       });
       if (container) map.set(t.id, e);
     }
@@ -271,7 +271,12 @@ export function AgendaScreen() {
     for (const task of activeTasks) {
       const start = timeToMinutes(task.startTime!);
       const end = start + Math.max(task.durationMinutes, 1);
-      if (current && start < groupEnd) {
+      // Côte à côte seulement si le chevauchement est réel : plus de 30 min, ou plus de la moitié
+      // de la plus courte des deux tâches. Sinon elles se suivent (petite mention sur la seconde).
+      const prev = current?.[current.length - 1];
+      const overlap = Math.min(groupEnd, end) - start;
+      const shorter = prev ? Math.min(prev.durationMinutes, task.durationMinutes) : task.durationMinutes;
+      if (current && overlap > 0 && (overlap > 30 || overlap > shorter / 2)) {
         current.push(task);
         groupEnd = Math.max(groupEnd, end);
       } else {
@@ -317,7 +322,16 @@ export function AgendaScreen() {
         return itemEnd(item) >= plannedEnd; // commence avant, finit après : elle la contient
       });
       const entry: TimelineItem = { type: 'task', task, collapsed: true };
-      if (idx === -1) items.push(entry);
+      const host = idx >= 0 ? items[idx] : null;
+      if (host?.type === 'free' && host.slot.startMinutes < start) {
+        // Le temps libre qui la contient est coupé en deux : libre avant, la tâche, libre après
+        const slot = host.slot;
+        const piece = (a: number, b: number): TimelineItem[] => (b - a >= 5
+          ? [{ type: 'free', slot: { startMinutes: a, endMinutes: b, durationMinutes: b - a, startTime: minutesToTime(a), endTime: minutesToTime(b) } }]
+          : []);
+        const after = Math.max(start, earlyDoneUntil.get(task.id) ?? start);
+        items.splice(idx, 1, ...piece(slot.startMinutes, start), entry, ...piece(after, slot.endMinutes));
+      } else if (idx === -1) items.push(entry);
       else items.splice(idx, 0, entry);
     }
     return items;
@@ -355,6 +369,23 @@ export function AgendaScreen() {
       }];
     });
   }, [timelineItems, isTodaySelected, nowMinutes]);
+
+  // Petit chevauchement avec la tâche d'avant (pas assez pour les mettre côte à côte)
+  const overlapWithPrevious = (index: number) => {
+    const item = displayItems[index];
+    if (item?.type !== 'task' || item.collapsed) return undefined;
+    const start = timeToMinutes(item.task.startTime!);
+    for (let i = index - 1; i >= 0; i--) {
+      const p = displayItems[i];
+      if (p.type === 'free') return undefined;
+      const end = p.type === 'group'
+        ? Math.max(...p.tasks.map(t => timeToMinutes(t.startTime!) + t.durationMinutes))
+        : timeToMinutes(p.task.startTime!) + p.task.durationMinutes;
+      if (p.type === 'task' && p.collapsed) continue;
+      return end > start ? end - start : undefined;
+    }
+    return undefined;
+  };
 
   // Position de la barre « maintenant » : juste avant le premier élément qui
   // commence après l'heure actuelle (ou en fin de liste si tout est passé).
@@ -537,6 +568,7 @@ export function AgendaScreen() {
                   )}
                   {item.type === 'task' ? (
                     <TaskCard
+                      overlapMinutes={overlapWithPrevious(index)}
                       task={item.task}
                       date={selectedDate}
                       density={settings.displayDensity}

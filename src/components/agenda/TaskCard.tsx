@@ -26,10 +26,12 @@ interface TaskCardProps {
   doneEarlyPlannedEnd?: string;
   /** Remplace « Finie en avance · … » (ex. « Faite » une fois l'heure de fin passée) */
   collapsedLabel?: string;
+  /** Minutes de chevauchement avec la tâche d'avant (petit chevauchement, affiché à la suite) */
+  overlapMinutes?: number;
 }
 
 
-export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd, collapsedLabel }: TaskCardProps) {
+export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd, collapsedLabel, overlapMinutes }: TaskCardProps) {
   const { toggleTaskComplete, settings } = useAppStore(
     useShallow(state => ({
       toggleTaskComplete: state.toggleTaskComplete,
@@ -95,11 +97,13 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
             {task.startTime}
           </span>
         </div>
-        <div className="flex w-9 flex-shrink-0 justify-center">
-          <div className="flex h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
-            <Check size={15} color="#FFFFFF" strokeWidth={3} />
+        {density !== 'minimal' && (
+          <div className="flex w-9 flex-shrink-0 justify-center">
+            <div className="flex h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
+              <Check size={15} color="#FFFFFF" strokeWidth={3} />
+            </div>
           </div>
-        </div>
+        )}
         <div
           className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2 min-w-0 cursor-pointer"
           style={{ backgroundColor: `${task.color}18`, border: `1px solid ${task.color}40` }}
@@ -235,6 +239,11 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
               )}
               {settings.energyMonitorEnabled && task.energyLevel === -1 && density === 'complete' && (
                 <span className="text-[10px]">⚡</span>
+              )}
+              {!!overlapMinutes && (
+                <span className="rounded-full px-1.5 py-px text-[10px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+                  chevauche {formatDuration(overlapMinutes)}
+                </span>
               )}
             </div>
           )}
