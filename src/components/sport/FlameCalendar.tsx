@@ -129,7 +129,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
                       {format(parseISO(d), 'd')}
                       {st === 'done' && catchUpDays.has(d) && !pieceDays.has(d) && (
                         <CornerUpLeft size={11} color="#FFFFFF" strokeWidth={3} aria-label="rattrapage"
-                          className="absolute right-[5px] top-[5px]" />
+                          className="absolute -right-[3px] -top-[3px]" />
                       )}
                     </button>
                   );
