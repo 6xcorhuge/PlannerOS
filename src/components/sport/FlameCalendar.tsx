@@ -1,7 +1,7 @@
 // Calendrier de la flamme (façon Duolingo) : semaines en feu (au moins une séance) surlignées, ronds des séances,
 // navigation par mois ; toucher un jour montre ses séances, qu'on peut ouvrir.
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Flame } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CornerUpLeft, Flame } from 'lucide-react';
 import { addDays, addMonths, endOfMonth, format, isSameMonth, parseISO, startOfMonth } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useAppStore } from '@/store/useAppStore';
@@ -48,9 +48,14 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
     return out;
   }, [month]);
   // Jours de séance « puzzle » : jour prévu couvert par une séance faite ce jour-là (en orange)
-  const pieceDays = useMemo(() => {
+  const { pieceDays, catchUpDays } = useMemo(() => {
     const { byPlanned } = assignWorkouts(plan, units);
-    return new Set([...byPlanned.entries()].filter(([d, w]) => workoutDate(w) === d).map(([d]) => d));
+    const entries = [...byPlanned.entries()];
+    return {
+      pieceDays: new Set(entries.filter(([d, w]) => workoutDate(w) === d).map(([d]) => d)),
+      // Séance qui rattrape (ou avance) une séance prévue un autre jour : orange aussi, avec une flèche
+      catchUpDays: new Set(entries.filter(([d, w]) => workoutDate(w) !== d).map(([, w]) => workoutDate(w))),
+    };
   }, [plan, units]);
   // Séances hors puzzle : couleur d'accent ; si elle ressemble trop à l'orange de la flamme, version plus claire
   const h = hue(accent);
@@ -117,20 +122,27 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
                 {days.map(d => {
                   const inMonth = isSameMonth(parseISO(d), month);
                   const st = states[d] ?? 'none';
-                  const circle = st === 'done' ? { backgroundColor: pieceDays.has(d) ? FLAME : extraColor, color: pieceDays.has(d) || extraColor === accent ? '#FFFFFF' : '#1C1C1E' }
+                  const piece = pieceDays.has(d) || catchUpDays.has(d);
+                  const circle = st === 'done' ? { backgroundColor: piece ? FLAME : extraColor, color: piece || extraColor === accent ? '#FFFFFF' : '#1C1C1E' }
                     : st === 'planned' ? { boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'missed' ? { backgroundImage: hatch(accent), boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'moved' ? { backgroundImage: hatch(GREY), boxShadow: `inset 0 0 0 1.5px ${GREY}99` }
                     : {};
                   return (
                     <button key={d} type="button" onClick={() => setPicked(p => (p === d ? null : d))}
-                      className="mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold tabular-nums"
+                      className="relative mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold tabular-nums"
                       style={{
                         ...circle, opacity: inMonth ? 1 : 0.3,
                         color: (circle as { color?: string }).color ?? (d === today ? accent : 'var(--text-primary)'),
                         outline: picked === d ? '2px solid var(--text-primary)' : 'none', outlineOffset: 2,
                       }}>
                       {format(parseISO(d), 'd')}
+                      {st === 'done' && catchUpDays.has(d) && !pieceDays.has(d) && (
+                        <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full" aria-label="rattrapage"
+                          style={{ backgroundColor: 'var(--bg-primary)', boxShadow: `inset 0 0 0 1.5px ${FLAME}` }}>
+                          <CornerUpLeft size={9} color={FLAME} strokeWidth={3} />
+                        </span>
+                      )}
                     </button>
                   );
                 })}
