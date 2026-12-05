@@ -14,7 +14,13 @@ import { IconPicker } from './IconPicker';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { TaskRecurrence, EnergyLevel, SubTask, TaskItem } from '@/types';
 import { generateId, toLocalDateStr, formatDuration, timeToMinutes, minutesToTime, getTasksForDate, recurrenceWeekdays, recurrenceLabel } from '@/lib/dateUtils';
-import { parseISO } from 'date-fns';
+import { format, parseISO } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import { useSportStore } from '@/sport/useSportStore';
+import { applyGroups } from '@/sport/groups';
+import { mondayOf, weekDates, weekSessions, type Session } from '@/sport/plan';
+import { sportMeta } from '@/sport/icons';
+import { TASK_ICON } from '@/components/sport/sportActions';
 
 const COLOR_PALETTE = [
   '#F27979', '#F59E0B', '#EAB308', '#65A30D',
@@ -169,6 +175,9 @@ export function TaskModal() {
     }
   };
 
+  // Séances de sport à proposer : à rattraper, ou prévues ce jour-là sans être dans l'agenda
+  const sportPlan = useSportStore(st => st.plan);
+  const sportWorkouts = useSportStore(st => st.workouts);
   if (!taskDraft) return null;
 
   // Suggestions = tâches de la Boîte de réception, celles qui tiennent dans le
@@ -191,6 +200,34 @@ export function TaskModal() {
   const inboxSuggestions = [...inboxTasks].sort((a, b) =>
     Number(fits(b)) - Number(fits(a)) || a.createdAt - b.createdAt
   );
+
+  // Séances : celle prévue le jour choisi (pas encore dans l'agenda), puis celles à rattraper
+  // (manquées cette semaine et pas encore replanifiées), si le jour choisi n'est pas passé
+  const sportSuggestions: { s: Session; missed: boolean }[] = [];
+  const sportToday = toLocalDateStr();
+  if (taskDraft.date && Object.keys(sportPlan.days).length) {
+    const units = applyGroups(sportWorkouts, sportPlan.groups);
+    const draftWeek = weekSessions(sportPlan, units, tasks, weekDates(mondayOf(parseISO(taskDraft.date))), sportToday);
+    for (const s of draftWeek) {
+      if (s.kind === 'planned' && s.state === 'todo' && s.plannedDate === taskDraft.date && !s.task) sportSuggestions.push({ s, missed: false });
+    }
+    if (taskDraft.date >= sportToday) {
+      const thisWeek = weekSessions(sportPlan, units, tasks, weekDates(mondayOf(new Date())), sportToday);
+      for (const s of [...thisWeek].reverse()) {
+        const replanned = !!s.task && s.task.sportFor === s.plannedDate && !!s.task.date && s.task.date !== s.plannedDate;
+        if (s.kind === 'planned' && s.state === 'missed' && !replanned) sportSuggestions.push({ s, missed: true });
+      }
+    }
+  }
+  const planSport = ({ s }: { s: Session }) => {
+    const meta = sportMeta(s.type);
+    iconTouchedRef.current = true;
+    setTaskDraft({
+      title: s.task?.title ?? meta.title, icon: TASK_ICON[s.type], durationMinutes: s.task?.durationMinutes ?? 60,
+      sportFor: s.plannedDate ?? undefined, startTime: refStart, isAllDay: false,
+    });
+    setModalStep(2);
+  };
 
   // Conseil de durée basé sur le temps réellement passé en mode Focus
   const estimation = getEstimationStats(tasks);
@@ -385,13 +422,42 @@ export function TaskModal() {
                               : `Une autre tâche est déjà prévue à ${refStart}`}
                           </p>
                         )}
-                        {inboxSuggestions.length === 0 ? (
+                        {inboxSuggestions.length === 0 && sportSuggestions.length === 0 ? (
                           <p className="rounded-2xl px-4 py-3 text-xs leading-relaxed" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
                             Ta boîte de réception est vide. Les idées que tu y notes apparaîtront ici,
                             celles qui tiennent dans ton temps libre en premier.
                           </p>
                         ) : (
                           <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                            {sportSuggestions.map(({ s, missed }, idx) => {
+                              const meta = sportMeta(s.type);
+                              const dur = s.task?.durationMinutes ?? 60;
+                              const ok = freeMinutes === null || dur <= freeMinutes;
+                              return (
+                                <motion.button
+                                  key={s.key}
+                                  type="button"
+                                  whileTap={{ scale: 0.98 }}
+                                  onClick={() => planSport({ s })}
+                                  className="flex w-full items-center gap-3.5 px-4 py-3 text-left"
+                                  style={{ borderTop: idx > 0 ? '1px solid var(--border-subtle)' : 'none', opacity: ok ? 1 : 0.55 }}
+                                >
+                                  <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center">
+                                    <DynamicIcon name={TASK_ICON[s.type]} size={22} color={missed ? '#F27979' : taskDraft.color} />
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-xs first-letter:uppercase" style={{ color: ok ? '#10B981' : 'var(--text-secondary)' }}>
+                                      {formatDuration(dur)} · {missed
+                                        ? `à rattraper (${format(parseISO(s.plannedDate!), 'EEE d MMM', { locale: fr }).replace(/\./g, '')})`
+                                        : 'séance prévue ce jour'}
+                                    </div>
+                                    <div className="text-[15px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                                      {s.task?.title ?? meta.title}
+                                    </div>
+                                  </div>
+                                </motion.button>
+                              );
+                            })}
                             {inboxSuggestions.slice(0, 5).map((t, idx) => {
                               const ok = fits(t);
                               return (
@@ -406,7 +472,7 @@ export function TaskModal() {
                                     isAllDay: false,
                                   })}
                                   className="flex w-full items-center gap-3.5 px-4 py-3 text-left"
-                                  style={{ borderTop: idx > 0 ? '1px solid var(--border-subtle)' : 'none', opacity: ok ? 1 : 0.55 }}
+                                  style={{ borderTop: idx > 0 || sportSuggestions.length ? '1px solid var(--border-subtle)' : 'none', opacity: ok ? 1 : 0.55 }}
                                 >
                                   <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center">
                                     <DynamicIcon name={t.icon} size={22} color={t.color} />
