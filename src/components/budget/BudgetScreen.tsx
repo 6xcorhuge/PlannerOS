@@ -76,7 +76,6 @@ export function BudgetScreen() {
     }
     return [...map.entries()].sort((a, b) => b[1].total - a[1].total || (plan?.budgets[b[0]] ?? 0) - (plan?.budgets[a[0]] ?? 0));
   }, [counted, plan]);
-  const maxCat = byCategory[0]?.[1].total ?? 1;
 
   const days = useMemo(() => {
     const g = new Map<string, Movement[]>();
@@ -300,7 +299,7 @@ export function BudgetScreen() {
                   const open = openCat === id;
                   const b = res?.byCategory[id];
                   const hasBudget = !!b && b.budget > 0;
-                  const ratio = hasBudget ? b.spent / b.budget : e.total / maxCat;
+                  const ratio = hasBudget ? b.spent / b.budget : 0;
                   const barColor = hasBudget && ratio > 1 ? '#FF453A' : hasBudget && b.strict && ratio >= 0.8 ? '#FF9F0A' : color;
                   return (
                     <div key={id}>
@@ -316,9 +315,14 @@ export function BudgetScreen() {
                               {euro(hasBudget ? b.spent : e.total)}{hasBudget && <span className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}> / {euro(b.budget)}</span>}
                             </span>
                           </span>
-                          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                            <span className="block h-full rounded-full" style={{ width: `${ratio > 0 ? Math.min(100, Math.max(3, ratio * 100)) : 0}%`, backgroundColor: barColor }} />
-                          </span>
+                          {hasBudget ? (
+                            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                              <span className="block h-full rounded-full" style={{ width: `${ratio > 0 ? Math.min(100, Math.max(3, ratio * 100)) : 0}%`, backgroundColor: barColor }} />
+                            </span>
+                          ) : (
+                            // Sans budget, une barre ferait croire à un budget en partie consommé
+                            <span className="mt-0.5 block text-[11px]" style={{ color: 'var(--text-secondary)' }}>Sans budget</span>
+                          )}
                         </span>
                       </button>
                       {open && (
