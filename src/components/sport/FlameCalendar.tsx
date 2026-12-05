@@ -16,6 +16,8 @@ import { paleOf } from '@/components/agenda/WeekStrip';
 import { ActivityLine } from './ActivityLine';
 
 const GREY = '#8E8E93';
+/** Indicateurs de flamme (chiffres, petite flamme) : toujours orange ; ronds et fonds : couleur des réglages */
+const FLAME = '#FF9F0A';
 const hatch = (c: string) => `repeating-linear-gradient(135deg, ${c}66 0 2px, transparent 2px 5px)`;
 
 export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
@@ -69,9 +71,10 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
       <h2 className="text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Flamme</h2>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {[
-          { v: fl.count, l: `semaine${fl.count > 1 ? 's' : ''} en feu`, c: fl.lit ? accent : 'var(--text-primary)' },
+          { v: fl.count, l: `semaine${fl.count > 1 ? 's' : ''} en feu`, c: fl.lit ? FLAME : 'var(--text-primary)' },
           { v: weekCount, l: `séance${weekCount > 1 ? 's' : ''} cette semaine`, c: 'var(--text-primary)' },
-          { v: record, l: 'record', c: 'var(--text-primary)' },
+          // La série en cours égale ou bat le record : le record s'allume aussi
+          { v: record, l: 'record', c: fl.count > 0 && fl.count >= record ? FLAME : 'var(--text-primary)' },
         ].map(x => (
           <div key={x.l} className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <p className="text-[20px] font-bold tabular-nums" style={{ color: x.c }}>{x.v}</p>
@@ -108,7 +111,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
             return (
               <div key={days[0]} className="relative grid grid-cols-7 rounded-full py-1"
                 style={{ backgroundColor: lit ? `${accent}2E` : 'transparent' }}>
-                {lit && <Flame size={12} color={accent} fill={accent} className="absolute -left-3.5 top-1/2 -translate-y-1/2" />}
+                {lit && <Flame size={12} color={FLAME} fill={FLAME} className="absolute -left-3.5 top-1/2 -translate-y-1/2" />}
                 {days.map(d => {
                   const inMonth = isSameMonth(parseISO(d), month);
                   const st = states[d] ?? 'none';
