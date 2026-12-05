@@ -221,6 +221,12 @@ export function TaskModal() {
   }
   const planSport = ({ s }: { s: Session }) => {
     const meta = sportMeta(s.type);
+    // La séance avait déjà sa tâche ce jour-là : on la déplace (comme « Replanifier »), pas de doublon
+    const own = s.task;
+    if (own && own.recurrence === 'none' && own.date === s.plannedDate && !own.completed) {
+      openEditModal(own, { date: taskDraft.date, startTime: refStart, isAllDay: false, sportFor: s.plannedDate ?? undefined });
+      return;
+    }
     iconTouchedRef.current = true;
     setTaskDraft({
       title: s.task?.title ?? meta.title, icon: TASK_ICON[s.type], durationMinutes: s.task?.durationMinutes ?? 60,

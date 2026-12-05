@@ -19,6 +19,11 @@ export function planSession(s: Session) {
     store.openEditModal(task);
     return;
   }
+  // Séance manquée qui avait sa tâche ce jour-là : on déplace la tâche (pas de doublon)
+  if (task && s.state === 'missed' && task.recurrence === 'none' && task.date === P && !task.completed) {
+    store.openEditModal(task, { date: toLocalDateStr(), startTime: null, isAllDay: false, sportFor: P ?? undefined });
+    return;
+  }
   store.openCreateModal({
     title: task?.title ?? meta.title,
     icon: TASK_ICON[s.type],

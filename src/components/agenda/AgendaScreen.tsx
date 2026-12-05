@@ -25,7 +25,7 @@ import { NowRail } from './NowRail';
 import { TaskDetailSheet } from './TaskDetailSheet';
 import { EnergyMonitor } from './EnergyMonitor';
 import type { TaskItem, DisplayDensity } from '@/types';
-import { isOverdue } from '@/lib/reminders';
+import { isOverdue, replannedElsewhere } from '@/lib/reminders';
 
 // Horloge partagée : se met à jour toutes les 30 s et au retour sur l'app
 // (sur mobile, les minuteurs sont suspendus quand l'écran est verrouillé).
@@ -176,7 +176,7 @@ export function AgendaScreen() {
   const todayStr = toLocalDateStr(now);
   // Tâches à replanifier : jours passés + tâches d'aujourd'hui déjà terminées (heure de fin passée)
   const overdueCount = useMemo(
-    () => tasks.filter(t => isOverdue(t, now, settings)).length,
+    () => tasks.filter(t => isOverdue(t, now, settings) && !replannedElsewhere(t, tasks)).length,
     [tasks, now, settings]
   );
 
