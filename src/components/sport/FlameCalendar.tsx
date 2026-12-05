@@ -15,7 +15,6 @@ import { BottomSheet } from './BottomSheet';
 import { paleOf } from '@/components/agenda/WeekStrip';
 import { ActivityLine } from './ActivityLine';
 
-const FLAME = '#FF9F0A';
 const GREY = '#8E8E93';
 const hatch = (c: string) => `repeating-linear-gradient(135deg, ${c}66 0 2px, transparent 2px 5px)`;
 
@@ -39,13 +38,13 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
     for (let m = mondayOf(month); m <= endOfMonth(month); m = addDays(m, 7)) out.push(weekDates(m));
     return out;
   }, [month]);
-  // Jours de séance « puzzle » : jour prévu couvert par une séance faite ce jour-là (en orange)
+  // Jours de séance « puzzle » : jour prévu couvert par une séance faite ce jour-là (couleur d'accent des réglages)
   const { pieceDays, catchUpDays } = useMemo(() => {
     const { byPlanned } = assignWorkouts(plan, units);
     const entries = [...byPlanned.entries()];
     return {
       pieceDays: new Set(entries.filter(([d, w]) => workoutDate(w) === d).map(([d]) => d)),
-      // Séance qui rattrape (ou avance) une séance prévue un autre jour : orange aussi, avec une flèche
+      // Séance qui rattrape (ou avance) une séance prévue un autre jour : même couleur, avec une petite flèche blanche
       catchUpDays: new Set(entries.filter(([d, w]) => workoutDate(w) !== d).map(([, w]) => workoutDate(w))),
     };
   }, [plan, units]);
@@ -70,7 +69,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
       <h2 className="text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Flamme</h2>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {[
-          { v: fl.count, l: `semaine${fl.count > 1 ? 's' : ''} en feu`, c: fl.lit ? FLAME : 'var(--text-primary)' },
+          { v: fl.count, l: `semaine${fl.count > 1 ? 's' : ''} en feu`, c: fl.lit ? accent : 'var(--text-primary)' },
           { v: weekCount, l: `séance${weekCount > 1 ? 's' : ''} cette semaine`, c: 'var(--text-primary)' },
           { v: record, l: 'record', c: 'var(--text-primary)' },
         ].map(x => (
@@ -108,13 +107,13 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
             const lit = litWeeks.has(days[0]);
             return (
               <div key={days[0]} className="relative grid grid-cols-7 rounded-full py-1"
-                style={{ backgroundColor: lit ? `${FLAME}2E` : 'transparent' }}>
-                {lit && <Flame size={12} color={FLAME} fill={FLAME} className="absolute -left-3.5 top-1/2 -translate-y-1/2" />}
+                style={{ backgroundColor: lit ? `${accent}2E` : 'transparent' }}>
+                {lit && <Flame size={12} color={accent} fill={accent} className="absolute -left-3.5 top-1/2 -translate-y-1/2" />}
                 {days.map(d => {
                   const inMonth = isSameMonth(parseISO(d), month);
                   const st = states[d] ?? 'none';
                   const piece = pieceDays.has(d) || catchUpDays.has(d);
-                  const circle = st === 'done' ? { backgroundColor: piece ? FLAME : extraColor, color: piece ? '#FFFFFF' : '#1C1C1E' }
+                  const circle = st === 'done' ? { backgroundColor: piece ? accent : extraColor, color: piece ? '#FFFFFF' : '#1C1C1E' }
                     : st === 'planned' ? { boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'missed' ? { backgroundImage: hatch(accent), boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'moved' ? { backgroundImage: hatch(GREY), boxShadow: `inset 0 0 0 1.5px ${GREY}99` }
@@ -129,10 +128,8 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
                       }}>
                       {format(parseISO(d), 'd')}
                       {st === 'done' && catchUpDays.has(d) && !pieceDays.has(d) && (
-                        <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full" aria-label="rattrapage"
-                          style={{ backgroundColor: 'var(--bg-primary)', boxShadow: `inset 0 0 0 1.5px ${FLAME}` }}>
-                          <CornerUpLeft size={9} color={FLAME} strokeWidth={3} />
-                        </span>
+                        <CornerUpLeft size={11} color="#FFFFFF" strokeWidth={3} aria-label="rattrapage"
+                          className="absolute right-[5px] top-[5px]" />
                       )}
                     </button>
                   );
