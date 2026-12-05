@@ -12,19 +12,11 @@ import { workoutDate, type HevyWorkout } from '@/sport/hevy';
 import { assignWorkouts, dayStates, flame, flameRecord, mondayOf, weekDates, weekLit, weekSessions, type Session } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
 import { BottomSheet } from './BottomSheet';
+import { paleOf } from '@/components/agenda/WeekStrip';
 import { ActivityLine } from './ActivityLine';
 
 const FLAME = '#FF9F0A';
 const GREY = '#8E8E93';
-/** Teinte (0-360) d'une couleur #rrggbb */
-function hue(hex: string) {
-  const n = parseInt(hex.replace('#', '').slice(0, 6), 16);
-  const r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-  if (!d) return -1;
-  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return (h * 60 + 360) % 360;
-}
 const hatch = (c: string) => `repeating-linear-gradient(135deg, ${c}66 0 2px, transparent 2px 5px)`;
 
 export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
@@ -57,9 +49,8 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
       catchUpDays: new Set(entries.filter(([d, w]) => workoutDate(w) !== d).map(([, w]) => workoutDate(w))),
     };
   }, [plan, units]);
-  // Séances hors puzzle : couleur d'accent ; si elle ressemble trop à l'orange de la flamme, version plus claire
-  const h = hue(accent);
-  const extraColor = h >= 15 && h <= 60 ? `color-mix(in srgb, ${accent} 45%, #FFFFFF)` : accent;
+  // Séances non prévues : version pâle de la couleur d'accent, quelle qu'elle soit (comme la frise de l'onglet)
+  const extraColor = paleOf(accent);
   const states = useMemo(() => dayStates(plan, units, weeks.flat(), today), [plan, units, weeks, today]);
   const fl = useMemo(() => flame(plan, units, today), [plan, units, today]);
   const record = useMemo(() => flameRecord(plan, units, today), [plan, units, today]);
@@ -123,7 +114,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
                   const inMonth = isSameMonth(parseISO(d), month);
                   const st = states[d] ?? 'none';
                   const piece = pieceDays.has(d) || catchUpDays.has(d);
-                  const circle = st === 'done' ? { backgroundColor: piece ? FLAME : extraColor, color: piece || extraColor === accent ? '#FFFFFF' : '#1C1C1E' }
+                  const circle = st === 'done' ? { backgroundColor: piece ? FLAME : extraColor, color: piece ? '#FFFFFF' : '#1C1C1E' }
                     : st === 'planned' ? { boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'missed' ? { backgroundImage: hatch(accent), boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'moved' ? { backgroundImage: hatch(GREY), boxShadow: `inset 0 0 0 1.5px ${GREY}99` }

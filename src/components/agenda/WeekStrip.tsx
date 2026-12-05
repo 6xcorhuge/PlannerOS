@@ -16,8 +16,13 @@ export interface SportStripProps {
   states: Record<string, DayState>;
   /** Jours où une séance est prévue : petite pièce de puzzle dessous, pleine quand la séance est faite */
   planned: Record<string, 'todo' | 'done'>;
+  /** Jours où la séance faite n'était pas prévue (ni rattrapage) : rond pâle */
+  extra: Record<string, boolean>;
   onPress: () => void;
 }
+
+/** Version pâle d'une couleur (séance non prévue), lisible avec un texte foncé */
+export const paleOf = (c: string) => `color-mix(in srgb, ${c} 45%, #FFFFFF)`;
 
 const GREY = '#8E8E93';
 const hatch = (c: string) => `repeating-linear-gradient(135deg, ${c}66 0 2px, transparent 2px 5px)`;
@@ -92,7 +97,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
           const accent = settings.accentColor;
           const circle = !sport
             ? { backgroundColor: isSelected ? accent : 'transparent' }
-            : state === 'done' ? { backgroundColor: accent }
+            : state === 'done' ? { backgroundColor: sport.extra[dateStr] ? paleOf(accent) : accent }
             : state === 'planned' ? { boxShadow: `inset 0 0 0 2px ${accent}` }
             : state === 'missed' ? { backgroundImage: hatch(accent), boxShadow: `inset 0 0 0 2px ${accent}` }
             : state === 'moved' ? { backgroundImage: hatch(GREY), boxShadow: `inset 0 0 0 1.5px ${GREY}99` }
@@ -128,7 +133,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
                   className="text-[15px] font-bold leading-none"
                   style={{
                     color: filled
-                      ? '#FFFFFF'
+                      ? (sport?.extra[dateStr] && state === 'done' ? '#1C1C1E' : '#FFFFFF')
                       : isTodayDay
                       ? settings.accentColor
                       : 'var(--text-primary)',

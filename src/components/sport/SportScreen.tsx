@@ -11,7 +11,7 @@ import { useSportStore } from '@/sport/useSportStore';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import {
-  dayStates, flame, inferType, weekPieces, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
+  assignWorkouts, dayStates, flame, inferType, weekPieces, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
   type WorkoutGroup,
   planStart, streakBefore, weekLit,
 } from '@/sport/plan';
@@ -207,6 +207,11 @@ export function SportScreen() {
   const dates = weekDates(weekStart);
   const dKey = dates.join();
   const states = useMemo(() => dayStates(plan, units, dates, today), [plan, units, dKey, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Jours de séance faite qui ne couvre aucune séance prévue (ni ce jour-là, ni en rattrapage) : rond pâle
+  const extraDays = useMemo(() => {
+    const covering = new Set([...assignWorkouts(plan, units).byPlanned.values()].map(workoutDate));
+    return Object.fromEntries(dates.filter(d => states[d] === 'done' && !covering.has(d)).map(d => [d, true]));
+  }, [plan, units, states]); // eslint-disable-line react-hooks/exhaustive-deps
   const sessions = useMemo(() => weekSessions(plan, units, tasks, dates, today), [plan, units, tasks, dKey, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const weekWorkouts = workouts.filter(w => dates.includes(workoutDate(w)));
   const plannedCount = sessions.filter(s => s.kind === 'planned').length;
@@ -414,6 +419,7 @@ export function SportScreen() {
           onWeekOffsetChange: o => { vibrateLight(); setWeekOffset(o); },
           states,
           planned: Object.fromEntries(shownPieces.planned.map(d => [d, shownPieces.done.includes(d) ? 'done' : 'todo'])),
+          extra: extraDays,
           onPress: () => { vibrateLight(); setPlanOpen(true); },
         }} />
       </div>
