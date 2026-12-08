@@ -64,14 +64,15 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
     setTimeout(() => setCompleting(false), 350);
   }, [task.id, date, completing, toggleTaskComplete, vibrateSuccess, settings.soundEnabled, settings.soundPreset]);
 
-  const cardHeight = heightFor(task.durationMinutes, density);
+  // Jour entier (créé ici ou importé, 1440 min) : hauteur minimale, la durée n'a pas de sens sur la timeline
+  const cardHeight = heightFor(task.isAllDay || task.startTime === null ? 0 : task.durationMinutes, density);
   const startMin = task.startTime ? timeToMinutes(task.startTime) : null;
   // Passée ou faite : en retrait (mais la bulle reste opaque, pour cacher le rail)
   const fade = isCompleted ? 0.58 : isPast ? 0.5 : 1;
   // Repères pour le rail de la timeline (heure actuelle)
   const tl = startMin === null || task.isAllDay ? {} : { 'data-tl-start': startMin, 'data-tl-end': startMin + task.durationMinutes };
-  const showDuration = density !== 'minimal';
-  const showNotes = density === 'complete' && Boolean(task.notes) && task.durationMinutes >= 45;
+  const showDuration = density !== 'minimal' && !task.isAllDay;
+  const showNotes = density === 'complete' && Boolean(task.notes) && !task.isAllDay && task.durationMinutes >= 45;
   const isICS = task.source === 'calendar_ics';
   // Train : la confirmation TGV Max est ouverte (48 h avant le départ) et pas encore faite
   const trainToConfirm = useMemo(() => {
