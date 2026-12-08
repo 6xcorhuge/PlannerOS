@@ -169,11 +169,12 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
                   const inMonth = isSameMonth(parseISO(d), mo);
                   const mems = hevy ? memByDay.get(d) : undefined;
                   if (mems && inMonth) return (
-                    <div key={d} className="relative mx-auto h-[50px] w-[38px]">
-                      <MemoryThumb m={mems[0]} count={mems.length} accent={accent} className="h-full w-full rounded-lg"
+                    // Même taille et même forme que les ronds des autres jours : la grille reste régulière
+                    <div key={d} className="relative mx-auto h-9 w-9">
+                      <MemoryThumb m={mems[0]} count={mems.length} accent={accent} className="h-full w-full rounded-full"
                         onClick={() => setViewer(mems[0].url)} />
                       {(pieceDays.has(d) || catchUpDays.has(d)) && (
-                        <span className="pointer-events-none absolute -inset-[3px] rounded-[10px]" style={{ boxShadow: `0 0 0 2px ${accent}` }} />
+                        <span className="pointer-events-none absolute -inset-[3px] rounded-full" style={{ boxShadow: `0 0 0 2px ${accent}` }} />
                       )}
                     </div>
                   );

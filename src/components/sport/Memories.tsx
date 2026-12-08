@@ -108,13 +108,14 @@ export function MemoryThumb({ m, count, accent, className, onClick }: { m: Memor
   return (
     <button type="button" onClick={onClick} className={`relative overflow-hidden ${className ?? ''}`} aria-label={`Souvenir du ${format(parseISO(m.date), 'd MMMM', { locale: fr })}`}>
       <img src={m.thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
-      <span className="absolute inset-0 flex items-center justify-center text-[15px] font-bold tabular-nums"
-        style={{ color: accent, textShadow: '0 1px 3px rgba(0,0,0,0.7)' }}>
+      {/* Numéro du jour en blanc sur un voile sombre : lisible quelle que soit la photo */}
+      <span className="absolute inset-0 flex items-center justify-center bg-black/30 text-sm font-bold tabular-nums text-white"
+        style={{ textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}>
         {format(parseISO(m.date), 'd')}
       </span>
-      {m.video && <Play size={10} fill="#FFFFFF" color="#FFFFFF" className="absolute bottom-1 right-1" />}
+      {m.video && <Play size={9} fill="#FFFFFF" color="#FFFFFF" className="absolute bottom-0.5 left-1/2 -translate-x-1/2" />}
       {!!count && count > 1 && (
-        <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] font-bold text-black">{count}</span>
+        <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-white px-0.5 text-[9px] font-bold text-black">{count}</span>
       )}
     </button>
   );
