@@ -105,7 +105,7 @@ function DensitySelector({
   }, [flash]);
 
   return (
-    <div className="relative">
+    <div className="relative flex items-center gap-1.5">
       <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
         {options.map(({ value, label, icon: Icon }) => {
           const active = density === value;
@@ -124,24 +124,25 @@ function DensitySelector({
             </motion.button>
           );
         })}
-        {/* Filtre par catégorie (à la place de l'ancienne vue Simplifiée) */}
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.88 }}
-          onClick={onFilter}
-          className="relative flex h-8 w-8 items-center justify-center rounded-lg"
-          style={{ backgroundColor: filterCount ? `${accentColor}33` : 'transparent' }}
-          aria-label="Filtrer par catégorie"
-          title="Filtrer"
-        >
-          <ListFilter size={14} color={filterCount ? accentColor : 'var(--text-secondary)'} />
-          {filterCount > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white" style={{ backgroundColor: accentColor }}>
-              {filterCount}
-            </span>
-          )}
-        </motion.button>
       </div>
+      {/* Filtre par catégorie : dans son propre encart, à côté des deux vues (comme l'onglet Sport) */}
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.88 }}
+        onClick={onFilter}
+        className="relative flex h-10 w-10 items-center justify-center rounded-xl"
+        style={{ backgroundColor: filterCount ? accentColor : 'var(--bg-secondary)' }}
+        aria-label="Filtrer par catégorie"
+        title="Filtrer"
+      >
+        <ListFilter size={16} color={filterCount ? '#FFFFFF' : 'var(--text-secondary)'} />
+        {filterCount > 0 && (
+          <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold"
+            style={{ backgroundColor: '#FFFFFF', color: accentColor }}>
+            {filterCount}
+          </span>
+        )}
+      </motion.button>
       <AnimatePresence>
         {flash && (
           <motion.div
