@@ -12,6 +12,7 @@ import { parseTaskTitle } from '@/lib/nlp';
 import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from '@/lib/estimation';
 import { IconPicker } from './IconPicker';
 import { CategoryPicker } from './CategoryPicker';
+import { sportCategory } from '@/lib/categories';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { TaskRecurrence, EnergyLevel, SubTask, TaskItem } from '@/types';
 import { generateId, toLocalDateStr, formatDuration, timeToMinutes, minutesToTime, getTasksForDate, recurrenceWeekdays, recurrenceLabel } from '@/lib/dateUtils';
@@ -240,6 +241,8 @@ export function TaskModal() {
       }
     }
   }
+  // Les séances proposées prennent la couleur de la catégorie Sport
+  const sportCat = sportCategory(settings.categories);
   const planSport = ({ s }: { s: Session }) => {
     const meta = sportMeta(s.type);
     // La séance avait déjà sa tâche ce jour-là : on la déplace (comme « Replanifier »), pas de doublon
@@ -249,7 +252,9 @@ export function TaskModal() {
       return;
     }
     iconTouchedRef.current = true;
+    if (sportCat) colorTouchedRef.current = true;
     setTaskDraft({
+      ...(sportCat ? { color: sportCat.color, categoryId: sportCat.id } : {}),
       title: s.task?.title ?? meta.title, icon: TASK_ICON[s.type], durationMinutes: s.task?.durationMinutes ?? 60,
       sportFor: s.plannedDate ?? undefined, startTime: refStart, isAllDay: false,
     });
@@ -490,7 +495,7 @@ export function TaskModal() {
                                   style={{ borderTop: idx > 0 ? '1px solid var(--border-subtle)' : 'none', opacity: ok ? 1 : 0.55 }}
                                 >
                                   <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center">
-                                    <DynamicIcon name={TASK_ICON[s.type]} size={22} color={missed ? '#F27979' : taskDraft.color} />
+                                    <DynamicIcon name={TASK_ICON[s.type]} size={22} color={missed ? '#F27979' : sportCat?.color ?? taskDraft.color} />
                                   </div>
                                   <div className="flex-1 min-w-0">
                                     <div className="text-xs first-letter:uppercase" style={{ color: ok ? '#10B981' : 'var(--text-secondary)' }}>

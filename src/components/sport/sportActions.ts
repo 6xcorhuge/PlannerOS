@@ -1,4 +1,5 @@
 // Actions partagées de l'onglet Sport (planifier une séance, ouvrir Hevy)
+import { sportCategory } from '@/lib/categories';
 import { useAppStore } from '@/store/useAppStore';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import type { Session } from '@/sport/plan';
@@ -24,7 +25,9 @@ export function planSession(s: Session) {
     store.openEditModal(task, { date: toLocalDateStr(), startTime: null, isAllDay: false, sportFor: P ?? undefined });
     return;
   }
+  const cat = sportCategory(store.settings.categories);
   store.openCreateModal({
+    ...(cat ? { color: cat.color, categoryId: cat.id } : {}),
     title: task?.title ?? meta.title,
     icon: TASK_ICON[s.type],
     date: s.state === 'missed' ? toLocalDateStr() : P,

@@ -22,3 +22,8 @@ export function passesFilter(task: TaskItem, filter: string[] | undefined): bool
   if (!filter?.length) return true;
   return filter.includes(task.categoryId ?? NO_CATEGORY);
 }
+
+/** Catégorie des séances de sport (celle par défaut, même renommée ; sinon une catégorie nommée « Sport ») */
+export function sportCategory(categories: TaskCategory[] | undefined): TaskCategory | undefined {
+  return categories?.find(c => c.id === 'sport') ?? categories?.find(c => c.name.trim().toLowerCase() === 'sport');
+}
