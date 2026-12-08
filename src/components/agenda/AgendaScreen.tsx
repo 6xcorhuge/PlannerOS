@@ -607,7 +607,7 @@ export function AgendaScreen() {
       <div
         ref={timelineRef}
         className="flex-1 overflow-y-auto scroll-touch rounded-t-[28px] pb-32 relative"
-        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y' }}
+        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none' }}
       >
         {/* Poignée discrète */}
         <div className="flex justify-center pt-2.5 pb-1">

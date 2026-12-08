@@ -1,5 +1,5 @@
 // Fiche détaillée d'une tâche (bottom sheet avec ajustement rapide -15/+15m, Focus, sous-tâches)
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import { addDays, parseISO } from 'date-fns';
 import {
@@ -73,6 +73,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const { vibrateMedium, vibrateError, vibrateSuccess } = useHaptics();
   const [editingSub, setEditingSub] = useState<string | null>(null);
   const openOverflow = useOverflow(s => s.open);
+  const dragControls = useDragControls();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [splitting, setSplitting] = useState(false);
@@ -284,14 +285,26 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 400, damping: 35 }}
+            // Glisser l'en-tête vers le bas pour fermer (comme les autres feuilles)
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.7 }}
+            onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) onClose(); }}
             className="fixed bottom-0 left-0 right-0 z-50 flex flex-col overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md"
             style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE }}
           >
-            {/* En-tête coloré */}
+            {/* En-tête coloré : on le tire vers le bas pour fermer */}
             <div
-              className="flex items-center gap-4 px-5 py-4"
-              style={{ backgroundColor: `${liveTask.color}25` }}
+              className="flex-shrink-0"
+              style={{ backgroundColor: `${liveTask.color}25`, touchAction: 'none' }}
+              onPointerDown={e => dragControls.start(e)}
             >
+            <div className="flex justify-center pt-2">
+              <div className="h-1 w-10 rounded-full opacity-30" style={{ backgroundColor: 'var(--text-secondary)' }} />
+            </div>
+            <div className="flex items-center gap-4 px-5 pb-4 pt-2">
               <div
                 className="flex h-14 w-14 items-center justify-center rounded-2xl flex-shrink-0"
                 style={{ backgroundColor: `${liveTask.color}30` }}
@@ -319,12 +332,14 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 type="button"
                 whileTap={{ scale: 0.88 }}
                 onClick={onClose}
+                onPointerDown={e => e.stopPropagation()}
                 className="flex h-11 w-11 items-center justify-center rounded-full"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}
                 aria-label="Fermer"
               >
                 <X size={18} style={{ color: 'var(--text-secondary)' }} />
               </motion.button>
+            </div>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto scroll-touch px-5 pb-8">
