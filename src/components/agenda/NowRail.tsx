@@ -27,15 +27,21 @@ export const NowRail = forwardRef<HTMLDivElement, {
     // On mesure la liste qui contient le rail (son parent direct)
     const el = root.current?.parentElement;
     if (!el) return;
+    // Position dans la liste SANS les transformations d'animation (offsetTop ignore les translations) :
+    // pendant un changement de vue, les tuiles glissent et getBoundingClientRect donnerait des positions fausses
+    const topIn = (node: HTMLElement) => {
+      let t = 0, cur: HTMLElement | null = node;
+      while (cur && cur !== el) { t += cur.offsetTop; cur = cur.offsetParent as HTMLElement | null; }
+      return cur === el ? t : node.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    };
     const measure = () => {
-      const base = el.getBoundingClientRect().top;
       const BUBBLE_OFF = 4 + TL_BUBBLE / 2;   // centre de la bulle sous le haut de la ligne
       const BELOW = TL_BUBBLE / 2 + 7;         // point collé sous la bulle, sans la chevaucher
       const rows = [...el.querySelectorAll<HTMLElement>('[data-tl-start]')].map(n => {
-        const r = n.getBoundingClientRect();
+        const top = topIn(n), h = n.offsetHeight;
         const kind = n.dataset.tlKind;
-        const y0 = r.top - base + (kind === 'free' ? 0 : kind === 'line' ? r.height / 2 : BUBBLE_OFF);
-        return { y0, y1: r.bottom - base, s: Number(n.dataset.tlStart), e: Number(n.dataset.tlEnd), bubble: !kind };
+        const y0 = top + (kind === 'free' ? 0 : kind === 'line' ? h / 2 : BUBBLE_OFF);
+        return { y0, y1: top + h, s: Number(n.dataset.tlStart), e: Number(n.dataset.tlEnd), bubble: !kind };
       });
       if (!rows.length) { setGeo(null); return; }
       const top = rows[0].y0;
@@ -67,8 +73,7 @@ export const NowRail = forwardRef<HTMLDivElement, {
         l.style.visibility = '';
         if (!live || nowY === null) return;
         const [h, m] = (l.textContent ?? '').trim().split(':').map(Number);
-        const r = l.getBoundingClientRect();
-        const c = (r.top + r.bottom) / 2 - base;
+        const c = topIn(l) + l.offsetHeight / 2;
         if (h * 60 + m === now && Math.abs(c - nowY) < 4) { l.dataset.tlNow = '1'; hideNow = true; }
         else if (Math.abs(c - nowY) < 15) l.style.visibility = 'hidden';
       });
@@ -79,7 +84,9 @@ export const NowRail = forwardRef<HTMLDivElement, {
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     el.querySelectorAll('[data-tl-start]').forEach(n => ro.observe(n));
-    return () => ro.disconnect();
+    // Sécurité : nouvelle mesure une fois les animations d'apparition terminées
+    const timers = [250, 700].map(ms => window.setTimeout(measure, ms));
+    return () => { ro.disconnect(); timers.forEach(clearTimeout); };
   }, [nowMinutes, version, accent]);
 
   if (!geo) return <div ref={root} className="hidden" />;
