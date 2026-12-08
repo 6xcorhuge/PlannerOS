@@ -294,7 +294,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               </div>
 
               <div className="flex-1 overflow-hidden">
-                <h2 className="text-xl font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                <h2 className="text-xl font-bold leading-tight break-words" style={{ color: 'var(--text-primary)' }}>
                   {liveTask.title}
                 </h2>
                 <div className="flex items-center gap-2 mt-0.5">
