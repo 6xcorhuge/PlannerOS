@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import {
   X, ChevronRight, ChevronLeft, Bell, Repeat, Zap,
-  Plus, Trash2, Calendar, Clock, Sun
+  Plus, Trash2, Calendar, Clock, Sun, Layers
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -195,6 +195,25 @@ export function TaskModal() {
     const busyNow = timed.some(t => t.start <= start && t.end > start);
     const nextStart = Math.min(24 * 60, ...timed.filter(t => t.start > start).map(t => t.start));
     freeMinutes = busyNow ? 0 : nextStart - start;
+  }
+  // Chevauchement (avertissement discret, rien n'est interdit) : « Placer après » décale jusqu'au premier créneau libre
+  let clash: TaskItem | null = null;
+  let placeAfter: string | null = null;
+  if (taskDraft.date && taskDraft.startTime && !taskDraft.isAllDay) {
+    const others = getTasksForDate(tasks, taskDraft.date)
+      .filter(t => t.id !== taskDraft.id && t.startTime && !t.isAllDay)
+      .map(t => ({ t, s: timeToMinutes(t.startTime!), e: timeToMinutes(t.startTime!) + t.durationMinutes }));
+    const s0 = timeToMinutes(taskDraft.startTime), d = taskDraft.durationMinutes;
+    clash = others.filter(o => o.s < s0 + d && o.e > s0).sort((a, b) => a.s - b.s)[0]?.t ?? null;
+    if (clash) {
+      let s = s0;
+      for (let k = 0; k < 20; k++) {
+        const hit = others.filter(o => o.s < s + d && o.e > s);
+        if (!hit.length) break;
+        s = Math.max(...hit.map(o => o.e));
+      }
+      placeAfter = s + d <= 24 * 60 ? minutesToTime(s) : null;
+    }
   }
   const fits = (t: TaskItem) => freeMinutes === null || t.durationMinutes <= freeMinutes;
   const inboxSuggestions = [...inboxTasks].sort((a, b) =>
@@ -635,6 +654,20 @@ export function TaskModal() {
                             />
                           </div>
                         </div>
+                        {clash && (
+                          <div className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl px-3 py-2 text-xs" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
+                            <Layers size={13} className="flex-shrink-0" />
+                            <span className="min-w-0 flex-1 leading-snug">
+                              Chevauche <strong style={{ color: 'var(--text-primary)' }}>{clash.title}</strong> ({clash.startTime}–{minutesToTime(timeToMinutes(clash.startTime!) + clash.durationMinutes)})
+                            </span>
+                            {placeAfter && (
+                              <button type="button" onClick={() => setTaskDraft({ startTime: placeAfter })}
+                                className="ml-auto flex-shrink-0 rounded-lg px-2.5 py-1.5 font-semibold" style={{ backgroundColor: `${taskDraft.color}40`, color: 'var(--text-primary)' }}>
+                                Placer après ({placeAfter})
+                              </button>
+                            )}
+                          </div>
+                        )}
 
                         <div>
                           <div className="flex items-center justify-between mb-2">
@@ -846,14 +879,14 @@ export function TaskModal() {
 
                       {taskDraft.subtasks.map(subtask => (
                         <div key={subtask.id} className="flex items-center gap-2 mb-2">
-                          <div
-                            className="flex-1 rounded-xl px-3 py-2.5"
-                            style={{ backgroundColor: 'var(--bg-secondary)' }}
-                          >
-                            <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                              {subtask.title}
-                            </span>
-                          </div>
+                          <input
+                            value={subtask.title}
+                            onChange={e => setTaskDraft({ subtasks: taskDraft.subtasks.map(s => s.id === subtask.id ? { ...s, title: e.target.value } : s) })}
+                            onBlur={e => { if (!e.target.value.trim()) handleRemoveSubtask(subtask.id); }}
+                            className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm outline-none"
+                            style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                            aria-label="Modifier la sous-tâche"
+                          />
                           <button
                             type="button"
                             onClick={() => handleRemoveSubtask(subtask.id)}

@@ -391,8 +391,8 @@ export function SportScreen() {
                   <ChevronRight size={14} strokeWidth={2.75} className="mx-0.5" style={{ color: 'var(--text-secondary)', opacity: 0.7 }} />
                 </>
               )}
-              <Flame size={16} color={fl.lit ? FLAME : 'var(--text-secondary)'} fill={fl.lit ? FLAME : 'none'} />
-              <span className="text-[15px] font-bold tabular-nums" style={{ color: fl.lit ? FLAME : 'var(--text-secondary)' }}>{fl.count}</span>
+              <Flame size={16} color={fl.count > 0 ? FLAME : 'var(--text-secondary)'} fill={fl.count > 0 ? FLAME : 'none'} />
+              <span className="text-[15px] font-bold tabular-nums" style={{ color: fl.count > 0 ? FLAME : 'var(--text-secondary)' }}>{fl.count}</span>
             </button>
             {/* Notifications et synchro réunies dans un même encart */}
             <div className="flex h-9 items-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>

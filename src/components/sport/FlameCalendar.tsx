@@ -71,7 +71,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
       <h2 className="text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Flamme</h2>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {[
-          { v: fl.count, l: `semaine${fl.count > 1 ? 's' : ''} en feu`, c: fl.lit ? FLAME : 'var(--text-primary)' },
+          { v: fl.count, l: `semaine${fl.count > 1 ? 's' : ''} en feu`, c: fl.count > 0 ? FLAME : 'var(--text-primary)' },
           { v: weekCount, l: `séance${weekCount > 1 ? 's' : ''} cette semaine`, c: 'var(--text-primary)' },
           // La série en cours égale ou bat le record : le record s'allume aussi
           { v: record, l: 'record', c: fl.count > 0 && fl.count >= record ? FLAME : 'var(--text-primary)' },

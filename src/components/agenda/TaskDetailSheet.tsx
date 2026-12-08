@@ -10,6 +10,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
+import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ImportedEventPanel } from './ImportedEventPanel';
@@ -48,7 +49,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const {
     tasks, deleteTask, duplicateTask, moveTaskToInbox,
     openEditModal, startFocus, updateTask, rescheduleTask, settings,
-    excludeOccurrence, detachOccurrence,
+    excludeOccurrence, detachOccurrence, toggleTaskComplete,
   } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
@@ -62,9 +63,11 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
       settings: state.settings,
       excludeOccurrence: state.excludeOccurrence,
       detachOccurrence: state.detachOccurrence,
+      toggleTaskComplete: state.toggleTaskComplete,
     }))
   );
-  const { vibrateMedium, vibrateError } = useHaptics();
+  const { vibrateMedium, vibrateError, vibrateSuccess } = useHaptics();
+  const [editingSub, setEditingSub] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [splitting, setSplitting] = useState(false);
@@ -227,17 +230,35 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   };
 
   const handleSubtaskToggle = async (subtask: SubTask) => {
-    if (liveTask.recurrence !== 'none') {
+    const recurring = liveTask.recurrence !== 'none';
+    const wasDone = isSubtaskDone(liveTask, subtask.id, occurrenceDate);
+    const doneIds = liveTask.subtasks.filter(s => isSubtaskDone(liveTask, s.id, occurrenceDate)).map(s => s.id);
+    const nextIds = wasDone ? doneIds.filter(id => id !== subtask.id) : [...doneIds, subtask.id];
+    if (recurring) {
       // Tâche récurrente : la coche ne vaut que pour cette occurrence
-      const current = liveTask.subtasks.filter(s => isSubtaskDone(liveTask, s.id, occurrenceDate)).map(s => s.id);
-      const next = current.includes(subtask.id) ? current.filter(id => id !== subtask.id) : [...current, subtask.id];
-      await updateTask(liveTask.id, { subtaskDates: { ...(liveTask.subtaskDates ?? {}), [occurrenceDate]: next } });
-      return;
+      await updateTask(liveTask.id, { subtaskDates: { ...(liveTask.subtaskDates ?? {}), [occurrenceDate]: nextIds } });
+    } else {
+      await updateTask(liveTask.id, { subtasks: liveTask.subtasks.map(s => s.id === subtask.id ? { ...s, completed: !s.completed } : s) });
     }
-    const updatedSubtasks = liveTask.subtasks.map(s =>
-      s.id === subtask.id ? { ...s, completed: !s.completed } : s
-    );
-    await updateTask(liveTask.id, { subtasks: updatedSubtasks });
+    // La tâche suit ses sous-tâches : toutes cochées → cochée ; une décochée → décochée
+    const taskDone = recurring ? (liveTask.completedDates ?? []).includes(occurrenceDate) : liveTask.completed;
+    const allDone = nextIds.length === liveTask.subtasks.length;
+    if (allDone !== taskDone) {
+      if (allDone) {
+        vibrateSuccess();
+        if (settings.soundEnabled) playCompletionSound(settings.soundPreset);
+      }
+      await toggleTaskComplete(liveTask.id, occurrenceDate);
+    }
+  };
+
+  const renameSubtask = async (id: string, title: string) => {
+    setEditingSub(null);
+    const t = title.trim();
+    const cur = liveTask.subtasks.find(s => s.id === id);
+    if (!cur || t === cur.title) return;
+    // Texte vidé : la sous-tâche est supprimée
+    await updateTask(liveTask.id, { subtasks: t ? liveTask.subtasks.map(s => s.id === id ? { ...s, title: t } : s) : liveTask.subtasks.filter(s => s.id !== id) });
   };
 
   return (
@@ -458,31 +479,35 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     Sous-tâches
                   </h3>
                   <div className="space-y-2">
-                    {liveTask.subtasks.map(subtask => (
-                      <motion.button
-                        key={subtask.id}
-                        type="button"
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => handleSubtaskToggle(subtask)}
-                        className="flex w-full items-center gap-3 rounded-xl p-3 min-h-[44px]"
-                        style={{ backgroundColor: 'var(--bg-secondary)' }}
-                      >
-                        {isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? (
-                          <CheckSquare size={18} style={{ color: liveTask.color }} />
-                        ) : (
-                          <Square size={18} style={{ color: 'var(--text-secondary)' }} />
-                        )}
-                        <span
-                          className="text-sm text-left flex-1"
-                          style={{
-                            color: isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? 'var(--text-secondary)' : 'var(--text-primary)',
-                            textDecoration: isSubtaskDone(liveTask, subtask.id, occurrenceDate) ? 'line-through' : 'none',
-                          }}
-                        >
-                          {subtask.title}
-                        </span>
-                      </motion.button>
-                    ))}
+                    {liveTask.subtasks.map(subtask => {
+                      const done = isSubtaskDone(liveTask, subtask.id, occurrenceDate);
+                      return (
+                        <div key={subtask.id} className="flex w-full items-center gap-1 rounded-xl pr-3 min-h-[44px]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                          {/* La case coche, le texte se modifie */}
+                          <motion.button type="button" whileTap={{ scale: 0.9 }} onClick={() => void handleSubtaskToggle(subtask)}
+                            className="flex h-11 w-11 flex-shrink-0 items-center justify-center" aria-label={done ? 'Décocher' : 'Cocher'}>
+                            {done ? <CheckSquare size={18} style={{ color: liveTask.color }} /> : <Square size={18} style={{ color: 'var(--text-secondary)' }} />}
+                          </motion.button>
+                          {editingSub === subtask.id ? (
+                            <input
+                              autoFocus
+                              defaultValue={subtask.title}
+                              onBlur={e => void renameSubtask(subtask.id, e.target.value)}
+                              onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEditingSub(null); }}
+                              className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none"
+                              style={{ color: 'var(--text-primary)' }}
+                              aria-label="Modifier la sous-tâche"
+                            />
+                          ) : (
+                            <button type="button" onClick={() => setEditingSub(subtask.id)}
+                              className="min-w-0 flex-1 py-2 text-left text-sm"
+                              style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done ? 'line-through' : 'none' }}>
+                              {subtask.title}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
