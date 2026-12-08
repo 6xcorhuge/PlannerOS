@@ -20,6 +20,16 @@ export interface FocusSession {
   endedAt: number; // timestamp ms
 }
 
+/** Catégorie d'une tâche (label) : par défaut, ou créée pour un projet */
+export interface TaskCategory {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  /** Catégorie fournie par l'app (on peut la masquer du filtre mais pas la supprimer) */
+  builtin?: boolean;
+}
+
 export interface TaskItem {
   id: string;
   title: string;
@@ -58,6 +68,8 @@ export interface TaskItem {
   provider?: 'icloud' | 'google' | 'other';
   /** Train importé : TGV Max déjà confirmé (plus de rappel) */
   trainConfirmed?: boolean;
+  /** Catégorie (id dans settings.categories) ; absente = « Sans catégorie » */
+  categoryId?: string;
   createdAt: number; // timestamp ms
 }
 
@@ -107,6 +119,10 @@ export interface AppSettings {
   periodLength: number; // jours
   calendarFeeds: CalendarFeed[];
   syncCode: string | null; // code secret partagé entre les appareils synchronisés
+  /** Catégories de tâches (par défaut + créées par l'utilisateur) */
+  categories: TaskCategory[];
+  /** Filtre de l'agenda : ids de catégories affichées ('none' = sans catégorie) ; vide = tout */
+  agendaFilter: string[];
 }
 
 export interface FreeTimeSlot {
@@ -150,4 +166,5 @@ export interface TaskDraft {
   subtasks: SubTask[];
   /** Séance du planning sport que cette tâche planifie */
   sportFor?: string;
+  categoryId?: string;
 }

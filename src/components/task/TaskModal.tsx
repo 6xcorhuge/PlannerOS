@@ -11,6 +11,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { parseTaskTitle } from '@/lib/nlp';
 import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from '@/lib/estimation';
 import { IconPicker } from './IconPicker';
+import { CategoryPicker } from './CategoryPicker';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { TaskRecurrence, EnergyLevel, SubTask, TaskItem } from '@/types';
 import { generateId, toLocalDateStr, formatDuration, timeToMinutes, minutesToTime, getTasksForDate, recurrenceWeekdays, recurrenceLabel } from '@/lib/dateUtils';
@@ -69,7 +70,7 @@ export function TaskModal() {
   const {
     taskModalOpen, taskDraft, taskModalStep,
     closeModal, setTaskDraft, setModalStep,
-    saveTaskFromDraft, settings, tasks, openEditModal,
+    saveTaskFromDraft, settings, tasks, openEditModal, updateSettings,
   } = useAppStore(
     useShallow(state => ({
       taskModalOpen: state.taskModalOpen,
@@ -82,6 +83,7 @@ export function TaskModal() {
       settings: state.settings,
       tasks: state.tasks,
       openEditModal: state.openEditModal,
+      updateSettings: state.updateSettings,
     }))
   );
 
@@ -406,6 +408,26 @@ export function TaskModal() {
                         </motion.div>
                       )}
                     </AnimatePresence>
+
+                    {/* Catégorie : donne la couleur et l'icône (modifiables ensuite) */}
+                    <CategoryPicker
+                      categories={settings.categories ?? []}
+                      selected={taskDraft.categoryId}
+                      accent={taskDraft.color}
+                      onSelect={cat => {
+                        if (!cat) { setTaskDraft({ categoryId: undefined }); return; }
+                        colorTouchedRef.current = true;
+                        iconTouchedRef.current = true;
+                        setTaskDraft({ categoryId: cat.id, color: cat.color, icon: cat.icon });
+                      }}
+                      onCreate={name => {
+                        const cat = { id: `c-${generateId()}`, name, color: taskDraft.color, icon: taskDraft.icon === 'CheckCircle2' ? 'Folder' : taskDraft.icon };
+                        void updateSettings({ categories: [...(settings.categories ?? []), cat] });
+                        colorTouchedRef.current = true;
+                        iconTouchedRef.current = true;
+                        setTaskDraft({ categoryId: cat.id, icon: cat.icon });
+                      }}
+                    />
 
                     {/* Couleurs rapides */}
                     <div>

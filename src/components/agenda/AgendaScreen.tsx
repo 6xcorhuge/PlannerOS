@@ -8,7 +8,7 @@ import {
 } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import {
-  AlignJustify, List, Minus, ChevronRight, ChevronLeft,
+  AlignJustify, ListFilter, Minus, ChevronRight, ChevronLeft,
   ArrowUpRight, X
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -26,6 +26,8 @@ import { TaskDetailSheet } from './TaskDetailSheet';
 import { EnergyMonitor } from './EnergyMonitor';
 import type { TaskItem, DisplayDensity } from '@/types';
 import { isOverdue, replannedElsewhere } from '@/lib/reminders';
+import { passesFilter } from '@/lib/categories';
+import { FilterSheet } from './FilterSheet';
 
 // Horloge partagée : se met à jour toutes les 30 s et au retour sur l'app
 // (sur mobile, les minuteurs sont suspendus quand l'écran est verrouillé).
@@ -79,14 +81,18 @@ function DensitySelector({
   density,
   onChange,
   accentColor,
+  filterCount,
+  onFilter,
 }: {
   density: DisplayDensity;
   onChange: (d: DisplayDensity) => void;
   accentColor: string;
+  /** Nombre de catégories filtrées (0 = tout affiché) */
+  filterCount: number;
+  onFilter: () => void;
 }) {
   const options: { value: DisplayDensity; label: string; icon: React.ComponentType<{ size?: number; color?: string }> }[] = [
     { value: 'complete', label: 'Complet', icon: AlignJustify },
-    { value: 'simplified', label: 'Simplifié', icon: List },
     { value: 'minimal', label: 'Minimaliste', icon: Minus },
   ];
 
@@ -118,6 +124,23 @@ function DensitySelector({
             </motion.button>
           );
         })}
+        {/* Filtre par catégorie (à la place de l'ancienne vue Simplifiée) */}
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.88 }}
+          onClick={onFilter}
+          className="relative flex h-8 w-8 items-center justify-center rounded-lg"
+          style={{ backgroundColor: filterCount ? `${accentColor}33` : 'transparent' }}
+          aria-label="Filtrer par catégorie"
+          title="Filtrer"
+        >
+          <ListFilter size={14} color={filterCount ? accentColor : 'var(--text-secondary)'} />
+          {filterCount > 0 && (
+            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white" style={{ backgroundColor: accentColor }}>
+              {filterCount}
+            </span>
+          )}
+        </motion.button>
       </div>
       <AnimatePresence>
         {flash && (
@@ -128,7 +151,7 @@ function DensitySelector({
             className="pointer-events-none absolute right-0 top-full z-20 mt-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-lg"
             style={{ backgroundColor: accentColor }}
           >
-            {flash === 'Complet' ? 'Vue complète' : flash === 'Simplifié' ? 'Vue simplifiée' : 'Vue minimaliste'}
+            {flash === 'Complet' ? 'Vue complète' : 'Vue minimaliste'}
           </motion.div>
         )}
       </AnimatePresence>
@@ -155,6 +178,9 @@ export function AgendaScreen() {
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [pickerMonth, setPickerMonth] = useState(() => parseISO(selectedDate));
   const [overdueDismissed, setOverdueDismissed] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  // La vue Simplifiée a laissé sa place au filtre : on l'affiche comme la vue complète
+  const density: DisplayDensity = settings.displayDensity === 'simplified' ? 'complete' : settings.displayDensity;
   const timelineRef = useRef<HTMLDivElement>(null);
   const nowIndicatorRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -337,6 +363,22 @@ export function AgendaScreen() {
     return items;
   }, [activeTasks, scheduledTasks, freeSlots, earlyDoneUntil, dayBounds]);
 
+  // Filtre par catégorie : on retire les tâches masquées après la mise en page,
+  // pour que le temps libre reste juste (une tâche masquée ne crée pas de « temps libre »)
+  const filter = useMemo(() => settings.agendaFilter ?? [], [settings.agendaFilter]);
+  const shownItems = useMemo(() => {
+    if (!filter.length) return timelineItems;
+    return timelineItems.flatMap((item): TimelineItem[] => {
+      if (item.type === 'task') return passesFilter(item.task, filter) ? [item] : [];
+      if (item.type === 'group') {
+        const kept = item.tasks.filter(t => passesFilter(t, filter));
+        if (!kept.length) return [];
+        return kept.length === 1 ? [{ type: 'task', task: kept[0] }] : [{ ...item, tasks: kept }];
+      }
+      return [item];
+    });
+  }, [timelineItems, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const cyclePhase =
     settings.cycleEnabled && settings.cycleLastPeriodStart
       ? getCyclePhase(selectedDate, settings.cycleLastPeriodStart, settings.cycleLength, settings.periodLength)
@@ -348,15 +390,15 @@ export function AgendaScreen() {
   const weekday = format(selectedDateObj, 'EEEE', { locale });
   const year = format(selectedDateObj, 'yyyy');
 
-  const allDayOrUnscheduled = dayTasks.filter(t => t.startTime === null || t.isAllDay);
+  const allDayOrUnscheduled = dayTasks.filter(t => (t.startTime === null || t.isAllDay) && passesFilter(t, filter));
   const isTodaySelected = selectedDate === todayStr;
 
   // Aujourd'hui, les créneaux libres s'adaptent à l'heure : un créneau déjà
   // passé disparaît, celui en cours ne compte que le temps qu'il reste.
   const displayItems = useMemo(() => {
-    if (!isTodaySelected) return timelineItems;
+    if (!isTodaySelected) return shownItems;
     const fromMinutes = Math.ceil(nowMinutes / 5) * 5; // arrondi aux 5 min suivantes
-    return timelineItems.flatMap((item): typeof timelineItems => {
+    return shownItems.flatMap((item): typeof timelineItems => {
       if (item.type !== 'free') return [item];
       const { slot } = item;
       if (slot.endMinutes <= fromMinutes) return [];
@@ -368,7 +410,7 @@ export function AgendaScreen() {
         slot: { ...slot, startMinutes: fromMinutes, startTime: minutesToTime(fromMinutes), durationMinutes },
       }];
     });
-  }, [timelineItems, isTodaySelected, nowMinutes]);
+  }, [shownItems, isTodaySelected, nowMinutes]);
 
   // Petit chevauchement avec la tâche d'avant (pas assez pour les mettre côte à côte)
   const overlapWithPrevious = (index: number) => {
@@ -448,9 +490,11 @@ export function AgendaScreen() {
           </button>
 
           <DensitySelector
-            density={settings.displayDensity}
+            density={density}
             onChange={(d) => updateSettings({ displayDensity: d })}
             accentColor={settings.accentColor}
+            filterCount={filter.length}
+            onFilter={() => setFilterOpen(true)}
           />
         </div>
 
@@ -529,7 +573,7 @@ export function AgendaScreen() {
                   key={task.id}
                   task={task}
                   date={selectedDate}
-                  density={settings.displayDensity}
+                  density={density}
                   onDetailOpen={setSelectedTask}
                   isPast={selectedDate < todayStr}
                 />
@@ -556,14 +600,14 @@ export function AgendaScreen() {
           ) : (
             <div ref={listRef} className="relative pt-2">
               {/* Rail continu + heure actuelle (pas en vue minimaliste : une ligne par tâche, sans rail) */}
-              {settings.displayDensity !== 'minimal' && (
+              {density !== 'minimal' && (
                 <NowRail ref={nowIndicatorRef} accent={settings.accentColor}
                   nowMinutes={isTodaySelected ? now.getHours() * 60 + now.getMinutes() : selectedDate < todayStr ? Infinity : null}
-                  version={`${selectedDate}|${settings.displayDensity}|${displayItems.length}|${displayItems.map(i => (i.type === 'task' ? i.task.id + i.task.completed : i.type)).join()}`} />
+                  version={`${selectedDate}|${density}|${displayItems.length}|${displayItems.map(i => (i.type === 'task' ? i.task.id + i.task.completed : i.type)).join()}`} />
               )}
               {displayItems.map((item, index) => (
                 <Fragment key={item.type === 'task' ? item.task.id : item.type === 'group' ? `group-${item.tasks[0].id}` : `free-${index}`}>
-                  {settings.displayDensity === 'minimal' && isTodaySelected && index === nowInsertIndex && (
+                  {density === 'minimal' && isTodaySelected && index === nowInsertIndex && (
                     <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
                   )}
                   {item.type === 'task' ? (
@@ -571,7 +615,7 @@ export function AgendaScreen() {
                       overlapMinutes={overlapWithPrevious(index)}
                       task={item.task}
                       date={selectedDate}
-                      density={settings.displayDensity}
+                      density={density}
                       onDetailOpen={setSelectedTask}
                       isPast={
                         selectedDate < todayStr ||
@@ -591,7 +635,7 @@ export function AgendaScreen() {
                       tasks={item.tasks}
                       date={selectedDate}
                       onDetailOpen={setSelectedTask}
-                      density={settings.displayDensity}
+                      density={density}
                       compact={
                         selectedDate < todayStr ||
                         (isTodaySelected && item.tasks.every(t =>
@@ -601,13 +645,13 @@ export function AgendaScreen() {
                   ) : (
                     <FreeTimeGap
                       slot={item.slot}
-                      density={settings.displayDensity}
+                      density={density}
                       current={isTodaySelected && index === nowInsertIndex && item.slot.startMinutes <= Math.ceil(nowMinutes / 5) * 5}
                     />
                   )}
                 </Fragment>
               ))}
-              {settings.displayDensity === 'minimal' && isTodaySelected && nowInsertIndex === displayItems.length && (
+              {density === 'minimal' && isTodaySelected && nowInsertIndex === displayItems.length && (
                 <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
               )}
             </div>
@@ -703,6 +747,7 @@ export function AgendaScreen() {
         onClose={() => setSelectedTask(null)}
         onReplace={setSelectedTask}
       />
+      <FilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} />
     </div>
   );
 }
