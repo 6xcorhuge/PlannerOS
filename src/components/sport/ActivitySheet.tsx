@@ -37,6 +37,8 @@ export function ActivitySheet() {
   const [km, setKm] = useState('');
   const [kcal, setKcal] = useState('');
   const [note, setNote] = useState('');
+  /** Titre libre ; vide = nom du sport */
+  const [title, setTitle] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // À l'ouverture : l'activité à modifier, sinon le sport prévu aujourd'hui et l'heure actuelle
@@ -53,6 +55,7 @@ export function ActivitySheet() {
       setKm(w.garmin?.distance ? String(Math.round(w.garmin.distance / 10) / 100).replace('.', ',') : '');
       setKcal(w.garmin?.calories ? String(w.garmin.calories) : '');
       setNote(w.description ?? '');
+      setTitle(w.title !== sportMeta(w.manual?.type).title ? w.title : '');
     } else {
       const now = new Date();
       setType(days[String(now.getDay())] ?? 'street');
@@ -61,7 +64,7 @@ export function ActivitySheet() {
       const start = Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes() - 60) / 15) * 15);
       setTime(`${pad(Math.floor(start / 60))}:${pad(start % 60)}`);
       setMinutes(60);
-      setKm(''); setKcal(''); setNote('');
+      setKm(''); setKcal(''); setNote(''); setTitle('');
     }
   }, [form]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -72,6 +75,15 @@ export function ActivitySheet() {
   const cal = parseInt(kcal, 10) || 0;
   const startMs = new Date(`${date}T${time || '12:00'}:00`).getTime();
   const future = startMs > Date.now();
+  // Heure de fin : déduite de la durée, et inversement (une fin avant le début = le lendemain)
+  const startMin = time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : 0;
+  const endMin = (startMin + minutes) % 1440;
+  const endTime = `${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`;
+  const setEnd = (v: string) => {
+    if (!v) return;
+    const e = Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
+    setMinutes(Math.max(5, (e - startMin + 1440) % 1440 || 1440));
+  };
 
   const save = () => {
     if (future || !form) return;
@@ -79,7 +91,7 @@ export function ActivitySheet() {
     const end = new Date(startMs + minutes * 60_000);
     const w: HevyWorkout = {
       id: form.w?.id ?? `m-${generateId()}`,
-      title: meta.title,
+      title: title.trim() || meta.title,
       description: note.trim() || null,
       start_time: start.toISOString(),
       end_time: end.toISOString(),
@@ -134,6 +146,12 @@ export function ActivitySheet() {
           </div>
         </div>
 
+        <label className="block">
+          <span className={`block ${label}`} style={{ color: 'var(--text-secondary)' }}>Titre</span>
+          <input value={title} onChange={e => setTitle(e.target.value)} placeholder={meta.title} aria-label="Titre"
+            className="w-full rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+        </label>
+
         <div>
           <h4 className={label} style={{ color: 'var(--text-secondary)' }}>Quand</h4>
           <div className="flex gap-2">
@@ -143,13 +161,17 @@ export function ActivitySheet() {
             <input type="date" value={date} max={today} onChange={e => e.target.value && setDate(e.target.value)} aria-label="Date"
               className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
           </div>
-          <div className="mt-2 flex items-center gap-2">
-            <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>Début</span>
-            <input type="time" value={time} onChange={e => setTime(e.target.value)} aria-label="Heure de début"
-              className="rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-            <span className="text-sm first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>
-              {format(parseISO(date), 'EEE d MMM', { locale: fr })}
-            </span>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>Début · <span className="first-letter:uppercase">{format(parseISO(date), 'EEE d MMM', { locale: fr })}</span></span>
+              <input type="time" value={time} onChange={e => setTime(e.target.value)} aria-label="Heure de début"
+                className="w-full rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>Fin</span>
+              <input type="time" value={endTime} onChange={e => setEnd(e.target.value)} aria-label="Heure de fin"
+                className="w-full rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+            </label>
           </div>
           {future && <p className="mt-2 text-xs" style={{ color: '#F27979' }}>Cette heure est dans le futur : pour une séance à venir, planifie-la dans l'agenda.</p>}
         </div>
@@ -163,7 +185,7 @@ export function ActivitySheet() {
               </button>
             ))}
           </div>
-          {!DURATIONS.includes(minutes) && <p className="mt-1.5 text-xs" style={{ color: 'var(--text-secondary)' }}>{minutes} min</p>}
+          {!DURATIONS.includes(minutes) && <p className="mt-1.5 text-xs" style={{ color: 'var(--text-secondary)' }}>{minutes >= 60 ? `${Math.floor(minutes / 60)} h ${pad(minutes % 60)}` : `${minutes} min`}</p>}
         </div>
 
         <div className="grid grid-cols-2 gap-2">
