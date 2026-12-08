@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { getWeekDays, getTasksForDate, toLocalDateStr } from '@/lib/dateUtils';
+import { passesFilter } from '@/lib/categories';
 import { format, isToday, parseISO, differenceInCalendarWeeks } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import type { DayState } from '@/sport/plan';
@@ -91,7 +92,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
           const dateStr = toLocalDateStr(day);
           const isSelected = !sport && dateStr === selectedDate;
           const isTodayDay = isToday(day);
-          const dayTasks = sport ? [] : getTasksForDate(tasks, dateStr);
+          const dayTasks = sport ? [] : getTasksForDate(tasks, dateStr).filter(t => passesFilter(t, settings.agendaFilter));
           const taskColors = [...new Set(dayTasks.slice(0, 3).map(t => t.color))];
           const state = sport?.states[dateStr] ?? 'none';
           const accent = settings.accentColor;
