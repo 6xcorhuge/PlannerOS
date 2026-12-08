@@ -54,7 +54,7 @@ export function SyncSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const lastHealth = Object.keys(health).sort().reverse()[0];
 
   return (
-    <BottomSheet open={open} onClose={onClose} height="80dvh"
+    <BottomSheet open={open} onClose={onClose}
       header={<h2 className="px-5 pb-3 text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Synchronisation</h2>}>
       <div className="space-y-2 px-5 pb-10">
         {connected && (

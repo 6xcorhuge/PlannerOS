@@ -16,6 +16,7 @@ import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ImportedEventPanel } from './ImportedEventPanel';
+import { SHEET_LARGE } from '@/components/sport/BottomSheet';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
 import { isSportTask } from '@/sport/hevy';
@@ -283,8 +284,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 400, damping: 35 }}
-            className="fixed bottom-0 left-0 right-0 z-50 overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md"
-            style={{ backgroundColor: 'var(--bg-card)', maxHeight: '88vh' }}
+            className="fixed bottom-0 left-0 right-0 z-50 flex flex-col overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md"
+            style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE }}
           >
             {/* En-tête coloré */}
             <div
@@ -326,7 +327,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               </motion.button>
             </div>
 
-            <div className="overflow-y-auto scroll-touch px-5 pb-8" style={{ maxHeight: 'calc(88vh - 90px)' }}>
+            <div className="min-h-0 flex-1 overflow-y-auto scroll-touch px-5 pb-8">
               {isICS ? (
                 <ImportedEventPanel task={liveTask} date={date} onClose={onClose} />
               ) : (<>

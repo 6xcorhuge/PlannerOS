@@ -40,7 +40,7 @@ export function OverflowSheet() {
   };
 
   return (
-    <BottomSheet open={!!target} onClose={close} z={60} header={
+    <BottomSheet open={!!target} onClose={close} z={60} size="compact" header={
       <div className="px-5 pb-2">
         <h2 className="text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Ça déborde ?</h2>
         {live?.startTime && (

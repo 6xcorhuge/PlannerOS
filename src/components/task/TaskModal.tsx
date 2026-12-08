@@ -13,6 +13,7 @@ import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from 
 import { IconPicker } from './IconPicker';
 import { CategoryPicker } from './CategoryPicker';
 import { ExactDuration } from '@/components/common/ExactDuration';
+import { SHEET_LARGE } from '@/components/sport/BottomSheet';
 import { sportCategory } from '@/lib/categories';
 import { draftFromTemplate } from '@/lib/templates';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
@@ -331,7 +332,7 @@ export function TaskModal() {
             dragElastic={{ top: 0, bottom: 0.7 }}
             onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) closeModal(); }}
             className="fixed bottom-0 left-0 right-0 z-50 overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md flex flex-col"
-            style={{ backgroundColor: 'var(--bg-card)', maxHeight: 'calc(100dvh - env(safe-area-inset-top) - 24px)' }}
+            style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE }}
           >
             {/* En-tête plein couleur : on le tire vers le bas pour fermer (sauf l'icône et le titre) */}
             <div
@@ -396,7 +397,7 @@ export function TaskModal() {
             </div>
 
             {/* Corps scrollable */}
-            <div className="overflow-y-auto scroll-touch px-5 pb-8 flex-1">
+            <div className="min-h-0 overflow-y-auto scroll-touch px-5 pb-8 flex-1">
               <AnimatePresence mode="wait">
                 {taskModalStep === 1 && (
                   <motion.div

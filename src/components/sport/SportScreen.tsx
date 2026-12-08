@@ -536,7 +536,7 @@ export function SportScreen() {
           </motion.div>
         )}
       </AnimatePresence>
-      <BottomSheet open={naming !== null} onClose={() => setNaming(null)} height="50dvh" z={60}
+      <BottomSheet open={naming !== null} onClose={() => setNaming(null)} size="compact" z={60}
         header={<h2 className="px-5 pb-2 text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>Nom de la séance</h2>}>
         <form className="space-y-2 px-5 pb-8" onSubmit={e => { e.preventDefault(); if (naming?.trim()) confirmGroup(naming.trim()); }}>
           <input value={naming ?? ''} onChange={e => setNaming(e.target.value)} autoFocus
@@ -560,7 +560,7 @@ export function SportScreen() {
         )}
       </AnimatePresence>
       <BottomSheet open={!!flameNotice && !planOpen && !openKey && !openWorkout && !tileOpen && !editorOpen && !notifOpen && !syncOpen && !calendarOpen}
-        onClose={() => closeNotice(false)} height="70dvh" z={60}>
+        onClose={() => closeNotice(false)} size="compact" z={60}>
         {flameNotice && (
           <div className="px-5 pb-8 text-center">
             <Flame size={44} className="mx-auto" color="var(--text-secondary)" strokeWidth={1.6} />

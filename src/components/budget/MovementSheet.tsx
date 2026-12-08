@@ -112,7 +112,7 @@ export function MovementSheet() {
   });
 
   return (
-    <BottomSheet open={!!editor} onClose={close} z={60} fixed scroll={false}
+    <BottomSheet open={!!editor} onClose={close} z={60} scroll={false}
       header={
         <div className="px-5 pb-2">
           <div className="flex rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>

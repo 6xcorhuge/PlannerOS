@@ -209,7 +209,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
   );
 
   return (
-    <BottomSheet open={open} onClose={() => { setPicked(null); onClose(); }} header={header} height="85dvh" fixed>
+    <BottomSheet open={open} onClose={() => { setPicked(null); onClose(); }} header={header}>
       <div className="px-5 pb-10">
         {hevy ? (
           <>
