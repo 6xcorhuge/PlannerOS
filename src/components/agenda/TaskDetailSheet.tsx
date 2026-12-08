@@ -4,12 +4,13 @@ import { useState, useEffect } from 'react';
 import { addDays, parseISO } from 'date-fns';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
-  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink
+  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
+import { templateFromTask } from '@/lib/templates';
 import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
@@ -49,7 +50,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const {
     tasks, deleteTask, duplicateTask, moveTaskToInbox,
     openEditModal, startFocus, updateTask, rescheduleTask, settings,
-    excludeOccurrence, detachOccurrence, toggleTaskComplete,
+    excludeOccurrence, detachOccurrence, toggleTaskComplete, updateSettings,
   } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
@@ -64,6 +65,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
       excludeOccurrence: state.excludeOccurrence,
       detachOccurrence: state.detachOccurrence,
       toggleTaskComplete: state.toggleTaskComplete,
+      updateSettings: state.updateSettings,
     }))
   );
   const { vibrateMedium, vibrateError, vibrateSuccess } = useHaptics();
@@ -88,6 +90,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
 
   const isRecurring = liveTask.recurrence !== 'none';
   const isICS = liveTask.source === 'calendar_ics';
+  const tplOf = (settings.templates ?? []).find(t => t.id === liveTask.templateId);
   // Date de l'occurrence affichée (l'id d'une occurrence est « série__date »)
   const occurrenceDate = task.id.includes('__') ? task.id.split('__')[1] : date;
 
@@ -558,6 +561,26 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   <Copy size={18} style={{ color: 'var(--text-secondary)' }} />
                   <span className="text-sm flex-1 text-left" style={{ color: 'var(--text-primary)' }}>
                     Dupliquer
+                  </span>
+                </motion.button>
+
+                {/* Modèle : la tâche devient prête à replanifier en un toucher */}
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.98 }}
+                  disabled={!!tplOf}
+                  onClick={() => {
+                    const tpl = templateFromTask(liveTask);
+                    void updateSettings({ templates: [...(settings.templates ?? []), tpl] });
+                    void updateTask(liveTask.id, { templateId: tpl.id });
+                    vibrateMedium();
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-4 py-3 min-h-[46px]"
+                  style={{ backgroundColor: 'var(--bg-secondary)' }}
+                >
+                  <BookmarkPlus size={18} style={{ color: tplOf ? liveTask.color : 'var(--text-secondary)' }} />
+                  <span className="text-sm flex-1 text-left" style={{ color: 'var(--text-primary)' }}>
+                    {tplOf ? `Modèle « ${tplOf.title} »` : 'Enregistrer comme modèle'}
                   </span>
                 </motion.button>
 

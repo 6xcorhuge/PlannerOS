@@ -30,6 +30,19 @@ export interface TaskCategory {
   builtin?: boolean;
 }
 
+/** Modèle de tâche : un événement qui revient, prêt à planifier en un toucher */
+export interface TaskTemplate {
+  id: string;
+  title: string;
+  categoryId?: string;
+  color: string;
+  icon: string;
+  durationMinutes: number;
+  subtasks: string[];
+  energyLevel: EnergyLevel;
+  notes?: string;
+}
+
 export interface TaskItem {
   id: string;
   title: string;
@@ -70,6 +83,8 @@ export interface TaskItem {
   trainConfirmed?: boolean;
   /** Catégorie (id dans settings.categories) ; absente = « Sans catégorie » */
   categoryId?: string;
+  /** Modèle dont la tâche est issue (statistiques du modèle) */
+  templateId?: string;
   createdAt: number; // timestamp ms
 }
 
@@ -123,6 +138,8 @@ export interface AppSettings {
   categories: TaskCategory[];
   /** Filtre de l'agenda : ids de catégories affichées ('none' = sans catégorie) ; vide = tout */
   agendaFilter: string[];
+  /** Modèles de tâches */
+  templates: TaskTemplate[];
 }
 
 export interface FreeTimeSlot {
@@ -167,4 +184,5 @@ export interface TaskDraft {
   /** Séance du planning sport que cette tâche planifie */
   sportFor?: string;
   categoryId?: string;
+  templateId?: string;
 }

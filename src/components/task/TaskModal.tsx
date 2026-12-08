@@ -13,6 +13,7 @@ import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from 
 import { IconPicker } from './IconPicker';
 import { CategoryPicker } from './CategoryPicker';
 import { sportCategory } from '@/lib/categories';
+import { draftFromTemplate } from '@/lib/templates';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import type { TaskRecurrence, EnergyLevel, SubTask, TaskItem } from '@/types';
 import { generateId, toLocalDateStr, formatDuration, timeToMinutes, minutesToTime, getTasksForDate, recurrenceWeekdays, recurrenceLabel } from '@/lib/dateUtils';
@@ -413,6 +414,34 @@ export function TaskModal() {
                         </motion.div>
                       )}
                     </AnimatePresence>
+
+                    {/* Modèles : une tâche qui revient, prête en un toucher (on passe direct au créneau) */}
+                    {!taskDraft.id && !taskDraft.title && (settings.templates ?? []).length > 0 && (
+                      <div>
+                        <h4 className="mb-2.5 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Modèles</h4>
+                        <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 scroll-touch" style={{ scrollbarWidth: 'none' }}>
+                          {(settings.templates ?? []).map(tpl => (
+                            <motion.button key={tpl.id} type="button" whileTap={{ scale: 0.92 }}
+                              onClick={() => {
+                                iconTouchedRef.current = true;
+                                colorTouchedRef.current = true;
+                                setTaskDraft(draftFromTemplate(tpl));
+                                setModalStep(2);
+                              }}
+                              className="flex flex-shrink-0 items-center gap-2 rounded-2xl py-2 pl-2.5 pr-3.5 text-left"
+                              style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                              <span className="flex h-8 w-8 items-center justify-center rounded-xl" style={{ backgroundColor: `${tpl.color}2E` }}>
+                                <DynamicIcon name={tpl.icon} size={16} color={tpl.color} />
+                              </span>
+                              <span>
+                                <span className="block text-sm font-semibold leading-tight" style={{ color: 'var(--text-primary)' }}>{tpl.title}</span>
+                                <span className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>{formatDuration(tpl.durationMinutes)}</span>
+                              </span>
+                            </motion.button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Catégorie : donne la couleur et l'icône (modifiables ensuite) */}
                     <CategoryPicker

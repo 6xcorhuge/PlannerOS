@@ -1,20 +1,25 @@
 // Boîte de réception – tâches non planifiées (capture déstructurée)
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Inbox, Plus, Calendar, Check, Trash2 } from 'lucide-react';
-import type { TaskItem } from '@/types';
+import { Inbox, Plus, Calendar, Check, Trash2, BarChart3 } from 'lucide-react';
+import type { TaskItem, TaskTemplate } from '@/types';
+import { draftFromTemplate, templateStats } from '@/lib/templates';
+import { guessIcon } from '@/lib/nlp';
+import { TemplateSheet } from './TemplateSheet';
 import { SwipeToDeleteRow } from './SwipeToDeleteRow';
 import { ProjectSection } from './ProjectSection';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
-import { formatDuration, minutesToTime, toLocalDateStr } from '@/lib/dateUtils';
+import { formatDuration, minutesToTime, toLocalDateStr, generateId } from '@/lib/dateUtils';
 
 export function InboxScreen() {
-  const { tasks, settings, openCreateModal, openEditModal, selectedDate, deleteTasks, restoreTasks, addTask } = useAppStore(
+  const { tasks, settings, openCreateModal, openEditModal, selectedDate, deleteTasks, restoreTasks, addTask, setModalStep, updateSettings } = useAppStore(
     useShallow(state => ({
       addTask: state.addTask,
+      setModalStep: state.setModalStep,
+      updateSettings: state.updateSettings,
       tasks: state.tasks,
       settings: state.settings,
       openCreateModal: state.openCreateModal,
@@ -45,6 +50,30 @@ export function InboxScreen() {
     };
   // Catégories de projet (créées par l'utilisateur) toujours affichées ; celles par défaut seulement si elles ont des tâches
   }).filter(s => !s.cat.builtin || s.unplanned.length || s.planned.length);
+
+  // Modèles
+  const templates = settings.templates ?? [];
+  const [openTpl, setOpenTpl] = useState<TaskTemplate | null>(null);
+  const [tplDraft, setTplDraft] = useState('');
+  const nextStart = () => {
+    if (selectedDate !== toLocalDateStr()) return '09:00';
+    const now = new Date();
+    return minutesToTime(Math.min(Math.ceil((now.getHours() * 60 + now.getMinutes() + 1) / 15) * 15, 23 * 60 + 45));
+  };
+  const planTemplate = (tpl: TaskTemplate) => {
+    vibrateMedium();
+    setOpenTpl(null);
+    openCreateModal({ ...draftFromTemplate(tpl), date: selectedDate, startTime: nextStart() });
+    setModalStep(2);
+  };
+  const createTemplate = () => {
+    const title = tplDraft.trim();
+    if (!title) return;
+    const tpl: TaskTemplate = { id: `t-${generateId()}`, title, color: settings.accentColor, icon: guessIcon(title), durationMinutes: 30, subtasks: [], energyLevel: 1 };
+    void updateSettings({ templates: [...templates, tpl] });
+    setTplDraft('');
+    setOpenTpl(tpl); // on le complète tout de suite (catégorie, durée, étapes)
+  };
 
   const addToCategory = (catId: string, title: string) => {
     const cat = categories.find(c => c.id === catId);
@@ -244,7 +273,7 @@ export function InboxScreen() {
 
       {/* Contenu */}
       <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-32 flex flex-col">
-        {inboxTasks.length === 0 && sections.length === 0 ? (
+        {inboxTasks.length === 0 && sections.length === 0 && templates.length === 0 ? (
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -307,6 +336,42 @@ export function InboxScreen() {
               </motion.button>
               )}
 
+              {/* Modèles : toucher = planifier ; le bouton à droite ouvre la fiche (modifier, statistiques) */}
+              {!selecting && (
+                <>
+                  <p className="px-1 pt-3 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Modèles</p>
+                  <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+                    {templates.map((tpl, i) => (
+                      <div key={tpl.id} className="flex items-center gap-3 px-3 py-2.5" style={{ borderTop: i ? '1px solid var(--border-subtle)' : 'none' }}>
+                        <button type="button" onClick={() => planTemplate(tpl)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Planifier ${tpl.title}`}>
+                          <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${tpl.color}2E` }}>
+                            <DynamicIcon name={tpl.icon} size={18} color={tpl.color} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{tpl.title}</span>
+                            <span className="block truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
+                              {formatDuration(tpl.durationMinutes)}{tpl.subtasks.length ? ` · ${tpl.subtasks.length} étape${tpl.subtasks.length > 1 ? 's' : ''}` : ''}
+                              {(() => { const n = templateStats(tpl, tasks).done; return n ? ` · fait ${n} fois` : ''; })()}
+                            </span>
+                          </span>
+                        </button>
+                        <button type="button" onClick={() => setOpenTpl(tpl)} aria-label={`Fiche du modèle ${tpl.title}`}
+                          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                          <BarChart3 size={16} style={{ color: 'var(--text-secondary)' }} />
+                        </button>
+                      </div>
+                    ))}
+                    <div className="flex items-center gap-2 px-3 py-2" style={{ borderTop: templates.length ? '1px solid var(--border-subtle)' : 'none' }}>
+                      <Plus size={18} style={{ color: 'var(--text-secondary)' }} />
+                      <input value={tplDraft} onChange={e => setTplDraft(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') createTemplate(); }}
+                        placeholder="Nouveau modèle (ex. Déjeuner)…" aria-label="Nouveau modèle"
+                        className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none" style={{ color: 'var(--text-primary)' }} />
+                    </div>
+                  </div>
+                </>
+              )}
+
               {/* Projets et catégories : tâches à planifier, déjà planifiées, ajout rapide */}
               {sections.length > 0 && (
                 <p className="px-1 pt-3 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Par catégorie</p>
@@ -361,6 +426,8 @@ export function InboxScreen() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <TemplateSheet template={openTpl} onClose={() => setOpenTpl(null)} onPlan={planTemplate} />
 
       {/* Annuler la suppression */}
       <AnimatePresence>
