@@ -1,5 +1,5 @@
 // Modale de création/édition de tâches (bottom sheet 2 étapes, fidèle aux captures Structured)
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import {
   X, ChevronRight, ChevronLeft, Bell, Repeat, Zap,
@@ -91,6 +91,7 @@ export function TaskModal() {
   );
 
   const { vibrateMedium } = useHaptics();
+  const dragControls = useDragControls();
   const titleRef = useRef<HTMLInputElement>(null);
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [newSubtask, setNewSubtask] = useState('');
@@ -322,24 +323,34 @@ export function TaskModal() {
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+            // Glisser l'en-tête vers le bas pour fermer (comme les autres feuilles)
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.7 }}
+            onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) closeModal(); }}
             className="fixed bottom-0 left-0 right-0 z-50 overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md flex flex-col"
-            style={{ backgroundColor: 'var(--bg-card)', maxHeight: '92vh' }}
+            style={{ backgroundColor: 'var(--bg-card)', maxHeight: 'calc(100dvh - env(safe-area-inset-top) - 24px)' }}
           >
-            {/* En-tête plein couleur (comme la capture 2 de Structured) */}
+            {/* En-tête plein couleur : on le tire vers le bas pour fermer (sauf l'icône et le titre) */}
             <div
-              className="px-5 pt-4 pb-6 transition-colors duration-200"
-              style={{ backgroundColor: taskDraft.color }}
+              className="px-5 pt-1.5 pb-4 transition-colors duration-200"
+              style={{ backgroundColor: taskDraft.color, touchAction: 'none' }}
+              onPointerDown={e => dragControls.start(e)}
             >
-              <div className="flex items-center justify-between mb-4">
+              <div className="mx-auto mb-1.5 h-1 w-10 rounded-full bg-white/50" aria-hidden />
+              <div className="flex items-center justify-between mb-2.5">
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.88 }}
                   onClick={closeModal}
-                  className="flex h-10 w-10 items-center justify-center rounded-full"
+                  onPointerDown={e => e.stopPropagation()}
+                  className="flex h-9 w-9 items-center justify-center rounded-full"
                   style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}
                   aria-label="Fermer"
                 >
-                  <X size={20} color="#FFFFFF" />
+                  <X size={18} color="#FFFFFF" />
                 </motion.button>
 
                 <span className="text-xs font-semibold uppercase tracking-wider text-white/85">
@@ -353,14 +364,15 @@ export function TaskModal() {
                   type="button"
                   whileTap={{ scale: 0.9 }}
                   onClick={() => setShowIconPicker(v => !v)}
-                  className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl border-2 border-white shadow-md"
+                  onPointerDown={e => e.stopPropagation()}
+                  className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl border-2 border-white shadow-md"
                   style={{ backgroundColor: '#3A3A3C' }}
                   aria-label="Choisir une icône"
                 >
-                  <DynamicIcon name={taskDraft.icon} size={28} color={taskDraft.color} />
+                  <DynamicIcon name={taskDraft.icon} size={26} color={taskDraft.color} />
                 </motion.button>
 
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-0" onPointerDown={e => e.stopPropagation()}>
                   <input
                     ref={titleRef}
                     type="text"
@@ -372,7 +384,7 @@ export function TaskModal() {
                       }
                     }}
                     placeholder="Que veux-tu faire ?"
-                    className="w-full bg-transparent text-xl font-semibold text-white outline-none placeholder-white/60 border-b border-white/50 pb-1.5"
+                    className="w-full bg-transparent text-lg font-semibold text-white outline-none placeholder-white/60 border-b border-white/50 pb-1"
                   />
                   {taskDraft.startTime && (
                     <p className="text-xs text-white/85 mt-1 font-medium">
@@ -392,7 +404,7 @@ export function TaskModal() {
                     initial={{ opacity: 0, x: -16 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -16 }}
-                    className="flex flex-col gap-5 pt-4"
+                    className="flex flex-col gap-4 pt-3"
                   >
                     {/* Sélecteur d'icônes */}
                     <AnimatePresence>
