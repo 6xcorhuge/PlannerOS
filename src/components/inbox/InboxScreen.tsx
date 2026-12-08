@@ -1,7 +1,7 @@
 // Boîte de réception – tâches non planifiées (capture déstructurée)
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Inbox, Plus, Calendar, Check, Trash2, BarChart3 } from 'lucide-react';
+import { Inbox, Plus, Calendar, Check, Trash2, BarChart3, CornerDownLeft } from 'lucide-react';
 import type { TaskItem, TaskTemplate } from '@/types';
 import { draftFromTemplate, templateStats } from '@/lib/templates';
 import { guessIcon } from '@/lib/nlp';
@@ -34,10 +34,9 @@ export function InboxScreen() {
   // Ordre stable (une tâche restaurée reprend sa place)
   const inboxTasks = tasks.filter(t => t.date === null).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
 
-  // Tâches libres (sans catégorie connue) en haut ; les autres sont rangées par catégorie
   const categories = settings.categories ?? [];
-  const known = new Set(categories.map(c => c.id));
-  const freeTasks = inboxTasks.filter(t => !t.categoryId || !known.has(t.categoryId));
+  // Toutes les tâches à planifier en haut (celles d'une catégorie apparaissent aussi dans sa section)
+  const freeTasks = inboxTasks;
   const today = toLocalDateStr();
   const sections = categories.map(cat => {
     const mine = tasks.filter(t => t.categoryId === cat.id && t.recurrence === 'none' && t.source === 'user');
@@ -48,13 +47,34 @@ export function InboxScreen() {
         .sort((a, b) => `${a.date}${a.startTime ?? ''}`.localeCompare(`${b.date}${b.startTime ?? ''}`)),
       doneCount: mine.filter(t => t.completed).length,
     };
-  // Catégories de projet (créées par l'utilisateur) toujours affichées ; celles par défaut seulement si elles ont des tâches
-  }).filter(s => !s.cat.builtin || s.unplanned.length || s.planned.length);
+  // Seulement les catégories qui ont des tâches à planifier ou planifiées
+  }).filter(s => s.unplanned.length || s.planned.length);
 
   // Modèles
   const templates = settings.templates ?? [];
   const [openTpl, setOpenTpl] = useState<TaskTemplate | null>(null);
   const [tplDraft, setTplDraft] = useState('');
+  const [tplManage, setTplManage] = useState(false);
+  const [tplConfirm, setTplConfirm] = useState<string | null>(null);
+  const [tplUndo, setTplUndo] = useState<{ tpl: TaskTemplate; index: number } | null>(null);
+  useEffect(() => {
+    if (!tplUndo) return;
+    const id = window.setTimeout(() => setTplUndo(null), 8000);
+    return () => window.clearTimeout(id);
+  }, [tplUndo]);
+  const deleteTemplate = (tpl: TaskTemplate) => {
+    vibrateMedium();
+    setTplConfirm(null);
+    setTplUndo({ tpl, index: templates.findIndex(x => x.id === tpl.id) });
+    void updateSettings({ templates: templates.filter(x => x.id !== tpl.id) });
+  };
+  const restoreTemplate = () => {
+    if (!tplUndo) return;
+    const list = [...templates];
+    list.splice(Math.min(tplUndo.index, list.length), 0, tplUndo.tpl);
+    void updateSettings({ templates: list });
+    setTplUndo(null);
+  };
   const nextStart = () => {
     if (selectedDate !== toLocalDateStr()) return '09:00';
     const now = new Date();
@@ -339,7 +359,16 @@ export function InboxScreen() {
               {/* Modèles : toucher = planifier ; le bouton à droite ouvre la fiche (modifier, statistiques) */}
               {!selecting && (
                 <>
-                  <p className="px-1 pt-3 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Modèles</p>
+                  <div className="flex items-center justify-between px-1 pt-3">
+                    <p className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Modèles</p>
+                    {templates.length > 0 && (
+                      <button type="button" onClick={() => { setTplManage(v => !v); setTplConfirm(null); }}
+                        className="rounded-full px-3 py-1 text-xs font-semibold"
+                        style={tplManage ? { backgroundColor: settings.accentColor, color: '#FFFFFF' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                        {tplManage ? 'OK' : 'Modifier'}
+                      </button>
+                    )}
+                  </div>
                   <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
                     {templates.map((tpl, i) => (
                       <div key={tpl.id} className="flex items-center gap-3 px-3 py-2.5" style={{ borderTop: i ? '1px solid var(--border-subtle)' : 'none' }}>
@@ -355,10 +384,26 @@ export function InboxScreen() {
                             </span>
                           </span>
                         </button>
-                        <button type="button" onClick={() => setOpenTpl(tpl)} aria-label={`Fiche du modèle ${tpl.title}`}
-                          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                          <BarChart3 size={16} style={{ color: 'var(--text-secondary)' }} />
-                        </button>
+                        {tplManage ? (
+                          tplConfirm === tpl.id ? (
+                            <div className="flex flex-shrink-0 gap-1.5">
+                              <button type="button" onClick={() => setTplConfirm(null)} className="rounded-xl px-2.5 py-2 text-xs font-semibold"
+                                style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>Annuler</button>
+                              <button type="button" onClick={() => deleteTemplate(tpl)} aria-label={`Confirmer la suppression du modèle ${tpl.title}`}
+                                className="rounded-xl px-2.5 py-2 text-xs font-bold text-white" style={{ backgroundColor: '#E5484D' }}>Supprimer</button>
+                            </div>
+                          ) : (
+                            <button type="button" onClick={() => setTplConfirm(tpl.id)} aria-label={`Supprimer le modèle ${tpl.title}`}
+                              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                              <Trash2 size={16} color="#F27979" />
+                            </button>
+                          )
+                        ) : (
+                          <button type="button" onClick={() => setOpenTpl(tpl)} aria-label={`Fiche du modèle ${tpl.title}`}
+                            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                            <BarChart3 size={16} style={{ color: 'var(--text-secondary)' }} />
+                          </button>
+                        )}
                       </div>
                     ))}
                     <div className="flex items-center gap-2 px-3 py-2" style={{ borderTop: templates.length ? '1px solid var(--border-subtle)' : 'none' }}>
@@ -367,6 +412,12 @@ export function InboxScreen() {
                         onKeyDown={e => { if (e.key === 'Enter') createTemplate(); }}
                         placeholder="Nouveau modèle (ex. Déjeuner)…" aria-label="Nouveau modèle"
                         className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none" style={{ color: 'var(--text-primary)' }} />
+                      {tplDraft.trim() && (
+                        <button type="button" onMouseDown={e => e.preventDefault()} onClick={createTemplate} aria-label="Ajouter le modèle"
+                          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: settings.accentColor }}>
+                          <CornerDownLeft size={15} color="#FFFFFF" strokeWidth={2.5} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </>
@@ -374,7 +425,7 @@ export function InboxScreen() {
 
               {/* Projets et catégories : tâches à planifier, déjà planifiées, ajout rapide */}
               {sections.length > 0 && (
-                <p className="px-1 pt-3 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Par catégorie</p>
+                <p className="px-1 pt-3 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Vision par catégorie</p>
               )}
               {sections.map(sec => (
                 <ProjectSection key={sec.cat.id} cat={sec.cat} unplanned={sec.unplanned} planned={sec.planned}
@@ -423,6 +474,17 @@ export function InboxScreen() {
               <Trash2 size={15} />
               Supprimer{selected.size > 0 ? ` (${selected.size})` : ''}
             </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {tplUndo && (
+          <motion.div initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }}
+            className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-xl"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 104px)', backgroundColor: '#2C2C2E' }} role="status">
+            <span className="text-sm text-white">Modèle « {tplUndo.tpl.title} » supprimé</span>
+            <button type="button" onClick={restoreTemplate} className="text-sm font-bold" style={{ color: settings.accentColor }}>Annuler</button>
           </motion.div>
         )}
       </AnimatePresence>

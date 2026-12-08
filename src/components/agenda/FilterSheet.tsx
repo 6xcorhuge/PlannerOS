@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { TaskCategory } from '@/types';
 import { IconPicker } from '@/components/task/IconPicker';
+import { PALETTE } from '@/lib/palette';
 import { Check, Pencil, Trash2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -153,7 +154,6 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
   );
 }
 
-const PALETTE = ['#F27979', '#F59E0B', '#EAB308', '#65A30D', '#10B981', '#3B82F6', '#A78BFA', '#EC4899', '#991B1B', '#94A3B8'];
 
 /** Modifier une catégorie : nom, couleur et icône. Les tâches existantes gardent leur couleur. */
 function CategoryEditor({ cat, onDone }: { cat: TaskCategory; onDone: (patch: Partial<TaskCategory> | null) => void }) {

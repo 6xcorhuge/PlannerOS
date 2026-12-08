@@ -12,6 +12,7 @@ import { parseTaskTitle } from '@/lib/nlp';
 import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from '@/lib/estimation';
 import { IconPicker } from './IconPicker';
 import { CategoryPicker } from './CategoryPicker';
+import { ExactDuration } from '@/components/common/ExactDuration';
 import { sportCategory } from '@/lib/categories';
 import { draftFromTemplate } from '@/lib/templates';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
@@ -454,12 +455,12 @@ export function TaskModal() {
                         iconTouchedRef.current = true;
                         setTaskDraft({ categoryId: cat.id, color: cat.color, icon: cat.icon });
                       }}
-                      onCreate={name => {
-                        const cat = { id: `c-${generateId()}`, name, color: taskDraft.color, icon: taskDraft.icon === 'CheckCircle2' ? 'Folder' : taskDraft.icon };
+                      onCreate={(name, color) => {
+                        const cat = { id: `c-${generateId()}`, name, color, icon: taskDraft.icon === 'CheckCircle2' ? 'Folder' : taskDraft.icon };
                         void updateSettings({ categories: [...(settings.categories ?? []), cat] });
                         colorTouchedRef.current = true;
                         iconTouchedRef.current = true;
-                        setTaskDraft({ categoryId: cat.id, icon: cat.icon });
+                        setTaskDraft({ categoryId: cat.id, icon: cat.icon, color });
                       }}
                     />
 
@@ -758,6 +759,7 @@ export function TaskModal() {
                               </motion.button>
                             ))}
                           </div>
+                          <ExactDuration minutes={taskDraft.durationMinutes} accent={taskDraft.color} onChange={handleDurationSelect} />
                           {suggestedDuration !== null && estimation && !estimationApplied && suggestedDuration !== taskDraft.durationMinutes && (
                             <button
                               type="button"

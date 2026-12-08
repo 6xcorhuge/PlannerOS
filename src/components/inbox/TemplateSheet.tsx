@@ -12,6 +12,9 @@ import { templateStats } from '@/lib/templates';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 import { CategoryPicker } from '@/components/task/CategoryPicker';
+import { ExactDuration } from '@/components/common/ExactDuration';
+import { IconPicker } from '@/components/task/IconPicker';
+import { PALETTE } from '@/lib/palette';
 
 const DURATIONS = [15, 30, 45, 60, 90, 120];
 
@@ -24,7 +27,8 @@ export function TemplateSheet({ template, onClose, onPlan }: {
   const [t, setT] = useState<TaskTemplate | null>(template);
   const [step, setStep] = useState('');
   const [confirm, setConfirm] = useState(false);
-  useEffect(() => { setT(template); setConfirm(false); setStep(''); }, [template]);
+  const [iconsOpen, setIconsOpen] = useState(false);
+  useEffect(() => { setT(template); setConfirm(false); setStep(''); setIconsOpen(false); }, [template]);
 
   const templates = settings.templates ?? [];
   const save = (next: TaskTemplate | null = t) => {
@@ -47,14 +51,36 @@ export function TemplateSheet({ template, onClose, onPlan }: {
   return (
     <BottomSheet open={!!template} onClose={close} header={
       <div className="flex items-center gap-3 px-5 pb-2">
-        <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl" style={{ backgroundColor: `${accent}2E` }}>
+        <button type="button" onClick={() => setIconsOpen(v => !v)} aria-label="Changer l'icône"
+          className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl" style={{ backgroundColor: `${accent}2E` }}>
           <DynamicIcon name={t.icon} size={24} color={accent} />
-        </span>
+        </button>
         <input value={t.title} onChange={e => setT({ ...t, title: e.target.value })} aria-label="Titre du modèle"
           className="min-w-0 flex-1 bg-transparent text-[22px] font-bold outline-none" style={{ color: 'var(--text-primary)' }} />
       </div>
     }>
       <div className="space-y-5 px-5 pb-10 pt-1">
+        {/* Couleur et icône du modèle */}
+        <div>
+          <h4 className="mb-2 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Couleur et icône</h4>
+          <div className="flex flex-wrap items-center gap-2">
+            {PALETTE.map(col => (
+              <button key={col} type="button" onClick={() => setT({ ...t, color: col })} aria-label={`Couleur ${col}`}
+                className="h-8 w-8 rounded-full border-2" style={{ backgroundColor: col, borderColor: col === t.color ? '#FFFFFF' : 'transparent' }} />
+            ))}
+            <button type="button" onClick={() => setIconsOpen(v => !v)} aria-expanded={iconsOpen}
+              className="ml-auto flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold"
+              style={{ backgroundColor: iconsOpen ? `${accent}33` : 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+              <DynamicIcon name={t.icon} size={15} color={accent} /> Icône
+            </button>
+          </div>
+          {iconsOpen && (
+            <div className="mt-3">
+              <IconPicker selectedIcon={t.icon} accentColor={accent} onSelect={icon => { setT({ ...t, icon }); setIconsOpen(false); }} />
+            </div>
+          )}
+        </div>
+
         <button type="button" onClick={() => { save(); onPlan(t); }}
           className="w-full rounded-2xl py-3.5 text-[15px] font-bold text-white" style={{ backgroundColor: accent }}>
           Planifier maintenant
@@ -92,10 +118,10 @@ export function TemplateSheet({ template, onClose, onPlan }: {
           selected={t.categoryId}
           accent={accent}
           onSelect={cat => setT(cat ? { ...t, categoryId: cat.id, color: cat.color, icon: cat.icon } : { ...t, categoryId: undefined })}
-          onCreate={name => {
-            const cat = { id: `c-${generateId()}`, name, color: t.color, icon: t.icon };
+          onCreate={(name, color) => {
+            const cat = { id: `c-${generateId()}`, name, color, icon: t.icon };
             void updateSettings({ categories: [...(settings.categories ?? []), cat] });
-            setT({ ...t, categoryId: cat.id });
+            setT({ ...t, categoryId: cat.id, color });
           }}
         />
 
@@ -110,6 +136,7 @@ export function TemplateSheet({ template, onClose, onPlan }: {
               </button>
             ))}
           </div>
+          <ExactDuration minutes={t.durationMinutes} accent={accent} onChange={m => setT({ ...t, durationMinutes: m })} />
         </div>
 
         <div>
