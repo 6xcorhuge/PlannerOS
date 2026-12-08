@@ -8,7 +8,7 @@ import {
 } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import {
-  AlignJustify, ListFilter, Minus, ChevronRight, ChevronLeft,
+  AlignJustify, ListFilter, Minus, ChevronRight, ChevronLeft, Hourglass,
   ArrowUpRight, X
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -28,6 +28,10 @@ import type { TaskItem, DisplayDensity } from '@/types';
 import { isOverdue, replannedElsewhere } from '@/lib/reminders';
 import { passesFilter } from '@/lib/categories';
 import { FilterSheet } from './FilterSheet';
+import { OverflowSheet } from './OverflowSheet';
+import { useOverflow } from '@/lib/overflow';
+
+const ASKED_KEY = 'planneros:overflow:asked';
 
 // Horloge partagée : se met à jour toutes les 30 s et au retour sur l'app
 // (sur mobile, les minuteurs sont suspendus quand l'écran est verrouillé).
@@ -163,7 +167,7 @@ function DensitySelector({
 export function AgendaScreen() {
   const {
     tasks, settings, selectedDate, setSelectedDate,
-    updateSettings, setRescheduleOpen,
+    updateSettings, setRescheduleOpen, toggleTaskComplete,
   } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
@@ -172,6 +176,7 @@ export function AgendaScreen() {
       setSelectedDate: state.setSelectedDate,
       updateSettings: state.updateSettings,
       setRescheduleOpen: state.setRescheduleOpen,
+      toggleTaskComplete: state.toggleTaskComplete,
     }))
   );
 
@@ -196,6 +201,8 @@ export function AgendaScreen() {
   useDaySwipe(timelineRef, handleDaySwipe);
   const now = useNow();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const isTodaySelectedEarly = selectedDate === toLocalDateStr(now);
+  const openOverflow = useOverflow(st => st.open);
 
 
   // Tâches passées non terminées pour la bannière Replanifier
@@ -364,6 +371,27 @@ export function AgendaScreen() {
     return items;
   }, [activeTasks, scheduledTasks, freeSlots, earlyDoneUntil, dayBounds]);
 
+  // Tâche qui vient de finir (moins d'1 h) sans être cochée : on propose de la rallonger
+  const [askedTick, setAskedTick] = useState(0);
+  const overflowAsk = useMemo(() => {
+    if (!isTodaySelectedEarly) return null;
+    let asked: string[] = [];
+    try { asked = JSON.parse(localStorage.getItem(ASKED_KEY) ?? '[]') as string[]; } catch { /* rien */ }
+    const isDone = (t: TaskItem) => (t.recurrence !== 'none' ? t.completedDates?.includes(selectedDate) : t.completed);
+    const cands = scheduledTasks.filter(t => {
+      if (isDone(t) || t.source === 'calendar_ics' || asked.includes(`${t.id}|${selectedDate}`)) return false;
+      const end = timeToMinutes(t.startTime!) + t.durationMinutes;
+      return end <= nowMinutes && nowMinutes - end <= 60;
+    });
+    return cands.sort((a, b) => (timeToMinutes(b.startTime!) + b.durationMinutes) - (timeToMinutes(a.startTime!) + a.durationMinutes))[0] ?? null;
+  }, [scheduledTasks, selectedDate, nowMinutes, askedTick, isTodaySelectedEarly]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dismissAsk = (t: TaskItem) => {
+    let asked: string[] = [];
+    try { asked = JSON.parse(localStorage.getItem(ASKED_KEY) ?? '[]') as string[]; } catch { /* rien */ }
+    localStorage.setItem(ASKED_KEY, JSON.stringify([...asked.slice(-50), `${t.id}|${selectedDate}`]));
+    setAskedTick(x => x + 1);
+  };
+
   // Filtre par catégorie : on retire les tâches masquées après la mise en page,
   // pour que le temps libre reste juste (une tâche masquée ne crée pas de « temps libre »)
   const filter = useMemo(() => settings.agendaFilter ?? [], [settings.agendaFilter]);
@@ -519,6 +547,29 @@ export function AgendaScreen() {
             budget={settings.dailyEnergyBudget}
             accentColor={settings.accentColor}
           />
+        )}
+
+        {/* Question automatique : une tâche vient de finir sans être cochée — elle déborde ? */}
+        {overflowAsk && (
+          <div className="mx-1 mb-2 rounded-2xl px-3.5 py-2.5" style={{ backgroundColor: `${overflowAsk.color}1F`, border: `1px solid ${overflowAsk.color}55` }}>
+            <div className="flex items-start gap-2">
+              <Hourglass size={15} className="mt-0.5 flex-shrink-0" style={{ color: overflowAsk.color }} />
+              <span className="flex-1 text-xs font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                « {overflowAsk.title} » devait finir à {minutesToTime(timeToMinutes(overflowAsk.startTime!) + overflowAsk.durationMinutes)}. Tu continues ?
+              </span>
+              <button type="button" onClick={() => dismissAsk(overflowAsk)} className="-m-1 p-1" aria-label="Ne plus demander pour cette tâche">
+                <X size={14} style={{ color: 'var(--text-secondary)' }} />
+              </button>
+            </div>
+            <div className="mt-2 flex gap-1.5 pl-[23px]">
+              {[15, 30].map(m => (
+                <button key={m} type="button" onClick={() => { dismissAsk(overflowAsk); openOverflow(overflowAsk, selectedDate, m); }}
+                  className="rounded-lg px-2.5 py-1.5 text-xs font-bold" style={{ backgroundColor: overflowAsk.color, color: '#FFFFFF' }}>+{m} min</button>
+              ))}
+              <button type="button" onClick={() => { dismissAsk(overflowAsk); void toggleTaskComplete(overflowAsk.id, selectedDate); }}
+                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>C'est fini ✓</button>
+            </div>
+          </div>
         )}
 
         {/* Bannière Replanifier si tâches passées en attente */}
@@ -749,6 +800,7 @@ export function AgendaScreen() {
         onReplace={setSelectedTask}
       />
       <FilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} />
+      <OverflowSheet />
     </div>
   );
 }

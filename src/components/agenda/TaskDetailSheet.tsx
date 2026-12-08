@@ -4,13 +4,14 @@ import { useState, useEffect } from 'react';
 import { addDays, parseISO } from 'date-fns';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
-  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus
+  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus, Hourglass
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { templateFromTask } from '@/lib/templates';
+import { useOverflow } from '@/lib/overflow';
 import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
@@ -70,6 +71,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   );
   const { vibrateMedium, vibrateError, vibrateSuccess } = useHaptics();
   const [editingSub, setEditingSub] = useState<string | null>(null);
+  const openOverflow = useOverflow(s => s.open);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [splitting, setSplitting] = useState(false);
@@ -438,6 +440,18 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     Demain <ArrowRight size={14} />
                   </motion.button>
                 </div>
+              )}
+              {/* Ça déborde : rallonger la tâche et décaler ce qui suit (aperçu avant d'appliquer) */}
+              {liveTask.startTime && !liveTask.isAllDay && !isICS && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => { onClose(); openOverflow(liveTask, occurrenceDate); }}
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold min-h-[44px]"
+                  style={{ backgroundColor: `${liveTask.color}22`, color: 'var(--text-primary)' }}
+                >
+                  <Hourglass size={14} style={{ color: liveTask.color }} /> Ça déborde : rallonger et décaler la suite
+                </motion.button>
               )}
 
               {/* Infos */}

@@ -1,7 +1,7 @@
 // Carte de tâche interactive dans la timeline (drag vertical + complétion + détail)
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useCallback, useMemo } from 'react';
-import { Check, Repeat } from 'lucide-react';
+import { Check, Lock, Repeat } from 'lucide-react';
 import { SourceBadge } from '@/components/common/SourceBadge';
 import { setOverride } from '@/lib/prefs';
 import { isTrainEvent, TRAIN_CONFIRM_HOURS } from '@/lib/reminders';
@@ -226,6 +226,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
               {task.recurrence !== 'none' && (
                 <Repeat size={11} style={{ color: 'var(--text-secondary)' }} />
               )}
+              {task.fixedTime && <Lock size={11} style={{ color: 'var(--text-secondary)' }} aria-label="Horaire fixe" />}
               {isICS && <SourceBadge task={task} />}
               {trainToConfirm && (
                 <span className="rounded-full px-1.5 py-px text-[10px] font-bold" style={{ backgroundColor: '#FF9F0A26', color: '#FF9F0A' }}>TGV Max à confirmer</span>

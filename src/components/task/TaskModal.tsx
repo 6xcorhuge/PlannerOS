@@ -3,7 +3,7 @@ import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import {
   X, ChevronRight, ChevronLeft, Bell, Repeat, Zap,
-  Plus, Trash2, Calendar, Clock, Sun, Layers
+  Plus, Trash2, Calendar, Clock, Sun, Layers, Lock
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -692,6 +692,29 @@ export function TaskModal() {
                         />
                       </button>
                     </div>
+
+                    {/* Horaire fixe : ne bouge pas quand une autre tâche déborde */}
+                    {!taskDraft.isAllDay && (
+                      <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2.5">
+                            <Lock size={16} style={{ color: 'var(--text-secondary)' }} />
+                            <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Horaire fixe</span>
+                          </div>
+                          <p className="mt-0.5 pl-[26px] text-xs" style={{ color: 'var(--text-secondary)' }}>Ne se décale pas si une tâche d'avant déborde</p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Horaire fixe"
+                          aria-pressed={!!taskDraft.fixedTime}
+                          onClick={() => setTaskDraft({ fixedTime: !taskDraft.fixedTime })}
+                          className="h-7 w-12 flex-shrink-0 rounded-full p-1 transition-colors"
+                          style={{ backgroundColor: taskDraft.fixedTime ? taskDraft.color : 'var(--border-subtle)' }}
+                        >
+                          <div className="h-5 w-5 rounded-full bg-white transition-transform" style={{ transform: taskDraft.fixedTime ? 'translateX(20px)' : 'translateX(0)' }} />
+                        </button>
+                      </div>
+                    )}
 
                     {/* Heure de début, Heure de fin & Durée */}
                     {!taskDraft.isAllDay && (
