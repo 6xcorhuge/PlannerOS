@@ -64,11 +64,13 @@ export function BudgetScreen() {
   }, [month, plan]);
 
   const byCategory = useMemo(() => {
-    const map = new Map<string, { total: number; subs: Map<string, number> }>();
-    for (const id of Object.keys(plan?.budgets ?? {})) map.set(id, { total: 0, subs: new Map() });
+    const map = new Map<string, { total: number; subs: Map<string, number>; advance: number }>();
+    for (const id of Object.keys(plan?.budgets ?? {})) map.set(id, { total: 0, subs: new Map(), advance: 0 });
     for (const m of counted) {
       if (m.type !== 'expense' || !m.categoryId) continue;
-      const e = map.get(m.categoryId) ?? { total: 0, subs: new Map() };
+      const e = map.get(m.categoryId) ?? { total: 0, subs: new Map(), advance: 0 };
+      // Avance (à me faire rembourser) : à part, hors du montant de la catégorie
+      if (m.advance) { e.advance += m.amount; map.set(m.categoryId, e); continue; }
       e.total += m.amount;
       const sk = m.subcategory ?? 'Sans précision';
       e.subs.set(sk, (e.subs.get(sk) ?? 0) + m.amount);
@@ -292,7 +294,7 @@ export function BudgetScreen() {
             {/* Par catégorie : une barre par catégorie, touche pour le détail */}
             {byCategory.length > 0 && (
               <div className="rounded-2xl p-2" style={{ backgroundColor: 'var(--bg-card)' }}>
-                {byCategory.filter(([, e]) => showAllCats || e.total > 0).map(([id, e]) => {
+                {byCategory.filter(([, e]) => showAllCats || e.total > 0 || e.advance > 0).map(([id, e]) => {
                   const c = catOf(id);
                   const Icon = iconFor(c?.icon);
                   const color = c?.color ?? '#8E8E93';
@@ -333,6 +335,12 @@ export function BudgetScreen() {
                               <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>{euro(v)}</span>
                             </div>
                           ))}
+                          {e.advance > 0 && (
+                            <div className="flex justify-between text-[13px] italic">
+                              <span style={{ color: 'var(--text-secondary)', opacity: 0.75 }}>En plus : avances à me faire rembourser</span>
+                              <span className="tabular-nums" style={{ color: 'var(--text-secondary)', opacity: 0.75 }}>{euro(e.advance)}</span>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
