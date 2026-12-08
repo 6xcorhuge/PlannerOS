@@ -136,6 +136,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
   if (density === 'minimal') {
     return (
       <motion.div
+        key="minimal" // élément distinct de la vue complète : sinon son décalage d'entrée (x) restait figé
         layout
         className="flex items-center gap-3 px-3 py-0.5 select-none"
         style={{ opacity: isCompleted ? 0.58 : isPast ? 0.5 : 1 }}
@@ -180,6 +181,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
 
   return (
     <motion.div
+      key="full"
       layout
       initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: 1, x: 0 }}

@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Inbox, Plus, Calendar, Check, Trash2 } from 'lucide-react';
 import type { TaskItem } from '@/types';
 import { SwipeToDeleteRow } from './SwipeToDeleteRow';
+import { ProjectSection } from './ProjectSection';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
@@ -11,8 +12,9 @@ import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { formatDuration, minutesToTime, toLocalDateStr } from '@/lib/dateUtils';
 
 export function InboxScreen() {
-  const { tasks, settings, openCreateModal, openEditModal, selectedDate, deleteTasks, restoreTasks } = useAppStore(
+  const { tasks, settings, openCreateModal, openEditModal, selectedDate, deleteTasks, restoreTasks, addTask } = useAppStore(
     useShallow(state => ({
+      addTask: state.addTask,
       tasks: state.tasks,
       settings: state.settings,
       openCreateModal: state.openCreateModal,
@@ -26,6 +28,34 @@ export function InboxScreen() {
 
   // Ordre stable (une tâche restaurée reprend sa place)
   const inboxTasks = tasks.filter(t => t.date === null).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+
+  // Tâches libres (sans catégorie connue) en haut ; les autres sont rangées par catégorie
+  const categories = settings.categories ?? [];
+  const known = new Set(categories.map(c => c.id));
+  const freeTasks = inboxTasks.filter(t => !t.categoryId || !known.has(t.categoryId));
+  const today = toLocalDateStr();
+  const sections = categories.map(cat => {
+    const mine = tasks.filter(t => t.categoryId === cat.id && t.recurrence === 'none' && t.source === 'user');
+    return {
+      cat,
+      unplanned: mine.filter(t => t.date === null && !t.completed).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)),
+      planned: mine.filter(t => t.date !== null && t.date >= today && !t.completed)
+        .sort((a, b) => `${a.date}${a.startTime ?? ''}`.localeCompare(`${b.date}${b.startTime ?? ''}`)),
+      doneCount: mine.filter(t => t.completed).length,
+    };
+  // Catégories de projet (créées par l'utilisateur) toujours affichées ; celles par défaut seulement si elles ont des tâches
+  }).filter(s => !s.cat.builtin || s.unplanned.length || s.planned.length);
+
+  const addToCategory = (catId: string, title: string) => {
+    const cat = categories.find(c => c.id === catId);
+    if (!cat) return;
+    vibrateLight();
+    void addTask({
+      title, notes: '', date: null, startTime: null, durationMinutes: 30, isAllDay: false,
+      completed: false, completedDates: [], color: cat.color, icon: cat.icon, recurrence: 'none',
+      alerts: [0], energyLevel: 1, subtasks: [], source: 'user', categoryId: cat.id,
+    });
+  };
 
   // Glisser pour supprimer : une seule ligne ouverte à la fois
   const [openId, setOpenId] = useState<string | null>(null);
@@ -81,6 +111,98 @@ export function InboxScreen() {
     }
   };
 
+  // Une tâche à planifier (ligne qu'on glisse pour supprimer, bouton Planifier)
+  const row = (task: TaskItem, compact = false) => {
+                const isSelected = selected.has(task.id);
+                return (
+                  <motion.div
+                    key={task.id}
+                    layout
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, height: 0, marginTop: 0 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <SwipeToDeleteRow
+                      id={task.id}
+                      openId={openId}
+                      setOpenId={setOpenId}
+                      disabled={selecting}
+                      onDelete={() => void removeTasks([task.id])}
+                      onTap={() => (selecting ? toggleSelect(task.id) : openEditModal(task))}
+                    >
+                      <div
+                        className={`flex items-center gap-3 rounded-2xl cursor-pointer ${compact ? 'p-2.5' : 'p-3.5'}`}
+                        style={{
+                          backgroundColor: 'var(--bg-card)',
+                          border: `1px solid ${isSelected ? settings.accentColor : 'var(--border-subtle)'}`,
+                        }}
+                      >
+                        <AnimatePresence initial={false}>
+                          {selecting && (
+                            <motion.div
+                              initial={{ width: 0, opacity: 0 }}
+                              animate={{ width: 26, opacity: 1 }}
+                              exit={{ width: 0, opacity: 0 }}
+                              className="flex flex-shrink-0 items-center"
+                            >
+                              <span
+                                className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2"
+                                style={{
+                                  borderColor: isSelected ? settings.accentColor : 'var(--text-secondary)',
+                                  backgroundColor: isSelected ? settings.accentColor : 'transparent',
+                                }}
+                              >
+                                {isSelected && <Check size={13} color="#FFFFFF" strokeWidth={3} />}
+                              </span>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+
+                        <div
+                          className={`flex flex-shrink-0 items-center justify-center rounded-full ${compact ? 'h-9 w-9' : 'h-11 w-11'}`}
+                          style={{ backgroundColor: `${task.color}25` }}
+                        >
+                          <DynamicIcon name={task.icon} size={20} color={task.color} />
+                        </div>
+
+                        <div className="flex-1 overflow-hidden">
+                          <span className="block text-[15px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                            {task.title}
+                          </span>
+                          <span className="block text-xs mt-0.5 truncate" style={{ color: 'var(--text-secondary)' }}>
+                            {formatDuration(task.durationMinutes)}
+                            {task.notes ? ` · ${task.notes}` : ''}
+                          </span>
+                        </div>
+
+                        {!selecting && (
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.9 }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (openId) { setOpenId(null); return; }
+                              handleScheduleTask(task.id);
+                            }}
+                            className={`flex flex-shrink-0 items-center justify-center gap-1.5 rounded-full min-h-[40px] ${compact ? 'w-10' : 'px-3.5 py-2'}`}
+                            style={{ backgroundColor: `${settings.accentColor}22` }}
+                            aria-label="Planifier"
+                          >
+                            <Calendar size={compact ? 16 : 14} style={{ color: settings.accentColor }} />
+                            {!compact && (
+                              <span className="text-xs font-semibold" style={{ color: settings.accentColor }}>
+                                Planifier
+                              </span>
+                            )}
+                          </motion.button>
+                        )}
+                      </div>
+                    </SwipeToDeleteRow>
+                  </motion.div>
+                );
+  };
+
   const handleAddTask = () => {
     vibrateMedium();
     openCreateModal({ date: null, startTime: null });
@@ -122,7 +244,7 @@ export function InboxScreen() {
 
       {/* Contenu */}
       <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-32 flex flex-col">
-        {inboxTasks.length === 0 ? (
+        {inboxTasks.length === 0 && sections.length === 0 ? (
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -160,93 +282,7 @@ export function InboxScreen() {
         ) : (
           <AnimatePresence mode="popLayout">
             <div className="space-y-3 pt-2">
-              {inboxTasks.map((task) => {
-                const isSelected = selected.has(task.id);
-                return (
-                  <motion.div
-                    key={task.id}
-                    layout
-                    initial={{ opacity: 0, y: -10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                    transition={{ duration: 0.2 }}
-                  >
-                    <SwipeToDeleteRow
-                      id={task.id}
-                      openId={openId}
-                      setOpenId={setOpenId}
-                      disabled={selecting}
-                      onDelete={() => void removeTasks([task.id])}
-                      onTap={() => (selecting ? toggleSelect(task.id) : openEditModal(task))}
-                    >
-                      <div
-                        className="flex items-center gap-3 rounded-2xl p-3.5 cursor-pointer"
-                        style={{
-                          backgroundColor: 'var(--bg-card)',
-                          border: `1px solid ${isSelected ? settings.accentColor : 'var(--border-subtle)'}`,
-                        }}
-                      >
-                        <AnimatePresence initial={false}>
-                          {selecting && (
-                            <motion.div
-                              initial={{ width: 0, opacity: 0 }}
-                              animate={{ width: 26, opacity: 1 }}
-                              exit={{ width: 0, opacity: 0 }}
-                              className="flex flex-shrink-0 items-center"
-                            >
-                              <span
-                                className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2"
-                                style={{
-                                  borderColor: isSelected ? settings.accentColor : 'var(--text-secondary)',
-                                  backgroundColor: isSelected ? settings.accentColor : 'transparent',
-                                }}
-                              >
-                                {isSelected && <Check size={13} color="#FFFFFF" strokeWidth={3} />}
-                              </span>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-
-                        <div
-                          className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full"
-                          style={{ backgroundColor: `${task.color}25` }}
-                        >
-                          <DynamicIcon name={task.icon} size={20} color={task.color} />
-                        </div>
-
-                        <div className="flex-1 overflow-hidden">
-                          <span className="block text-[15px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                            {task.title}
-                          </span>
-                          <span className="block text-xs mt-0.5 truncate" style={{ color: 'var(--text-secondary)' }}>
-                            {formatDuration(task.durationMinutes)}
-                            {task.notes ? ` · ${task.notes}` : ''}
-                          </span>
-                        </div>
-
-                        {!selecting && (
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.9 }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (openId) { setOpenId(null); return; }
-                              handleScheduleTask(task.id);
-                            }}
-                            className="flex flex-shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 min-h-[40px]"
-                            style={{ backgroundColor: `${settings.accentColor}22` }}
-                          >
-                            <Calendar size={14} style={{ color: settings.accentColor }} />
-                            <span className="text-xs font-semibold" style={{ color: settings.accentColor }}>
-                              Planifier
-                            </span>
-                          </motion.button>
-                        )}
-                      </div>
-                    </SwipeToDeleteRow>
-                  </motion.div>
-                );
-              })}
+              {freeTasks.map(t => row(t))}
 
               {!selecting && (
               <motion.button
@@ -270,6 +306,17 @@ export function InboxScreen() {
                 </span>
               </motion.button>
               )}
+
+              {/* Projets et catégories : tâches à planifier, déjà planifiées, ajout rapide */}
+              {sections.length > 0 && (
+                <p className="px-1 pt-3 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Par catégorie</p>
+              )}
+              {sections.map(sec => (
+                <ProjectSection key={sec.cat.id} cat={sec.cat} unplanned={sec.unplanned} planned={sec.planned}
+                  doneCount={sec.doneCount} row={t => row(t, true)} disabled={selecting}
+                  onAdd={title => addToCategory(sec.cat.id, title)}
+                  onOpen={t => openEditModal(t)} />
+              ))}
             </div>
           </AnimatePresence>
         )}
