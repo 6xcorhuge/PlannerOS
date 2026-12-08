@@ -35,6 +35,7 @@ import { SyncSheet } from './SyncSheet';
 import { SwipeToGroupRow } from './SwipeToGroupRow';
 import { BottomSheet } from './BottomSheet';
 import { planSession } from './sportActions';
+import { ActivitySheet } from './ActivitySheet';
 import { FlameCalendar } from './FlameCalendar';
 
 const GREEN = '#30D158';
@@ -172,7 +173,7 @@ export function SportScreen() {
     workouts, templates, health, syncing, pull, connected, plan, updatePlan, focusDate, setFocusDate, messages, markRead, clearMessages,
   } = useSportStore(useShallow(s => ({
     workouts: s.workouts, templates: s.templates, health: s.health, syncing: s.syncing, pull: s.pull,
-    connected: s.connected || s.garminConnected, plan: s.plan, updatePlan: s.updatePlan, focusDate: s.focusDate,
+    connected: s.connected || s.garminConnected || (s.plan.manual?.length ?? 0) > 0, plan: s.plan, updatePlan: s.updatePlan, focusDate: s.focusDate,
     setFocusDate: s.setFocusDate, messages: s.messages, markRead: s.markRead, clearMessages: s.clearMessages,
   })));
   const { vibrateLight, vibrateMedium } = useHaptics();
@@ -362,6 +363,7 @@ export function SportScreen() {
           <GarminCard onStatus={setNotice} />
           {notice && <p className="px-2 text-xs" style={{ color: 'var(--text-secondary)' }}>{notice}</p>}
         </div>
+        <ActivitySheet />
       </div>
     );
   }
@@ -508,6 +510,7 @@ export function SportScreen() {
           if (s.state === 'missed') planSession(s); else setOpenKey(s.key);
         }} />
       <PlanSheet open={planOpen} onClose={() => setPlanOpen(false)} />
+      <ActivitySheet />
       <GlanceEditor open={editorOpen} onClose={() => setEditorOpen(false)} ctx={ctx} />
       <NotificationsSheet open={notifOpen} onClose={() => setNotifOpen(false)}
         suggestions={suggestions} defaultTitle={defaultTitle} onAccept={acceptGroup} onRefuse={refuseGroups}

@@ -25,6 +25,8 @@ export interface SportPlan {
   bonusAsked?: string[];
   /** Semaines (lundi) dont le message « flamme perdue / pas allumée » a été vu */
   flameSeen?: string[];
+  /** Activités ajoutées à la main (comptent comme une séance Hevy / Garmin) */
+  manual?: HevyWorkout[];
   updatedAt: number;
 }
 
@@ -108,6 +110,7 @@ const GARMIN_TYPES: [RegExp, SportType][] = [
 ];
 
 export function inferType(w: HevyWorkout, fallback?: SportType): SportType {
+  if (w.manual) return w.manual.type;
   if (w.members?.length) {
     const types = w.members.map(m => inferType(m));
     return types.find(t => t === 'street' || t === 'gym') ?? types[0];
