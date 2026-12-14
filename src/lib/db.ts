@@ -43,6 +43,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   categories: DEFAULT_CATEGORIES,
   agendaFilter: [],
   templates: DEFAULT_TEMPLATES,
+  labsEnabled: false,
 };
 
 /** Trace d'une tâche supprimée, pour propager la suppression aux autres appareils. */

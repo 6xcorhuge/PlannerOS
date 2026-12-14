@@ -29,6 +29,7 @@ import { isOverdue, replannedElsewhere } from '@/lib/reminders';
 import { passesFilter } from '@/lib/categories';
 import { FilterSheet } from './FilterSheet';
 import { OverflowSheet } from './OverflowSheet';
+import { AllDayRow } from './AllDayRow';
 import { useOverflow } from '@/lib/overflow';
 
 const ASKED_KEY = 'planneros:overflow:asked';
@@ -620,16 +621,11 @@ export function AgendaScreen() {
               <div className="px-4 py-1 text-[11px] font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
                 Toute la journée
               </div>
-              {allDayOrUnscheduled.map(task => (
-                <TaskCard
-                  key={task.id}
-                  task={task}
-                  date={selectedDate}
-                  density={density}
-                  onDetailOpen={setSelectedTask}
-                  isPast={selectedDate < todayStr}
-                />
-              ))}
+              <div className="space-y-1.5 px-2">
+                {allDayOrUnscheduled.map(task => (
+                  <AllDayRow key={task.id} task={task} date={selectedDate} onOpen={setSelectedTask} />
+                ))}
+              </div>
             </div>
           )}
 

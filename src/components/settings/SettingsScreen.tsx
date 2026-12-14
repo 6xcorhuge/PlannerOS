@@ -939,6 +939,19 @@ export function SettingsScreen() {
                   </div>
                 </div>
 
+                {/* Fonctionnalités 2.0 : IA et analyses, mises de côté tant qu'elles ne sont pas au point */}
+                <div className="rounded-2xl px-4 py-3.5" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Fonctionnalités 2.0 (expérimental)</span>
+                      <span className="mt-0.5 block text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                        Bulle IA, découpage en petites étapes, conseils de durée selon le mode Focus.
+                      </span>
+                    </div>
+                    <Toggle checked={!!settings.labsEnabled} onChange={v => void updateSettings({ labsEnabled: v })} accentColor={settings.accentColor} />
+                  </div>
+                </div>
+
                 {/* Fonctionnalités intelligentes */}
                 <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
                   {[
@@ -946,7 +959,6 @@ export function SettingsScreen() {
                     { key: 'smartColorEnabled' as const, label: 'Prédiction de couleur' },
                     { key: 'smartIconsEnabled' as const, label: 'Icônes intelligentes 2.0' },
                     { key: 'smartSuggestionsEnabled' as const, label: 'Suggestions 2.0' },
-                    { key: 'aiAssistantVisible' as const, label: 'Afficher la bulle IA' },
                   ].map((item, idx, arr) => (
                     <div
                       key={item.key}

@@ -52,6 +52,12 @@ export function BudgetScreen() {
 
   const plan = useMemo(() => selectPlan(items, month), [items, month]);
   const res = useMemo(() => (plan ? computeMonth(plan, all, toLocalDateStr(), cards) : null), [plan, all, cards]);
+  // Alerte de découvert : seulement jusqu'au jour de prélèvement de la carte à débit différé (ex. le 10) ;
+  // une fois le prélèvement passé, elle disparaît
+  const debitPassed = useMemo(() => {
+    const now = new Date();
+    return cards.some(c => c.deferred && c.debitDay && (c.debitDay === 'last' ? false : now.getDate() > c.debitDay));
+  }, [cards]);
   const [wizardOpen, setWizardOpen] = useState(false);
   // L'assistant s'ouvre tout seul une fois par mois, tant que le mois n'est pas préparé
   useEffect(() => {
@@ -191,7 +197,7 @@ export function BudgetScreen() {
         )}
 
         {/* Alerte : le compte bancaire va dépasser le découvert autorisé */}
-        {res && res.overdraftFrom && res.overdraftGap >= 1 && (
+        {res && res.overdraftFrom && res.overdraftGap >= 1 && !debitPassed && res.overdraftFrom > toLocalDateStr() && (
           <div className="flex gap-3 rounded-2xl p-4" style={{ backgroundColor: '#FF453A1F', border: '1px solid #FF453A55' }}>
             <AlertTriangle size={20} color="#FF453A" className="mt-0.5 flex-shrink-0" />
             <p className="text-[14px] leading-snug" style={{ color: 'var(--text-primary)' }}>
