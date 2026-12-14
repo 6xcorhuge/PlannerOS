@@ -1,5 +1,5 @@
 // Store global Zustand – gestion d'état de l'application
-import { recoverFocusLogs, useFocusTotals, type FocusLog } from '@/lib/focusLogs';
+import { recoverFocusLogs, republishFocusLogs, useFocusTotals, type FocusLog } from '@/lib/focusLogs';
 import { getOverride } from '@/lib/prefs';
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
@@ -544,6 +544,7 @@ export const useAppStore = create<AppState>()(
       // Journal Focus : restauré s'il est dans le fichier, sinon vidé (ancienne sauvegarde)
       await db.focusLogs.clear();
       if (Array.isArray(data.focusLogs) && data.focusLogs.length) await db.focusLogs.bulkPut(data.focusLogs);
+      await republishFocusLogs();
       await useFocusTotals.getState().refresh();
       if (data.tasks && Array.isArray(data.tasks)) {
         await db.tasks.clear();
@@ -570,6 +571,7 @@ export const useAppStore = create<AppState>()(
       await db.tasks.clear();
       await db.deletions.clear();
       await db.focusLogs.clear();
+      await republishFocusLogs();
       await useFocusTotals.getState().refresh();
       // La réinitialisation arrête aussi la synchro sur cet appareil (sans
       // effacer les tâches des autres appareils)
