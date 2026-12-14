@@ -8,3 +8,5 @@ export function parseAmount(v: string): number | null {
   const n = Number(v.replace(/\s/g, '').replace(',', '.'));
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
 }
+/** Montant sans centimes quand ils sont nuls (« 1 200 € », « 12,50 € ») */
+export const euroShort = (n: number, sign = false) => euro(n, sign).replace(/,00 €$/, ' €');

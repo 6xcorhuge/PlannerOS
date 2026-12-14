@@ -1,0 +1,118 @@
+// Petits éléments partagés de l'onglet Budget : logo de compte, icône de catégorie, ligne de transaction.
+import { useState } from 'react';
+import { ArrowLeftRight, Banknote, CreditCard, Landmark, PiggyBank, Scale, TrendingUp, Wallet } from 'lucide-react';
+import { format, isToday, isYesterday, parseISO } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import type { Account, Category, Movement } from '@/budget/types';
+import { bankLogoUrl, bankOf } from '@/budget/banks';
+import { iconFor } from '@/budget/icons';
+import { euro } from '@/budget/format';
+
+const KIND_ICON = { checking: Landmark, savings: PiggyBank, cash: Banknote, card: CreditCard, invest: TrendingUp } as const;
+const KIND_COLOR = { checking: '#0A84FF', savings: '#30D158', cash: '#34C759', card: '#BF5AF2', invest: '#FF9F0A' } as const;
+
+/** Logo de la banque du compte (ou icône du type de compte) */
+export function AccountLogo({ account, size = 36 }: { account?: Account | null; size?: number }) {
+  const [broken, setBroken] = useState(false);
+  const bank = bankOf(account?.bank);
+  if (bank && !broken) {
+    return (
+      <span className="flex flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white" style={{ width: size, height: size }}>
+        <img src={bankLogoUrl(bank)} alt="" onError={() => setBroken(true)} style={{ width: size * 0.72, height: size * 0.72 }} />
+      </span>
+    );
+  }
+  if (bank) {
+    return (
+      <span className="flex flex-shrink-0 items-center justify-center rounded-xl text-white" style={{ width: size, height: size, backgroundColor: bank.color, fontSize: size * 0.4, fontWeight: 700 }}>
+        {bank.name[0]}
+      </span>
+    );
+  }
+  const kind = account?.kind ?? 'checking';
+  const Icon = KIND_ICON[kind] ?? Wallet;
+  const color = KIND_COLOR[kind] ?? '#8E8E93';
+  return (
+    <span className="flex flex-shrink-0 items-center justify-center rounded-xl" style={{ width: size, height: size, backgroundColor: `${color}26` }}>
+      <Icon size={size * 0.5} color={color} strokeWidth={2.2} />
+    </span>
+  );
+}
+
+export function CatIcon({ category, size = 40, transfer, adjust }: { category?: Category | null; size?: number; transfer?: boolean; adjust?: boolean }) {
+  const Icon = adjust ? Scale : transfer ? ArrowLeftRight : iconFor(category?.icon);
+  const color = transfer || adjust ? '#8E8E93' : category?.color ?? '#8E8E93';
+  return (
+    <span className="flex flex-shrink-0 items-center justify-center rounded-full" style={{ width: size, height: size, backgroundColor: color }}>
+      <Icon size={size * 0.48} color="#FFFFFF" strokeWidth={2.2} />
+    </span>
+  );
+}
+
+export const dayLabel = (d: string) =>
+  isToday(parseISO(d)) ? "Aujourd'hui" : isYesterday(parseISO(d)) ? 'Hier' : format(parseISO(d), 'EEE d MMMM', { locale: fr });
+
+export const signedAmount = (m: Movement) => (m.adjustDelta != null ? m.adjustDelta : m.type === 'income' ? m.amount : m.type === 'expense' ? -m.amount : 0);
+
+/** Ligne d'une transaction : icône de catégorie, catégorie + précision, montant, logo du compte */
+export function TxRow({ m, category, account, onClick, first }: { m: Movement; category?: Category | null; account?: Account | null; onClick: () => void; first?: boolean }) {
+  const transfer = m.type === 'transfer' && m.adjustDelta == null;
+  const adjust = m.adjustDelta != null;
+  const name = adjust ? 'Ajustement du solde' : transfer ? 'Virement' : category?.name ?? 'Sans catégorie';
+  const detail = [m.subcategory, m.title && m.title !== name ? m.title : null].filter(Boolean).join(' · ');
+  const v = signedAmount(m);
+  return (
+    <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
+      style={{ borderTop: first ? 'none' : '1px solid var(--border-subtle)', opacity: m.advance ? 0.65 : 1 }}>
+      <CatIcon category={category} transfer={transfer} adjust={adjust} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>{name}</span>
+        {detail && <span className="block truncate text-[13px]" style={{ color: 'var(--text-secondary)' }}>{detail}</span>}
+      </span>
+      <span className="flex items-center gap-2">
+        <span className="text-[16px] font-semibold tabular-nums" style={{ color: transfer ? 'var(--text-secondary)' : v >= 0 ? '#30D158' : '#FF453A' }}>
+          {transfer ? euro(m.amount) : euro(v, v > 0)}
+        </span>
+        {account && <AccountLogo account={account} size={24} />}
+      </span>
+    </button>
+  );
+}
+
+/** Groupe de transactions d'un jour, avec entrées / sorties du jour */
+export function DayGroup({ day, ms, children }: { day: string; ms: Movement[]; children: React.ReactNode }) {
+  const inn = ms.filter(m => m.type === 'income').reduce((a, m) => a + m.amount, 0);
+  const out = ms.filter(m => m.type === 'expense').reduce((a, m) => a + m.amount, 0);
+  return (
+    <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)' }} data-day={day}>
+      <div className="flex items-center justify-between px-3 py-2" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+        <span className="text-[14px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>{dayLabel(day)}</span>
+        <span className="flex gap-3 text-[13px] font-semibold tabular-nums">
+          {inn > 0 && <span><span style={{ color: '#30D158' }}>ENTRÉES</span> <span style={{ color: 'var(--text-primary)' }}>{euro(inn)}</span></span>}
+          {out > 0 && <span><span style={{ color: '#FF453A' }}>SORTIES</span> <span style={{ color: 'var(--text-primary)' }}>{euro(out)}</span></span>}
+        </span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function groupByDay(ms: Movement[]): [string, Movement[]][] {
+  const g = new Map<string, Movement[]>();
+  for (const m of ms) g.set(m.date, [...(g.get(m.date) ?? []), m]);
+  return [...g.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+}
+
+export function Card({ children, className = '', onClick }: { children: React.ReactNode; className?: string; onClick?: () => void }) {
+  const Tag = onClick ? 'button' : 'div';
+  return <Tag type={onClick ? 'button' : undefined} onClick={onClick} className={`block w-full rounded-2xl p-4 text-left ${className}`} style={{ backgroundColor: 'var(--bg-card)' }}>{children}</Tag>;
+}
+
+export function SheetTitle({ title, right }: { title: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-5 pb-2">
+      <h2 className="min-w-0 truncate text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>{title}</h2>
+      {right}
+    </div>
+  );
+}

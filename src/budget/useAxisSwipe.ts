@@ -13,8 +13,15 @@ export function useAxisSwipe(ref: RefObject<HTMLElement | null>, handlers: {
     const el = ref.current;
     if (!el) return;
     let sx = 0, sy = 0, t0 = 0, lock: 'x' | 'y' | null = null;
-    const start = (e: TouchEvent) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; t0 = Date.now(); lock = null; };
+    let skip = false;
+    const start = (e: TouchEvent) => {
+      // Un élément qui gère son propre glissement (ex. carrousel) garde le geste pour lui
+      const own = (e.target as Element | null)?.closest?.('[data-own-swipe]');
+      skip = !!own && own !== el && el.contains(own);
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY; t0 = Date.now(); lock = null;
+    };
     const move = (e: TouchEvent) => {
+      if (skip) return;
       const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
       if (!lock) {
         if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
@@ -25,7 +32,7 @@ export function useAxisSwipe(ref: RefObject<HTMLElement | null>, handlers: {
       h.current.onMove(dx);
     };
     const end = (e: TouchEvent) => {
-      if (lock !== 'x') return;
+      if (skip || lock !== 'x') return;
       const dx = e.changedTouches[0].clientX - sx;
       lock = null;
       h.current.onEnd(dx, dx / Math.max(1, Date.now() - t0));

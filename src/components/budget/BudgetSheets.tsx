@@ -1,0 +1,525 @@
+// Les feuilles de l'onglet Budget (« poupées russes ») : catégorie → transactions → détail ; compte → historique, à venir.
+import { useMemo, useState } from 'react';
+import { addMonths, format, parseISO } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import { ArrowLeftRight, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, List, Pencil, Plus, Scale, Trash2 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+import { useAppStore } from '@/store/useAppStore';
+import { useBudgetStore } from '@/budget/useBudgetStore';
+import { useBudgetUI, type TxFilter } from '@/budget/useBudgetUI';
+import { accountOf, defaultAccount, KIND_LABEL, monthSeries, totals, type LedgerEvent } from '@/budget/accounts';
+import { euro, euroShort } from '@/budget/format';
+import { useHaptics } from '@/hooks/useHaptics';
+import type { useBudgetData } from '@/budget/useBudgetData';
+import type { Account, Movement } from '@/budget/types';
+import { BottomSheet } from '@/components/sport/BottomSheet';
+import { Donut, LineChart, Seg } from './charts';
+import { AccountLogo, CatIcon, DayGroup, SheetTitle, TxRow, groupByDay, signedAmount } from './parts';
+import { AccountEditSheet } from './AccountEditSheet';
+
+type Data = ReturnType<typeof useBudgetData>;
+const monthLabel = (m: string) => format(parseISO(`${m}-01`), 'MMMM yyyy', { locale: fr });
+const shiftMonth = (m: string, n: number) => format(addMonths(parseISO(`${m}-01`), n), 'yyyy-MM');
+
+export function BudgetSheets({ data, onPlan }: { data: Data; onPlan: () => void }) {
+  const s = useBudgetUI();
+  return (
+    <>
+      <TodaySheet data={data} />
+      <MonthInfoSheet data={data} onPlan={onPlan} />
+      <CategorySheet data={data} />
+      <NetWorthSheet data={data} />
+      <AccountSheet data={data} />
+      <TxListSheet data={data} />
+      <TxDetailSheet data={data} />
+      <AccountEditSheet open={!!s.accountEdit || s.addAccount} edit={s.accountEdit?.account} onClose={() => s.set({ accountEdit: null, addAccount: false })} />
+    </>
+  );
+}
+
+const Big = ({ label, value, color }: { label: string; value: string; color?: string }) => (
+  <div className="min-w-0">
+    <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>{label}</p>
+    <p className="truncate text-[20px] font-bold tabular-nums" style={{ color: color ?? 'var(--text-primary)' }}>{value}</p>
+  </div>
+);
+
+function TodaySheet({ data }: { data: Data }) {
+  const { today: open, set } = useBudgetUI(useShallow(s => ({ today: s.today, set: s.set })));
+  const { res, all, today, categories, accounts } = data;
+  const ms = all.filter(m => m.date === today && m.adjustDelta == null);
+  return (
+    <BottomSheet open={open} onClose={() => set({ today: false })} size="compact" header={<SheetTitle title="Aujourd'hui" />}>
+      <div className="space-y-4 px-5 pb-10">
+        {res && (
+          <div className="grid grid-cols-3 gap-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <Big label="Budget du jour" value={euroShort(res.dailyBudget)} color={res.reduced ? '#FF9F0A' : undefined} />
+            <Big label="Dépensé" value={euroShort(res.spentToday)} />
+            <Big label="Bonus" value={euroShort(res.bonus)} color="#30D158" />
+          </div>
+        )}
+        {res?.reduced && <p className="text-[15px] font-semibold" style={{ color: '#FF9F0A' }}>Budget du jour réduit : {euroShort(res.dailyBudget)} au lieu de {euroShort(res.baseDaily)}</p>}
+        {ms.length ? (
+          <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+            {ms.map((m, i) => <TxRow key={m.id} m={m} first={i === 0} category={categories.find(c => c.id === m.categoryId)} account={accounts.find(a => a.id === accountOf(m, accounts))} onClick={() => set({ tx: m })} />)}
+          </div>
+        ) : <p className="py-6 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Rien dépensé aujourd'hui.</p>}
+      </div>
+    </BottomSheet>
+  );
+}
+
+function MonthInfoSheet({ data, onPlan }: { data: Data; onPlan: () => void }) {
+  const { monthInfo, set } = useBudgetUI(useShallow(s => ({ monthInfo: s.monthInfo, set: s.set })));
+  const { res, openAdvances } = data;
+  const accent = useAppStore(s => s.settings.accentColor);
+  if (!res) return null;
+  const spent = res.variableSpent + res.offBudgetSpent;
+  return (
+    <BottomSheet open={!!monthInfo} onClose={() => set({ monthInfo: null })} size="compact"
+      header={<SheetTitle title={<span className="first-letter:uppercase">{monthInfo ? monthLabel(monthInfo) : ''}</span>} />}>
+      <div className="space-y-3 px-5 pb-10">
+        <div className="grid grid-cols-3 gap-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <Big label="Budget" value={euroShort(res.variableBudgetFromStart)} />
+          <Big label="Dépensé" value={euroShort(spent)} color={spent > res.variableBudgetFromStart ? '#FF453A' : undefined} />
+          <Big label="Reste" value={euroShort(res.variableBudgetFromStart - spent)} />
+        </div>
+        <div className="grid grid-cols-2 gap-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <Big label="Épargne prévue" value={euroShort(res.savingsPlanned)} />
+          <Big label="Épargne actuelle" value={euroShort(res.savingsNow)} color={res.savingsNow < res.savingsPlanned - 0.5 ? '#FF9F0A' : '#30D158'} />
+        </div>
+        {openAdvances.length > 0 && (
+          <button type="button" onClick={() => set({ txList: { title: 'Avances à me faire rembourser', month: monthInfo!, advance: true } })}
+            className="flex w-full items-center justify-between rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <span className="text-[16px]" style={{ color: 'var(--text-primary)' }}>Avances en attente</span>
+            <span className="text-[17px] font-bold tabular-nums" style={{ color: '#FF9F0A' }}>{euroShort(openAdvances.reduce((a, m) => a + m.amount, 0))}</span>
+          </button>
+        )}
+        <button type="button" onClick={() => { set({ monthInfo: null }); onPlan(); }} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold"
+          style={{ backgroundColor: `${accent}22`, color: accent }}><Pencil size={16} /> Modifier le budget du mois</button>
+      </div>
+    </BottomSheet>
+  );
+}
+
+function CategorySheet({ data }: { data: Data }) {
+  const { category, set } = useBudgetUI(useShallow(s => ({ category: s.category, set: s.set })));
+  const { all, categories, plan } = data;
+  const [unit, setUnit] = useState<'pct' | 'eur'>('pct');
+  const c = categories.find(x => x.id === category?.id);
+  const month = category?.month ?? '';
+  const ms = useMemo(() => all.filter(m => m.categoryId === category?.id && m.date.startsWith(month) && !m.advance), [all, category, month]);
+  const total = ms.reduce((a, m) => a + m.amount, 0);
+  const subs = useMemo(() => {
+    const g = new Map<string, { v: number; n: number }>();
+    for (const m of ms) { const k = m.subcategory ?? 'Sans précision'; const e = g.get(k) ?? { v: 0, n: 0 }; e.v += m.amount; e.n++; g.set(k, e); }
+    return [...g.entries()].sort((a, b) => b[1].v - a[1].v);
+  }, [ms]);
+  const shade = (i: number) => (c ? `${c.color}${['', 'CC', '99', '77', '55', '44'][i % 6]}` : '#8E8E93');
+  const budget = plan?.budgets[category?.id ?? ''] ?? 0;
+  const open = (sub?: string) => set({ txList: { title: sub ?? c?.name ?? '', month, categoryId: category!.id, subcategory: sub === 'Sans précision' ? null : sub } });
+  return (
+    <BottomSheet open={!!category} onClose={() => set({ category: null })} z={60}
+      header={<SheetTitle title={<span className="flex items-center gap-2"><CatIcon category={c} size={30} />{c?.name}</span>}
+        right={<button type="button" onClick={() => open()} className="flex h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} aria-label="Toutes les transactions"><List size={18} /></button>} />}>
+      <div className="space-y-4 px-5 pb-10">
+        <p className="text-[15px] first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>{month && monthLabel(month)}</p>
+        {budget > 0 && (
+          <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <div className="flex items-baseline justify-between">
+              <span className="text-[15px]" style={{ color: 'var(--text-secondary)' }}>Budget</span>
+              <span className="text-[18px] font-bold tabular-nums" style={{ color: total > budget ? '#FF453A' : 'var(--text-primary)' }}>{euroShort(total)} / {euroShort(budget)}</span>
+            </div>
+            <span className="mt-2 block h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-card)' }}>
+              <span className="block h-full rounded-full" style={{ width: `${Math.min(100, (total / budget) * 100)}%`, backgroundColor: total > budget ? '#FF453A' : c?.color }} />
+            </span>
+          </div>
+        )}
+        {ms.length > 0 ? (
+          <>
+            <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+              <div className="mb-1 flex items-center justify-between">
+                <h3 className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>Sous-catégories</h3>
+                <Seg value={unit} options={[['pct', '%'], ['eur', '€']]} onChange={setUnit} />
+              </div>
+              <Donut mode={unit} slices={subs.map(([k, e], i) => ({ id: k, value: e.v, color: shade(i), label: k }))} onPick={k => open(k)} />
+            </div>
+            <button type="button" onClick={() => open()} className="flex w-full items-center justify-between py-1">
+              <span className="text-[19px] font-bold" style={{ color: 'var(--text-primary)' }}>{c?.name}</span>
+              <span className="flex items-center gap-1 text-[19px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(total)}<ChevronRight size={18} style={{ color: 'var(--text-secondary)' }} /></span>
+            </button>
+            {subs.map(([k, e], i) => (
+              <button key={k} type="button" onClick={() => open(k)} className="flex w-full items-center gap-2 text-left">
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 truncate text-[17px]" style={{ color: 'var(--text-primary)' }}>{k}
+                      <span className="rounded-full px-2 py-0.5 text-[12px]" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>{total ? (Math.round((e.v / total) * 10000) / 100).toFixed(2) : 0} %</span>
+                    </span>
+                    <span className="text-right">
+                      <span className="block text-[17px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(e.v)}</span>
+                      <span className="block text-[12px]" style={{ color: 'var(--text-secondary)' }}>{e.n} op.</span>
+                    </span>
+                  </span>
+                  <span className="mt-1 block h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                    <span className="block h-full rounded-full" style={{ width: `${total ? (e.v / total) * 100 : 0}%`, backgroundColor: shade(i) }} />
+                  </span>
+                </span>
+                <ChevronRight size={16} style={{ color: 'var(--text-secondary)' }} />
+              </button>
+            ))}
+          </>
+        ) : <p className="py-8 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Aucune dépense ce mois-ci.</p>}
+      </div>
+    </BottomSheet>
+  );
+}
+
+/** Transactions correspondant à un filtre (catégorie, sous-catégorie, compte, jour, avances) */
+export function filterTx(all: Movement[], f: TxFilter, accounts: Account[]) {
+  return all.filter(m => {
+    if (f.advance) return m.type === 'expense' && !!m.advance;
+    if (!m.date.startsWith(f.month)) return false;
+    if (f.date && m.date !== f.date) return false;
+    if (f.type && m.type !== f.type) return false;
+    if (f.categoryId && m.categoryId !== f.categoryId) return false;
+    if (f.subcategory !== undefined && f.categoryId && (m.subcategory ?? null) !== f.subcategory && !(f.subcategory === null && !m.subcategory)) return false;
+    if (f.accountId && accountOf(m, accounts) !== f.accountId && m.toAccountId !== f.accountId) return false;
+    return m.adjustDelta == null;
+  });
+}
+
+function TxListSheet({ data }: { data: Data }) {
+  const { txList, set } = useBudgetUI(useShallow(s => ({ txList: s.txList, set: s.set })));
+  const { all, categories, accounts } = data;
+  const [byAmount, setByAmount] = useState(false);
+  const ms = txList ? filterTx(all, txList, accounts) : [];
+  const out = ms.filter(m => m.type === 'expense').reduce((a, m) => a + m.amount, 0);
+  const inn = ms.filter(m => m.type === 'income').reduce((a, m) => a + m.amount, 0);
+  const groups = byAmount ? [['', [...ms].sort((a, b) => b.amount - a.amount)] as [string, Movement[]]] : groupByDay(ms);
+  const nav = (n: number) => txList && set({ txList: { ...txList, month: shiftMonth(txList.month, n), date: undefined } });
+  return (
+    <BottomSheet open={!!txList} onClose={() => set({ txList: null })} z={70}
+      header={
+        <div className="px-5 pb-2">
+          <div className="flex items-center justify-between">
+            <h2 className="min-w-0 truncate text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>{txList?.title}</h2>
+            <button type="button" onClick={() => setByAmount(v => !v)} className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+              {byAmount ? 'Par date' : 'Par montant'}
+            </button>
+          </div>
+          {!txList?.advance && (
+            <div className="mt-1 flex items-center justify-center gap-3">
+              <button type="button" onClick={() => nav(-1)} aria-label="Mois précédent" className="p-1" style={{ color: 'var(--text-secondary)' }}><ChevronLeft size={20} /></button>
+              <span className="text-[16px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>{txList?.date ? format(parseISO(txList.date), 'd MMMM', { locale: fr }) : txList && monthLabel(txList.month)}</span>
+              <button type="button" onClick={() => nav(1)} aria-label="Mois suivant" className="p-1" style={{ color: 'var(--text-secondary)' }}><ChevronRight size={20} /></button>
+            </div>
+          )}
+        </div>
+      }>
+      <div className="space-y-3 px-5 pb-10">
+        <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <span className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Total</span>
+          <span className="flex gap-3 text-[16px] font-semibold tabular-nums">
+            {inn > 0 && <span><span style={{ color: '#30D158' }}>ENTRÉES </span>{euroShort(inn)}</span>}
+            {out > 0 && <span><span style={{ color: '#FF453A' }}>SORTIES </span>{euroShort(out)}</span>}
+          </span>
+        </div>
+        {ms.length === 0 && <p className="py-8 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Rien sur cette période.</p>}
+        {groups.map(([d, list]) => d ? (
+          <DayGroup key={d} day={d} ms={list}>
+            {list.map((m, i) => <TxRow key={m.id} m={m} first={i === 0} category={categories.find(c => c.id === m.categoryId)} account={accounts.find(a => a.id === accountOf(m, accounts))} onClick={() => set({ tx: m })} />)}
+          </DayGroup>
+        ) : (
+          <div key="all" className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+            {list.map((m, i) => <TxRow key={m.id} m={m} first={i === 0} category={categories.find(c => c.id === m.categoryId)} account={accounts.find(a => a.id === accountOf(m, accounts))} onClick={() => set({ tx: m })} />)}
+          </div>
+        ))}
+      </div>
+    </BottomSheet>
+  );
+}
+
+function TxDetailSheet({ data }: { data: Data }) {
+  const { tx, set } = useBudgetUI(useShallow(s => ({ tx: s.tx, set: s.set })));
+  const { openEditor, deleteMovement } = useBudgetStore(useShallow(s => ({ openEditor: s.openEditor, deleteMovement: s.deleteMovement })));
+  const { categories, accounts, all } = data;
+  const [confirm, setConfirm] = useState(false);
+  const m = tx ? all.find(x => x.id === tx.id) ?? tx : null;
+  const c = categories.find(x => x.id === m?.categoryId);
+  const a = m ? accounts.find(x => x.id === accountOf(m, accounts)) : null;
+  const to = m?.toAccountId ? accounts.find(x => x.id === m.toAccountId) : null;
+  const pay = a?.kind === 'card' && a.payFrom ? accounts.find(x => x.id === a.payFrom) : null;
+  const close = () => { setConfirm(false); set({ tx: null }); };
+  if (!m) return <BottomSheet open={false} onClose={close}>{null}</BottomSheet>;
+  const v = signedAmount(m);
+  const adjust = m.adjustDelta != null;
+  return (
+    <BottomSheet open={!!tx} onClose={close} z={80} size="large">
+      <div className="space-y-4 px-5 pb-10 pt-2">
+        <div className="flex flex-col items-center gap-2">
+          <CatIcon category={c} size={56} transfer={m.type === 'transfer' && !adjust} adjust={adjust} />
+          <p className="text-[17px] font-semibold" style={{ color: 'var(--text-primary)' }}>{adjust ? 'Ajustement du solde' : m.title || (m.type === 'transfer' ? 'Virement' : c?.name ?? 'Sans catégorie')}</p>
+          <p className="text-[38px] font-bold tabular-nums" style={{ color: m.type === 'transfer' && !adjust ? 'var(--text-primary)' : v >= 0 ? '#30D158' : '#FF453A' }}>
+            {m.type === 'transfer' && !adjust ? euro(m.amount) : euro(v, true)}
+          </p>
+          <p className="text-[15px] first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>{format(parseISO(m.date), 'EEEE d MMMM yyyy', { locale: fr })}</p>
+        </div>
+        <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          {m.type !== 'transfer' && <DetailRow label="Catégorie" onClick={c ? () => set({ tx: null, txList: null, category: { id: c.id, month: m.date.slice(0, 7) } }) : undefined}>
+            <CatIcon category={c} size={22} />{c?.name ?? '—'}{m.subcategory ? ` › ${m.subcategory}` : ''}
+          </DetailRow>}
+          {a && <DetailRow label={m.type === 'transfer' && !adjust ? 'De' : 'Compte'} onClick={() => set({ tx: null, txList: null, category: null, account: a.id })}><AccountLogo account={a} size={22} />{a.name}</DetailRow>}
+          {to && <DetailRow label="Vers" onClick={() => set({ tx: null, txList: null, category: null, account: to.id })}><AccountLogo account={to} size={22} />{to.name}</DetailRow>}
+          {pay && a?.deferred && <DetailRow label="Prélevée sur">{pay.name}{a.debitDay ? ` · le ${a.debitDay === 'last' ? 'dernier jour' : a.debitDay}` : ''}</DetailRow>}
+          {m.fixed && <DetailRow label="Type">Fixe, chaque mois</DetailRow>}
+          {m.advance && <DetailRow label="Avance">À me faire rembourser</DetailRow>}
+          {m.offBudget && <DetailRow label="Budget">Hors budget du jour</DetailRow>}
+          {m.type === 'expense' && !m.advance && !m.offBudget && !m.fixed && <DetailRow label="Budget">Dans le budget du {format(parseISO(m.date), 'd MMM', { locale: fr })}</DetailRow>}
+          {m.note && <DetailRow label="Note">{m.note}</DetailRow>}
+        </div>
+        {!adjust && (
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" onClick={() => { close(); openEditor({ movement: m }); }} className="flex items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}><Pencil size={17} /> Modifier</button>
+            <button type="button" onClick={() => { close(); openEditor({ prefill: { ...m, id: undefined as unknown as string, date: format(new Date(), 'yyyy-MM-dd') } }); }} className="flex items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}><Copy size={17} /> Dupliquer</button>
+          </div>
+        )}
+        <button type="button" onClick={() => { if (!confirm) { setConfirm(true); return; } deleteMovement(m.id); close(); }}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: confirm ? '#FF453A' : 'var(--bg-secondary)', color: confirm ? '#fff' : '#FF453A' }}>
+          <Trash2 size={17} /> {confirm ? 'Confirmer la suppression' : 'Supprimer'}
+        </button>
+      </div>
+    </BottomSheet>
+  );
+}
+
+function DetailRow({ label, children, onClick }: { label: string; children: React.ReactNode; onClick?: () => void }) {
+  return (
+    <button type="button" onClick={onClick} disabled={!onClick} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+      <span className="text-[15px]" style={{ color: 'var(--text-secondary)' }}>{label}</span>
+      <span className="flex min-w-0 items-center gap-2 text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>{children}{onClick && <ChevronRight size={16} style={{ color: 'var(--text-secondary)' }} />}</span>
+    </button>
+  );
+}
+
+/** Ce qui arrive sur un compte d'ici la fin du mois, et le solde prévu en fin de mois */
+function useUpcoming(data: Data, a: Account | undefined) {
+  const { res, ledger, accounts, categories } = data;
+  return useMemo(() => {
+    if (!a) return { lines: [], end: null as number | null };
+    const lines: { key: string; date: string; label: string; amount: number; icon: React.ReactNode }[] = [];
+    const main = accounts.find(x => x.kind === 'checking');
+    const isMain = main?.id === a.id;
+    if (isMain && res) {
+      for (const x of [...res.incomes, ...res.fixed].filter(p => p.status === 'upcoming' || p.status === 'late')) {
+        const income = res.incomes.includes(x);
+        const c = categories.find(k => k.id === x.line.categoryId);
+        lines.push({ key: x.line.id, date: x.date, label: x.line.title || c?.name || (income ? 'Recette' : 'Fixe'), amount: income ? x.line.amount : -x.line.amount, icon: <CatIcon category={c} size={30} /> });
+      }
+    }
+    for (const d of ledger.nextDebits) {
+      if (d.card.id === a.id) lines.push({ key: `d${d.card.id}`, date: d.date, label: `Prélèvement ${d.card.name}`, amount: -d.amount, icon: <AccountLogo account={d.card} size={30} /> });
+      else if (d.payFrom === a.id && d.date.slice(0, 7) === data.today.slice(0, 7)) lines.push({ key: `d${d.card.id}`, date: d.date, label: d.card.name, amount: -d.amount, icon: <AccountLogo account={d.card} size={30} /> });
+    }
+    lines.sort((x, y) => x.date.localeCompare(y.date));
+    let end: number | null = null;
+    if (isMain && res && res.todayIndex >= 1 && res.todayIndex <= res.daysInMonth) {
+      const spendDeferred = (() => { const def = defaultAccount(accounts); return def?.kind === 'card' && def.deferred; })();
+      end = ledger.balance(a.id) + lines.reduce((s, l) => s + l.amount, 0) - (spendDeferred ? 0 : res.variableLeft);
+    }
+    return { lines, end: end == null ? null : Math.round(end * 100) / 100 };
+  }, [a, res, ledger, accounts, categories, data.today]);
+}
+
+function AccountSheet({ data }: { data: Data }) {
+  const { account: id, set } = useBudgetUI(useShallow(s => ({ account: s.account, set: s.set })));
+  const accent = useAppStore(s => s.settings.accentColor);
+  const { ledger, accounts, all, categories, today, res } = data;
+  const { openEditor, saveMovement } = useBudgetStore(useShallow(s => ({ openEditor: s.openEditor, saveMovement: s.saveMovement })));
+  const { vibrateSuccess } = useHaptics();
+  const [adjusting, setAdjusting] = useState<string | null>(null);
+  const a = accounts.find(x => x.id === id);
+  const up = useUpcoming(data, a);
+  const balance = a ? ledger.balance(a.id) : 0;
+  const isMain = !!a && accounts.find(x => x.kind === 'checking')?.id === a.id;
+  const series = useMemo(() => {
+    if (!a) return [];
+    const perMonth = isMain && res ? res.plannedIncome - res.plannedFixed - res.variableBudget : null;
+    const forecast = isMain && up.end != null && perMonth != null ? { endOfThisMonth: up.end, perMonth } : null;
+    return monthSeries(upTo => ledger.balance(a.id, upTo), a.startDate, today, forecast);
+  }, [a, ledger, today, isMain, res, up.end]);
+  // Historique : opérations et prélèvements qui touchent ce compte
+  const history = useMemo(() => {
+    if (!a) return [];
+    const evs = ledger.events.filter((e: LedgerEvent) => e.account === a.id).slice(-120).reverse();
+    return evs.map((e, i) => e.movement ?? ({ id: `debit-${i}-${e.date}`, type: 'transfer', amount: Math.abs(e.delta), date: e.date, categoryId: null, title: 'Prélèvement carte', createdAt: 0, adjustDelta: e.delta } as Movement));
+  }, [a, ledger]);
+  const close = () => { setAdjusting(null); set({ account: null }); };
+  if (!a) return <BottomSheet open={false} onClose={close}>{null}</BottomSheet>;
+  const owed = a.kind === 'card' ? -Math.min(balance, 0) : 0;
+  const pay = a.payFrom ? accounts.find(x => x.id === a.payFrom) : null;
+  const saveAdjust = () => {
+    const v = Number((adjusting ?? '').replace(/\s/g, '').replace(',', '.'));
+    if (!Number.isFinite(v)) return;
+    const real = a.kind === 'card' ? -Math.abs(v) : v;
+    const delta = Math.round((real - balance) * 100) / 100;
+    if (delta) saveMovement({ type: 'transfer', amount: Math.abs(delta), date: today, categoryId: null, accountId: a.id, adjustDelta: delta, title: 'Ajustement du solde' });
+    vibrateSuccess(); setAdjusting(null);
+  };
+  const months = series.map(p => ({ key: `${p.month}${p.projected ? 'p' : ''}`, label: !p.projected && p.month === today.slice(0, 7) ? 'auj.' : format(parseISO(`${p.month}-01`), 'MMM', { locale: fr }).replace('.', ''), value: p.value, projected: p.projected }));
+  const histDays = groupByDay(history);
+  return (
+    <BottomSheet open={!!id} onClose={close} z={55}
+      header={<SheetTitle title={a.name} right={<button type="button" onClick={() => set({ accountEdit: { account: a } })} className="rounded-full px-3 py-1.5 text-[14px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>Modifier</button>} />}>
+      <div className="space-y-4 px-5 pb-12">
+        <div className="rounded-3xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <div className="flex items-center gap-3">
+            <AccountLogo account={a} size={44} />
+            <span className="text-[15px]" style={{ color: 'var(--text-secondary)' }}>{a.kind === 'card' ? (a.deferred ? 'Carte à débit différé' : 'Carte à débit immédiat') : KIND_LABEL[a.kind]}</span>
+          </div>
+          <div className="mt-3 flex items-end justify-between gap-2">
+            <div>
+              <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>{a.kind === 'card' && a.deferred ? 'Dû' : 'Solde'}</p>
+              <p className="text-[36px] font-bold leading-tight tabular-nums" style={{ color: balance < 0 && a.kind !== 'card' ? '#FF453A' : 'var(--text-primary)' }}>{euroShort(a.kind === 'card' && a.deferred ? owed : balance)}</p>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => openEditor({ prefill: { type: 'expense', accountId: a.id, cardId: a.kind === 'card' ? a.id : null } as Partial<Movement> })}
+                className="flex h-12 w-12 items-center justify-center rounded-2xl text-white" style={{ backgroundColor: '#FF9F0A' }} aria-label="Nouvelle transaction"><Plus size={24} /></button>
+              <button type="button" onClick={() => openEditor({ prefill: { type: 'transfer', accountId: a.id } as Partial<Movement> })}
+                className="flex h-12 w-12 items-center justify-center rounded-2xl" style={{ backgroundColor: '#FFD60A', color: '#111' }} aria-label="Virement"><ArrowLeftRight size={22} /></button>
+            </div>
+          </div>
+          {(a.limit ?? 0) > 0 && (a.kind === 'card' || balance < 0) && (
+            <div className="mt-3">
+              <div className="flex justify-between text-[14px]" style={{ color: 'var(--text-secondary)' }}>
+                <span>{a.kind === 'card' ? 'Plafond' : 'Découvert autorisé'}</span>
+                <span className="tabular-nums">{euroShort(a.kind === 'card' ? owed : -balance)} / {euroShort(a.limit!)}</span>
+              </div>
+              <span className="mt-1 block h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-card)' }}>
+                {(() => { const r = (a.kind === 'card' ? owed : -balance) / a.limit!; return <span className="block h-full rounded-full" style={{ width: `${Math.min(100, r * 100)}%`, backgroundColor: r > 1 ? '#FF453A' : r >= 0.8 ? '#FF9F0A' : accent }} />; })()}
+              </span>
+            </div>
+          )}
+          {a.kind === 'card' && pay && (
+            <button type="button" onClick={() => set({ account: pay.id })} className="mt-3 flex w-full items-center gap-2 border-t pt-3 text-left text-[15px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}>
+              <span style={{ color: 'var(--text-secondary)' }}>{a.deferred ? `Prélevée${a.debitDay ? ` le ${a.debitDay === 'last' ? 'dernier jour' : a.debitDay}` : ''} sur` : 'Débite'}</span>
+              <AccountLogo account={pay} size={22} /><span className="font-semibold">{pay.name}</span><ChevronRight size={16} className="ml-auto" style={{ color: 'var(--text-secondary)' }} />
+            </button>
+          )}
+          {adjusting == null ? (
+            <button type="button" onClick={() => setAdjusting(String(a.kind === 'card' ? owed : balance).replace('.', ','))}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[15px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: accent }}>
+              <Scale size={16} /> Ajuster le solde
+            </button>
+          ) : (
+            <div className="mt-3 flex items-center gap-2">
+              <input autoFocus inputMode="decimal" value={adjusting} onChange={e => setAdjusting(e.target.value.replace(/[^\d,.-]/g, ''))}
+                aria-label={a.kind === 'card' ? 'Montant dû réel' : 'Solde réel'} placeholder={a.kind === 'card' ? 'Montant dû réel' : 'Solde réel'}
+                className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[18px] font-semibold tabular-nums outline-none" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }} />
+              <button type="button" onClick={saveAdjust} className="flex h-11 w-11 items-center justify-center rounded-xl text-white" style={{ backgroundColor: accent }} aria-label="Valider le solde"><Check size={20} /></button>
+            </div>
+          )}
+        </div>
+
+        {(up.lines.length > 0 || up.end != null) && (
+          <div>
+            <h3 className="mb-2 px-1 text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>À venir</h3>
+            <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+              {up.lines.map((l, i) => (
+                <button key={l.key} type="button" onClick={() => {
+                  const card = accounts.find(x => `d${x.id}` === l.key);
+                  if (card && card.id !== a.id) set({ account: card.id });
+                }} className="flex w-full items-center gap-3 px-4 py-3 text-left" style={{ borderTop: i ? '1px solid var(--border-subtle)' : 'none' }}>
+                  {l.icon}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>{l.label}</span>
+                    <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>{format(parseISO(l.date), 'd MMMM', { locale: fr })}</span>
+                  </span>
+                  <span className="text-[17px] font-bold tabular-nums" style={{ color: l.amount >= 0 ? '#30D158' : 'var(--text-primary)' }}>{euroShort(l.amount, l.amount > 0)}</span>
+                </button>
+              ))}
+              {up.end != null && (
+                <div className="flex items-center justify-between px-4 py-3" style={{ borderTop: up.lines.length ? '1px solid var(--border-subtle)' : 'none' }}>
+                  <span className="text-[16px] font-semibold" style={{ color: 'var(--text-primary)' }}>Fin du mois prévue</span>
+                  <span className="text-[19px] font-bold tabular-nums" style={{ color: up.end < -(a.limit ?? 0) ? '#FF453A' : up.end < 0 ? '#FF9F0A' : '#30D158' }}>{euroShort(up.end)}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {months.length > 1 && (
+          <div className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <h3 className="mb-1 px-1 text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Évolution</h3>
+            <LineChart points={months} color={accent} />
+            {series.some(p => p.projected) && <p className="mt-1 text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>Pointillés : prévision</p>}
+          </div>
+        )}
+
+        <div>
+          <h3 className="mb-2 px-1 text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Opérations</h3>
+          {histDays.length === 0 && <p className="py-4 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Aucune opération.</p>}
+          <div className="space-y-3">
+            {histDays.slice(0, 30).map(([d, ms]) => (
+              <DayGroup key={d} day={d} ms={ms}>
+                {ms.map((m, i) => <TxRow key={m.id} m={m} first={i === 0} category={categories.find(c => c.id === m.categoryId)} onClick={() => !m.id.startsWith('debit-') && set({ tx: all.find(x => x.id === m.id) ?? m })} />)}
+              </DayGroup>
+            ))}
+          </div>
+        </div>
+      </div>
+    </BottomSheet>
+  );
+}
+
+function NetWorthSheet({ data }: { data: Data }) {
+  const { netWorth, set } = useBudgetUI(useShallow(s => ({ netWorth: s.netWorth, set: s.set })));
+  const accent = useAppStore(s => s.settings.accentColor);
+  const { accounts, ledger, today } = data;
+  const [sel, setSel] = useState<'net' | 'have' | 'owe' | string>('net');
+  const [pick, setPick] = useState(false);
+  const first = accounts.map(a => a.startDate).sort()[0] ?? today;
+  const series = useMemo(() => monthSeries(upTo => {
+    if (sel === 'net' || sel === 'have' || sel === 'owe') { const t = totals(accounts, ledger, upTo); return sel === 'net' ? t.net : sel === 'have' ? t.have : t.owe; }
+    return ledger.balance(sel, upTo);
+  }, first, today, null), [sel, accounts, ledger, today, first]);
+  const label = sel === 'net' ? 'Patrimoine net' : sel === 'have' ? "Ce que j'ai" : sel === 'owe' ? 'Ce que je dois' : accounts.find(a => a.id === sel)?.name ?? '';
+  const pts = series.map(p => ({ key: p.month, label: format(parseISO(`${p.month}-01`), 'MMM', { locale: fr }).replace('.', ''), value: p.value }));
+  return (
+    <BottomSheet open={netWorth} onClose={() => set({ netWorth: false })} z={55} header={<SheetTitle title="Évolution" />}>
+      <div className="space-y-4 px-5 pb-10">
+        <div className="relative rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <div className="mb-1 flex items-center justify-between px-1">
+            <button type="button" onClick={() => setPick(p => !p)} className="flex items-center gap-1 text-[16px] font-semibold" style={{ color: accent }}>{label}<ChevronDown size={16} /></button>
+            <span className="text-[18px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(series[series.length - 1]?.value ?? 0)}</span>
+          </div>
+          {pick && (
+            <div className="absolute left-3 top-11 z-10 w-60 rounded-2xl p-1 shadow-xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+              {[['net', 'Patrimoine net'], ['have', "Ce que j'ai"], ['owe', 'Ce que je dois'], ...accounts.filter(a => !a.hidden).map(a => [a.id, a.name])].map(([k, l]) => (
+                <button key={k} type="button" onClick={() => { setSel(k); setPick(false); }} className="block w-full rounded-xl px-3 py-2.5 text-left text-[15px]"
+                  style={{ color: sel === k ? accent : 'var(--text-primary)', fontWeight: sel === k ? 700 : 400 }}>{l}</button>
+              ))}
+            </div>
+          )}
+          <LineChart points={pts} color={accent} />
+        </div>
+        <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          {[...series].reverse().map((p, i, arr) => {
+            const prev = arr[i + 1]?.value;
+            const diff = prev == null ? null : p.value - prev;
+            return (
+              <button key={p.month} type="button" onClick={() => set({ txList: { title: label, month: p.month, accountId: sel.length > 4 ? sel : undefined } })}
+                className="flex w-full items-center justify-between px-4 py-3.5 text-left" style={{ borderTop: i ? '1px solid var(--border-subtle)' : 'none' }}>
+                <span className="text-[17px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>{monthLabel(p.month)}</span>
+                <span className="text-right">
+                  <span className="block text-[17px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(p.value)}</span>
+                  {diff != null && <span className="block text-[13px] tabular-nums" style={{ color: diff >= 0 ? '#30D158' : '#FF453A' }}>{euroShort(diff, true)}</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </BottomSheet>
+  );
+}
+

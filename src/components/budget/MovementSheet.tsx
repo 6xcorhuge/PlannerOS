@@ -5,7 +5,9 @@ import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { guessCategory, selectCards, selectCategories, selectOpenAdvances, useBudgetStore } from '@/budget/useBudgetStore';
+import { guessCategory, selectCategories, selectOpenAdvances, useBudgetStore } from '@/budget/useBudgetStore';
+import { accountOf, defaultAccount, selectAccounts } from '@/budget/accounts';
+import { AccountLogo } from './parts';
 import type { Movement, MovementType } from '@/budget/types';
 import { iconFor } from '@/budget/icons';
 import { parseAmount } from '@/budget/format';
@@ -28,7 +30,7 @@ export function MovementSheet() {
   })));
   const { vibrateLight, vibrateSuccess } = useHaptics();
   const categories = useMemo(() => selectCategories(items).filter(c => !c.hidden), [items]);
-  const cards = useMemo(() => selectCards(items), [items]);
+  const accounts = useMemo(() => selectAccounts(items).filter(a => !a.hidden), [items]);
   const openAdvances = useMemo(() => selectOpenAdvances(items, editor?.movement?.id), [items, editor]);
   const editing = editor?.movement;
 
@@ -38,7 +40,8 @@ export function MovementSheet() {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [sub, setSub] = useState<string | null>(null);
   const [date, setDate] = useState(toLocalDateStr());
-  const [cardId, setCardId] = useState<string | null>(null);
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const [toAccountId, setToAccountId] = useState<string | null>(null);
   const [fixed, setFixed] = useState(false);
   const [advance, setAdvance] = useState(false);
   const [offBudget, setOffBudget] = useState(false);
@@ -56,7 +59,8 @@ export function MovementSheet() {
     setCategoryId(m?.categoryId ?? null);
     setSub(m?.subcategory ?? null);
     setDate(m?.date ?? toLocalDateStr());
-    setCardId(m?.cardId !== undefined ? m.cardId ?? null : cards[0]?.id ?? null);
+    setAccountId(m && (m.accountId || m.cardId || editor.movement) ? accountOf(m as Movement, accounts) : defaultAccount(accounts)?.id ?? null);
+    setToAccountId(m?.toAccountId ?? null);
     setFixed(!!m?.fixed);
     setAdvance(!!m?.advance);
     setOffBudget(!!m?.offBudget);
@@ -97,7 +101,8 @@ export function MovementSheet() {
     saveMovement({
       id: editing?.id, createdAt: editing?.createdAt, type, amount: value, date,
       categoryId: type === 'transfer' ? null : category!.id, subcategory: type === 'transfer' ? null : sub,
-      title: title.trim() || undefined, cardId: type === 'expense' ? cardId : null,
+      title: title.trim() || undefined, accountId, toAccountId: type === 'transfer' ? toAccountId : null,
+      cardId: type === 'expense' && accounts.find(a => a.id === accountId)?.kind === 'card' ? accountId : null,
       fixed: type !== 'transfer' && fixed, advance: type === 'expense' && advance,
       offBudget: type === 'expense' && !fixed && !advance && offBudget,
       reimburses: type === 'income' && reimburses ? reimburses : undefined,
@@ -107,12 +112,8 @@ export function MovementSheet() {
     close();
   };
 
-  const pill = (active: boolean, onCard = false) => ({
-    backgroundColor: active ? accent : onCard ? 'var(--bg-card)' : 'var(--bg-secondary)', color: active ? '#FFFFFF' : 'var(--text-primary)',
-  });
-
   return (
-    <BottomSheet open={!!editor} onClose={close} z={60} scroll={false}
+    <BottomSheet open={!!editor} onClose={close} z={95} scroll={false}
       header={
         <div className="px-5 pb-2">
           <div className="flex rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -215,21 +216,16 @@ export function MovementSheet() {
                   className="absolute inset-0 w-full min-w-0 opacity-0" aria-label="Date" />
               </span>
             </label>
-            {t === 'expense' && cards.length > 0 && (
+            {accounts.length > 0 && (
               <div className="px-3 pb-2.5">
-                <p className="pb-2 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Payé avec</p>
-                <div className="flex flex-wrap gap-2">
-                {cards.map(card => (
-                  <button key={card.id} type="button" onClick={() => setCardId(card.id)}
-                    className="rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === card.id, true)}>
-                    {card.name}{card.deferred ? ' · différé' : ''}
-                  </button>
-                ))}
-                <button type="button" onClick={() => setCardId(null)}
-                  className="rounded-full px-3 py-1.5 text-[13px] font-medium" style={pill(cardId === null, true)}>
-                  Virement / espèces
-                </button>
-                </div>
+                <p className="pb-2 text-[13px]" style={{ color: 'var(--text-secondary)' }}>{t === 'transfer' ? 'De' : t === 'income' ? 'Sur' : 'Payé avec'}</p>
+                <AccountPicker accounts={t === 'income' ? accounts.filter(a => a.kind !== 'card') : accounts} value={accountId} onChange={setAccountId} accent={accent} />
+                {t === 'transfer' && (
+                  <>
+                    <p className="pb-2 pt-3 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Vers</p>
+                    <AccountPicker accounts={accounts.filter(a => a.id !== accountId)} value={toAccountId} onChange={setToAccountId} accent={accent} />
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -263,6 +259,19 @@ export function MovementSheet() {
         ))}
       </SwipePages>
     </BottomSheet>
+  );
+}
+
+function AccountPicker({ accounts, value, onChange, accent }: { accounts: ReturnType<typeof selectAccounts>; value: string | null; onChange: (v: string) => void; accent: string }) {
+  return (
+    <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+      {accounts.map(a => (
+        <button key={a.id} type="button" onClick={() => onChange(a.id)} className="flex flex-shrink-0 items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3.5 text-[14px] font-semibold"
+          style={{ backgroundColor: value === a.id ? `${accent}26` : 'var(--bg-card)', color: 'var(--text-primary)', outline: value === a.id ? `2px solid ${accent}` : 'none' }}>
+          <AccountLogo account={a} size={26} />{a.name}
+        </button>
+      ))}
+    </div>
   );
 }
 

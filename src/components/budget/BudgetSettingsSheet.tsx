@@ -19,7 +19,7 @@ export function BudgetSettingsSheet({ open, onClose }: { open: boolean; onClose:
   const [view, setView] = useState<View>({ kind: 'home' });
   const close = () => { setView({ kind: 'home' }); onClose(); };
 
-  const title = view.kind === 'home' ? 'Réglages du budget' : view.kind === 'card' ? 'Carte' : 'Catégorie';
+  const title = view.kind === 'home' ? 'Catégories' : view.kind === 'card' ? 'Carte' : 'Catégorie';
   const header = (
     <div className="flex items-center gap-2 px-4 pb-2">
       {view.kind !== 'home' && (
@@ -36,16 +36,7 @@ export function BudgetSettingsSheet({ open, onClose }: { open: boolean; onClose:
       <div className="px-4 pb-10 pt-1">
         {view.kind === 'home' && (
           <div className="space-y-5">
-            <Section label="Mes cartes">
-              {cards.map((card, i) => (
-                <Row key={card.id} first={i === 0} onClick={() => setView({ kind: 'card', card })}
-                  icon={<CreditCard size={18} color={accent} />} label={card.name}
-                  detail={card.deferred ? `Différé · débit ${card.debitDay === 'last' ? 'le dernier jour' : `le ${card.debitDay ?? '?'}`}` : 'Débit immédiat'} />
-              ))}
-              <Row first={cards.length === 0} onClick={() => setView({ kind: 'card', card: { id: generateId(), name: '', deferred: false } })}
-                icon={<Plus size={18} color={accent} />} label="Ajouter une carte" accent={accent} />
-            </Section>
-
+            {/* Les cartes sont maintenant des comptes (Paramètres › Budget › Comptes et cartes) */}
             {(['expense', 'income'] as const).map(kind => (
               <Section key={kind} label={kind === 'expense' ? 'Catégories de dépenses' : 'Catégories de recettes'}>
                 {categories.filter(c => c.kind === kind).map((c, i) => {

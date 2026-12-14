@@ -23,7 +23,39 @@ export interface Movement {
   /** Carte utilisée (id), ou null pour virement / prélèvement / espèces */
   cardId?: string | null;
   source?: 'manual' | 'applepay' | 'bank';
+  /** Compte concerné (dépense, recette, ou compte de départ d'un virement). Absent = compte par défaut */
+  accountId?: string | null;
+  /** Virement : compte d'arrivée */
+  toAccountId?: string | null;
+  /** Ajustement du solde d'un compte (hors budget) : écart signé, en euros */
+  adjustDelta?: number;
+  note?: string;
   createdAt: number;
+}
+
+/** Types de comptes (simples, à la française) */
+export type AccountKind = 'checking' | 'savings' | 'cash' | 'card' | 'invest';
+
+export interface Account {
+  id: string;
+  name: string;
+  kind: AccountKind;
+  /** Banque (id de la liste des banques), absent pour les espèces */
+  bank?: string | null;
+  /** Solde au jour de départ (une carte à débit différé : montant dû, en négatif) */
+  startBalance: number;
+  /** AAAA-MM-JJ : les opérations datées de ce jour et après s'ajoutent au solde de départ */
+  startDate: string;
+  /** Compte courant : découvert autorisé ; carte : plafond */
+  limit?: number | null;
+  /** Carte : débit différé (sinon chaque achat sort tout de suite du compte débité) */
+  deferred?: boolean;
+  /** Carte à débit différé : jour du prélèvement */
+  debitDay?: number | 'last';
+  /** Carte : compte débité */
+  payFrom?: string | null;
+  isDefault?: boolean;
+  hidden?: boolean;
 }
 
 export interface Category {

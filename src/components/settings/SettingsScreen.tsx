@@ -7,9 +7,11 @@ import {
   AlarmClock, Calendar, ListChecks,
   Sparkles, ChevronRight, ChevronLeft, Upload, Download,
   Trash2, Check, Copy, Plus,
-  Clapperboard, Dumbbell, Smartphone,
+  Clapperboard, Dumbbell, Smartphone, Wallet, PieChart, Tags,
 } from 'lucide-react';
 import { TutoLibrary, TUTOS } from './TutoLibrary';
+import { useBudgetStore } from '@/budget/useBudgetStore';
+import { BudgetSettingsHost, type BudgetSettingsWhich } from '@/components/budget/BudgetSettingsHost';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
@@ -150,6 +152,8 @@ export function SettingsScreen() {
 
   const { vibrateLight, vibrateSuccess, vibrateError } = useHaptics();
   const [subPage, setSubPage] = useState<SubPage>(null);
+  const [budgetSheet, setBudgetSheet] = useState<BudgetSettingsWhich>(null);
+  const { budgetSyncing, budgetSyncError } = useBudgetStore(useShallow(s => ({ budgetSyncing: s.syncing, budgetSyncError: s.syncError })));
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmResetStep, setConfirmResetStep] = useState(0);
 
@@ -450,6 +454,21 @@ export function SettingsScreen() {
                   onClick={() => setSubPage('cycle')}
                   isLast
                 />
+              </div>
+            </section>
+
+            {/* Budget */}
+            <section>
+              <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                Budget
+              </h3>
+              <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+                <SettingsRow icon={Wallet} iconBg="#0A84FF" label="Comptes et cartes" onClick={() => setBudgetSheet('accounts')} />
+                <SettingsRow icon={PieChart} iconBg="#FF9F0A" label="Budget du mois" onClick={() => setBudgetSheet('plan')} />
+                <SettingsRow icon={Tags} iconBg="#BF5AF2" label="Catégories" onClick={() => setBudgetSheet('categories')} />
+                <SettingsRow icon={RefreshCw} iconBg="#30D158" label="Synchroniser le budget"
+                  value={budgetSyncing ? '…' : budgetSyncError ? 'Erreur' : undefined}
+                  onClick={() => { if (settings.syncCode) void useBudgetStore.getState().sync(settings.syncCode); else setSubPage('sync'); }} isLast />
               </div>
             </section>
 
@@ -1404,6 +1423,7 @@ export function SettingsScreen() {
           )}
         </div>
       )}
+      <BudgetSettingsHost which={budgetSheet} onClose={() => setBudgetSheet(null)} />
     </div>
   );
 }
