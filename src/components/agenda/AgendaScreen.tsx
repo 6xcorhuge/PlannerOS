@@ -461,6 +461,17 @@ export function AgendaScreen() {
 
   // Position de la barre « maintenant » : juste avant le premier élément qui
   // commence après l'heure actuelle (ou en fin de liste si tout est passé).
+  // Vue minimaliste : une tâche en cours (on est dans son créneau) remplace la barre de l'heure
+  const currentTaskId = useMemo(() => {
+    if (density !== 'minimal' || !isTodaySelectedEarly) return null;
+    const cur = displayItems.find(item => item.type === 'task' && !item.collapsed && (() => {
+      const t = item.task; const s = timeToMinutes(t.startTime!);
+      const done = t.recurrence !== 'none' ? t.completedDates?.includes(selectedDate) : t.completed;
+      return !done && s <= nowMinutes && nowMinutes < s + t.durationMinutes;
+    })());
+    return cur && cur.type === 'task' ? cur.task.id : null;
+  }, [density, displayItems, nowMinutes, selectedDate, isTodaySelectedEarly]);
+
   const nowInsertIndex = useMemo(() => {
     const idx = displayItems.findIndex(item => {
       // Les tâches finies en avance sont déjà faites : la barre passe après elles
@@ -655,12 +666,13 @@ export function AgendaScreen() {
               )}
               {displayItems.map((item, index) => (
                 <Fragment key={item.type === 'task' ? item.task.id : item.type === 'group' ? `group-${item.tasks[0].id}` : `free-${index}`}>
-                  {density === 'minimal' && isTodaySelected && index === nowInsertIndex && (
+                  {density === 'minimal' && isTodaySelected && !currentTaskId && index === nowInsertIndex && (
                     <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
                   )}
                   {item.type === 'task' ? (
                     <TaskCard
                       overlapMinutes={overlapWithPrevious(index)}
+                      isCurrent={item.task.id === currentTaskId}
                       task={item.task}
                       date={selectedDate}
                       density={density}
@@ -699,7 +711,7 @@ export function AgendaScreen() {
                   )}
                 </Fragment>
               ))}
-              {density === 'minimal' && isTodaySelected && nowInsertIndex === displayItems.length && (
+              {density === 'minimal' && isTodaySelected && !currentTaskId && nowInsertIndex === displayItems.length && (
                 <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
               )}
             </div>

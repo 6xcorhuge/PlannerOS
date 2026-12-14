@@ -94,6 +94,9 @@ export interface Celebration {
   id: number;
   title: string;
   aheadMinutes: number;
+  /** Tâche finie en avance (pour proposer de rapprocher la suite) */
+  taskId?: string;
+  date?: string;
 }
 
 export interface SyncStatus {
@@ -289,7 +292,7 @@ export const useAppStore = create<AppState>()(
         plannedEnd.setHours(h ?? 0, (m ?? 0) + task.durationMinutes, 0, 0);
         const aheadMinutes = Math.round((plannedEnd.getTime() - Date.now()) / 60_000);
         if (aheadMinutes >= 5) {
-          set({ celebration: { id: Date.now(), title: task.title, aheadMinutes } });
+          set({ celebration: { id: Date.now(), title: task.title, aheadMinutes, taskId: baseId, date } });
         }
       }
 
