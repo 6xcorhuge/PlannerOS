@@ -261,16 +261,12 @@ export function InboxScreen() {
                               if (openId) { setOpenId(null); return; }
                               handleScheduleTask(task.id);
                             }}
-                            className={`flex flex-shrink-0 items-center justify-center gap-1.5 rounded-full min-h-[40px] ${compact ? 'w-10' : 'px-3.5 py-2'}`}
+                            className="flex w-10 flex-shrink-0 items-center justify-center rounded-full min-h-[40px]"
                             style={{ backgroundColor: `${settings.accentColor}22` }}
                             aria-label="Planifier"
                           >
-                            <Calendar size={compact ? 16 : 14} style={{ color: settings.accentColor }} />
-                            {!compact && (
-                              <span className="text-xs font-semibold" style={{ color: settings.accentColor }}>
-                                Planifier
-                              </span>
-                            )}
+                            {/* Icône seule : plus de place pour le nom de la tâche */}
+                            <Calendar size={16} style={{ color: settings.accentColor }} />
                           </motion.button>
                         )}
                       </div>
