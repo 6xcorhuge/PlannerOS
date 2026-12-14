@@ -14,6 +14,11 @@ import { formatDuration, subtaskDoneCount } from '@/lib/dateUtils';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { cardHeight as heightFor, tintedBg } from './timeline';
 import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
+import { focusSecondsFor, useFocusTotals } from '@/lib/focusLogs';
+
+/** Couleurs du temps réel (lisibles en thème clair et sombre) */
+const FASTER = '#10B981';
+const SLOWER = '#E5484D';
 
 interface TaskCardProps {
   task: TaskItem;
@@ -74,6 +79,14 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
   // Repères pour le rail de la timeline (heure actuelle)
   const tl = startMin === null || task.isAllDay ? {} : { 'data-tl-start': startMin, 'data-tl-end': startMin + task.durationMinutes };
   const showDuration = density !== 'minimal' && !task.isAllDay;
+  // Temps réel (journal Focus) : seulement en vue complète, sur une tâche passée
+  const focusSec = useFocusTotals(st => focusSecondsFor(st.totals, task.id, date));
+  const realMinutes = density === 'complete' && isPast && focusSec > 0 ? Math.max(1, Math.round(focusSec / 60)) : 0;
+  // Comparaison sur les durées affichées (arrondies) : vert plus rapide, rouge plus lent, neutre sinon
+  const shown = (m: number) => formatDuration(m);
+  const realColor = !task.durationMinutes || shown(realMinutes) === shown(task.durationMinutes)
+    ? 'var(--text-secondary)'
+    : realMinutes < task.durationMinutes ? FASTER : SLOWER;
   const showNotes = density === 'complete' && Boolean(task.notes) && !task.isAllDay && task.durationMinutes >= 45;
   const isICS = task.source === 'calendar_ics';
   // Train : la confirmation TGV Max est ouverte (48 h avant le départ) et pas encore faite
@@ -250,7 +263,10 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
               )}
               {showDuration && (
                 <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                  ({formatDuration(task.durationMinutes)})
+                  {/* Vue complète, tâche passée : « prévu — réel » (temps travaillé en mode Focus) */}
+                  {realMinutes > 0 ? (
+                    <>{formatDuration(task.durationMinutes)} — <span className="font-semibold" style={{ color: realColor }}>{formatDuration(realMinutes)}</span></>
+                  ) : <>({formatDuration(task.durationMinutes)})</>}
                 </span>
               )}
               {settings.energyMonitorEnabled && task.energyLevel > 0 && density === 'complete' && (

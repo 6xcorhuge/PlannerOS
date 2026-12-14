@@ -58,6 +58,8 @@ class RoutineDB extends Dexie {
   deletions!: Table<TaskDeletion>;
   /** Séances importées de Hevy */
   workouts!: Table<import('@/sport/hevy').StoredWorkout, string>;
+  /** Journal du temps réellement travaillé en mode Focus */
+  focusLogs!: Table<import('./focusLogs').FocusLog, string>;
 
   constructor() {
     super('RoutineDB');
@@ -76,6 +78,15 @@ class RoutineDB extends Dexie {
       settings: 'id',
       deletions: 'id',
       workouts: 'id, start_time',
+    });
+
+    // Journal Focus (table dédiée, sans toucher au schéma des tâches)
+    this.version(4).stores({
+      tasks: 'id, date, startTime, recurrence, completed, source',
+      settings: 'id',
+      deletions: 'id',
+      workouts: 'id, start_time',
+      focusLogs: 'id, taskId, occurrenceDate, endedAt',
     });
 
     // Horodatage de chaque modification (synchro entre appareils : la plus
