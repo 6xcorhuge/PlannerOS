@@ -138,7 +138,7 @@ export function MemoriesGrid({ memories, accent, onOpen }: { memories: Memory[];
   if (!memories.length) {
     return (
       <p className="rounded-2xl p-4 text-sm leading-relaxed" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
-        Pas encore de photo. Ajoute une photo à ta séance dans Hevy : elle apparaîtra ici et dans le calendrier.
+        Pas encore de photo. Ajoute une photo à une séance (dans Hevy, ou avec « Ajouter une activité ») : elle apparaîtra ici et dans le calendrier.
       </p>
     );
   }

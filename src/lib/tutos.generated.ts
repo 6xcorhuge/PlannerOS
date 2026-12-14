@@ -43,5 +43,13 @@ export const TUTO_VIDEOS: Record<string, { seconds: number; updated: string }> =
   "sous-taches": {
     "seconds": 20,
     "updated": "2026-12-14"
+  },
+  "sport": {
+    "seconds": 26,
+    "updated": "2026-12-14"
+  },
+  "activite": {
+    "seconds": 27,
+    "updated": "2026-12-14"
   }
 };

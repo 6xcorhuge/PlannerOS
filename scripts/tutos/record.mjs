@@ -117,9 +117,10 @@ for (const slug of todo) {
   // Préparation hors caméra
   const prep = await browser.newContext({ viewport: { width: W, height: H }, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
   const pp = await prep.newPage();
-  await pp.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  await pp.route('**/api/**', r => sc.api ? sc.api(r) : r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await pp.goto(BASE); await pp.waitForTimeout(1500);
   await settle(pp, sc.settings);
+  await pp.reload(); await pp.waitForTimeout(1200);
   if (sc.prepare) await sc.prepare(tools(pp));
   const state = await prep.storageState({ indexedDB: true });
   await prep.close();

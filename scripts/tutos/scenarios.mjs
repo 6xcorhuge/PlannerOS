@@ -2,6 +2,14 @@
 // Chaque scénario reçoit { page, say, tap, type, wait, db } (voir record.mjs).
 // Phrases courtes, une idée par sous-titre, toujours au présent et au tutoiement.
 
+import { sportApi } from './sport-demo.mjs';
+import { fileURLToPath } from 'node:url';
+
+const PHOTO = fileURLToPath(new URL('./assets/photo-demo.jpg', import.meta.url));
+const SPORT = { settings: { syncCode: 'TUTODEMOCODE1234567' }, api: sportApi() };
+/** Ouvre l'onglet Sport hors caméra pour charger les séances de démo */
+const loadSport = async ({ page }) => { await tab(page, 'Sport').click(); await page.waitForTimeout(2500); };
+
 const paris = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Paris' }));
 const nowMin = () => { const d = paris(); return d.getHours() * 60 + d.getMinutes(); };
 const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -143,6 +151,49 @@ export const SCENARIOS = {
       await type(page.getByLabel('Nouveau modèle'), 'Sortir le chien');
       await tap(page.getByRole('button', { name: 'Ajouter le modèle' }), 1000);
       await say('Sa fiche s’ouvre : durée, étapes et statistiques.', { pos: 'low', ms: 2600 });
+    },
+  },
+
+  sport: {
+    ...SPORT,
+    prepare: loadSport,
+    run: async ({ page, say, tap, wait }) => {
+      await tap(tab(page, 'Sport'), 1000);
+      await say('L’onglet Sport : ta semaine en un coup d’œil.');
+      await say('Les jours entourés sont ceux prévus dans ton planning.', { ms: 2600 });
+      await tap(page.getByRole('button', { name: 'Semaine précédente' }), 1000);
+      await say('Une séance faite passe au vert, avec sa durée.', { ms: 2600 });
+      await tap(page.getByText('Street workout').first(), 1200);
+      await say('Touche-la pour voir le détail : séries, répétitions, muscles.', { pos: 'low', ms: 3000 });
+      await page.mouse.click(195, 20); await wait(900);
+      await say('Ta flamme compte les semaines où tout est fait.', { ms: 2600 });
+      await tap(page.getByText('0/3').first(), 1200);
+      await tap(page.getByText('Calendrier', { exact: true }), 1000);
+      await say('Chaque semaine complète s’allume. Ne casse pas la chaîne !', { pos: 'low', ms: 3000 });
+    },
+  },
+
+  activite: {
+    ...SPORT,
+    prepare: loadSport,
+    run: async ({ page, say, tap, wait }) => {
+      await tap(tab(page, 'Sport'), 1000);
+      await say('Une séance faite sans montre ? Touche +.');
+      await tap(page.getByRole('button', { name: 'Ajouter une tâche' }), 1000);
+      await say('Choisis le sport, le moment et la durée.', { pos: 'low' });
+      await tap(page.getByRole('button', { name: /^Course$/ }));
+      await tap(page.getByRole('button', { name: '30m', exact: true }));
+      const photos = page.getByText('Photos', { exact: true });
+      await photos.scrollIntoViewIfNeeded(); await wait(500);
+      await say('Ajoute des photos : photothèque ou appareil photo.', { pos: 'low', ms: 2600 });
+      await page.locator('input[type=file]:not([capture])').first().setInputFiles(PHOTO);
+      await wait(1200);
+      await page.getByRole('button', { name: 'Retirer la photo' }).first().scrollIntoViewIfNeeded(); await wait(1200);
+      await tap(page.getByRole('button', { name: 'Ajouter l\'activité' }), 1500);
+      await say('Elle compte dans ta semaine, comme les autres.', { ms: 2400 });
+      await tap(page.getByText('0/3').first().or(page.getByText('1/3').first()), 1200);
+      await tap(page.getByText('Souvenirs', { exact: true }), 1200);
+      await say('Et ta photo rejoint tes Souvenirs, et le calendrier de la flamme.', { pos: 'low', ms: 3000 });
     },
   },
 
