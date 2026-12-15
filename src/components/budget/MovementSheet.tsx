@@ -276,13 +276,38 @@ export function MovementSheet() {
   );
 }
 
+/**
+ * Rangée de comptes qui défile sur le côté : fondu au bord tant qu'il reste des comptes à voir,
+ * et le compte choisi est ramené dans le champ de vision.
+ */
 function AccountPicker({ accounts, value, onChange, accent }: { accounts: ReturnType<typeof selectAccounts>; value: string | null; onChange: (v: string) => void; accent: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const measure = () => {
+    const el = box.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setEdges(e => (e.left === left && e.right === right ? e : { left, right }));
+  };
+  useEffect(() => {
+    const el = box.current;
+    const chip = el?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (el && chip && (chip.offsetLeft < el.scrollLeft || chip.offsetLeft + chip.offsetWidth > el.scrollLeft + el.clientWidth)) {
+      el.scrollLeft = Math.max(0, chip.offsetLeft - 16);
+    }
+    measure();
+  }, [value, accounts.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mask = edges.left && edges.right ? 'linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 32px), transparent 100%)'
+    : edges.right ? 'linear-gradient(90deg, #000 calc(100% - 32px), transparent 100%)'
+    : edges.left ? 'linear-gradient(90deg, transparent 0, #000 24px)' : undefined;
   return (
-    <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+    <div ref={box} onScroll={measure} className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 pb-1"
+      style={{ maskImage: mask, WebkitMaskImage: mask, touchAction: 'pan-x pan-y' }}>
       {accounts.map(a => (
-        <button key={a.id} type="button" onClick={() => onChange(a.id)} className="flex flex-shrink-0 items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3.5 text-[14px] font-semibold"
+        <button key={a.id} type="button" onClick={() => onChange(a.id)} aria-pressed={value === a.id}
+          className="flex max-w-[230px] flex-shrink-0 items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3.5 text-[14px] font-semibold"
           style={{ backgroundColor: value === a.id ? `${accent}26` : 'var(--bg-card)', color: 'var(--text-primary)', outline: value === a.id ? `2px solid ${accent}` : 'none' }}>
-          <AccountLogo account={a} size={26} />{a.name}
+          <AccountLogo account={a} size={26} /><span className="truncate">{a.name}</span>
         </button>
       ))}
     </div>

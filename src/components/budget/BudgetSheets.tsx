@@ -620,7 +620,7 @@ function NetWorthSheet({ data }: { data: Data }) {
             <span className="text-[18px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(series[series.length - 1]?.value ?? 0)}</span>
           </div>
           {pick && (
-            <div className="absolute left-3 top-11 z-10 w-60 rounded-2xl p-1 shadow-xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+            <div className="absolute left-3 top-11 z-10 max-h-72 w-60 overflow-y-auto overscroll-contain rounded-2xl p-1 shadow-xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
               {[['net', 'Patrimoine net'], ['have', "Ce que j'ai"], ['owe', 'Ce que je dois'], ...accounts.filter(a => !a.hidden).map(a => [a.id, a.name])].map(([k, l]) => (
                 <button key={k} type="button" onClick={() => { setSel(k); setPick(false); }} className="block w-full rounded-xl px-3 py-2.5 text-left text-[15px]"
                   style={{ color: sel === k ? accent : 'var(--text-primary)', fontWeight: sel === k ? 700 : 400 }}>{l}</button>

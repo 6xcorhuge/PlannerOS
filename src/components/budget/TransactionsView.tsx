@@ -166,7 +166,7 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
             {trendCat === 'all' ? 'Toutes' : catOf(trendCat)?.name}<ChevronDown size={14} />
           </button>
           {pickOpen && (
-            <div className="absolute right-0 top-9 z-10 max-h-72 w-56 overflow-y-auto rounded-2xl p-1 shadow-xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+            <div className="absolute right-0 top-9 z-10 max-h-72 w-56 overflow-y-auto overscroll-contain rounded-2xl p-1 shadow-xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
               {[{ id: 'all', name: 'Toutes' }, ...cats].map(c => (
                 <button key={c.id} type="button" onClick={() => { setTrendCat(c.id); setPickOpen(false); }}
                   className="block w-full rounded-xl px-3 py-2.5 text-left text-[15px]" style={{ color: trendCat === c.id ? accent : 'var(--text-primary)', fontWeight: trendCat === c.id ? 700 : 400 }}>{c.name}</button>
