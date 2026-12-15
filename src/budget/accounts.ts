@@ -3,7 +3,7 @@
 //   tant que l'utilisateur n'a rien modifié (rien n'est réécrit, les anciennes données restent intactes).
 // - Une carte à débit immédiat : chaque achat sort tout de suite du compte débité.
 // - Une carte à débit différé : les achats s'accumulent (montant dû), puis sont prélevés au jour du débit.
-import { addMonths, format, getDaysInMonth, parseISO } from 'date-fns';
+import { addDays, addMonths, format, getDaysInMonth, parseISO } from 'date-fns';
 import type { Account, AccountKind, Card, MonthPlan, Movement, SyncItem } from './types';
 import type { MonthResult } from './compute';
 
@@ -278,4 +278,29 @@ export function monthlyForecast(a: Account, accounts: Account[], ledger: Ledger,
     const variable = payer === a.id ? variableBudget : deferredCard?.payFrom === a.id ? (k >= 2 ? variableBudget : variableLeftThisMonth) : 0;
     return r2(income - fixed - variable - known);
   };
+}
+
+/**
+ * « Mon solde au matin du <date> était de X » (ou maintenant, si la date est aujourd'hui) : comment l'enregistrer, et le solde qui en découle aujourd'hui.
+ * - date ≤ début du compte : le compte repart de cette date avec ce solde (toutes les opérations depuis
+ *   comptent ; les ajustements précédents de ce compte, faits sans elles, sont retirés) ;
+ * - date après le début : un ajustement daté de ce jour corrige l'écart avec le solde calculé la veille au soir.
+ */
+export function planBalanceAt(a: Account, accounts: Account[], movements: Movement[], date: string, real: number, today: string) {
+  if (date >= today) {
+    // Maintenant : l'écart avec le solde actuel (opérations d'aujourd'hui comprises)
+    const L = buildLedger(accounts, movements, today);
+    const delta = r2(real - L.balance(a.id, today));
+    return { mode: 'adjust' as const, nextAccounts: accounts, removed: [] as string[], delta, date: today, todayBalance: real };
+  }
+  if (date <= a.startDate) {
+    const nextAccounts = accounts.map(x => (x.id === a.id ? { ...x, startDate: date, startBalance: real } : x));
+    const removed = movements.filter(m => m.adjustDelta != null && m.accountId === a.id).map(m => m.id);
+    const kept = movements.filter(m => !removed.includes(m.id));
+    return { mode: 'restart' as const, nextAccounts, removed, delta: 0, date, todayBalance: buildLedger(nextAccounts, kept, today).balance(a.id, today) };
+  }
+  const L = buildLedger(accounts, movements, today);
+  const eve = format(addDays(parseISO(date), -1), 'yyyy-MM-dd');
+  const delta = r2(real - L.balance(a.id, eve));
+  return { mode: 'adjust' as const, nextAccounts: accounts, removed: [] as string[], delta, date, todayBalance: r2(L.balance(a.id, today) + delta) };
 }

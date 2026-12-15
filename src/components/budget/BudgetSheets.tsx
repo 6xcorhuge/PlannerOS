@@ -7,7 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useBudgetStore } from '@/budget/useBudgetStore';
 import { useBudgetUI, useSheetZ, type TxFilter } from '@/budget/useBudgetUI';
-import { accountOf, KIND_LABEL, monthlyForecast, monthSeries, projectAccount, totals, type LedgerEvent } from '@/budget/accounts';
+import { accountOf, KIND_LABEL, monthlyForecast, monthSeries, planBalanceAt, projectAccount, totals, type LedgerEvent } from '@/budget/accounts';
 import { euro, euroShort, parseSigned } from '@/budget/format';
 import { useHaptics } from '@/hooks/useHaptics';
 import type { useBudgetData } from '@/budget/useBudgetData';
@@ -430,9 +430,11 @@ function AccountSheet({ data }: { data: Data }) {
   const accZ = useSheetZ('account');
   const accent = useAppStore(s => s.settings.accentColor);
   const { ledger, accounts, all, categories, today, resNow, planNow } = data;
-  const { openEditor, saveMovement } = useBudgetStore(useShallow(s => ({ openEditor: s.openEditor, saveMovement: s.saveMovement })));
+  const { openEditor, saveMovement, saveAccounts, deleteMovement } = useBudgetStore(useShallow(s => ({ openEditor: s.openEditor, saveMovement: s.saveMovement, saveAccounts: s.saveAccounts, deleteMovement: s.deleteMovement })));
   const { vibrateSuccess } = useHaptics();
   const [adjusting, setAdjusting] = useState<string | null>(null);
+  /** Date du solde saisi : aujourd'hui (maintenant) ou un jour passé (au matin, opérations depuis recalculées) */
+  const [adjustDate, setAdjustDate] = useState('');
   const [scale, setScale] = useState<'month' | 'day'>('month');
   const a = accounts.find(x => x.id === id);
   const proj = useProjection(data, a);
@@ -464,17 +466,22 @@ function AccountSheet({ data }: { data: Data }) {
     for (const e of evs) g.set(e.date, [...(g.get(e.date) ?? []), e]);
     return [...g.entries()];
   }, [a, ledger, today]);
-  const close = () => { setAdjusting(null); set({ account: null }); };
+  const close = () => { setAdjusting(null); setAdjustDate(''); set({ account: null }); };
   if (!a) return <BottomSheet open={false} onClose={close}>{null}</BottomSheet>;
   const owed = a.kind === 'card' ? -Math.min(balance, 0) : 0;
   const pay = a.payFrom ? accounts.find(x => x.id === a.payFrom) : null;
   const adjustValue = adjusting == null ? null : parseSigned(adjusting);
+  const adjustOn = adjustDate && adjustDate < today ? adjustDate : today;
+  const adjustPlan = adjustValue == null ? null : planBalanceAt(a, accounts, all, adjustOn, a.kind === 'card' ? -Math.abs(adjustValue) : adjustValue, today);
   const saveAdjust = () => {
-    if (adjustValue == null) return; // champ vide ou invalide : rien ne change
-    const real = a.kind === 'card' ? -Math.abs(adjustValue) : adjustValue;
-    const delta = Math.round((real - balance) * 100) / 100;
-    if (delta) saveMovement({ type: 'transfer', amount: Math.abs(delta), date: today, categoryId: null, accountId: a.id, adjustDelta: delta, title: 'Ajustement du solde' });
-    vibrateSuccess(); setAdjusting(null);
+    if (!adjustPlan) return; // champ vide ou invalide : rien ne change
+    if (adjustPlan.mode === 'restart') {
+      saveAccounts(adjustPlan.nextAccounts);
+      for (const id of adjustPlan.removed) deleteMovement(id);
+    } else if (adjustPlan.delta) {
+      saveMovement({ type: 'transfer', amount: Math.abs(adjustPlan.delta), date: adjustPlan.date, categoryId: null, accountId: a.id, adjustDelta: adjustPlan.delta, title: 'Ajustement du solde' });
+    }
+    vibrateSuccess(); setAdjusting(null); setAdjustDate('');
   };
   const months = series.map(p => ({ key: `${p.month}${p.projected ? 'p' : ''}`, label: !p.projected && p.month === today.slice(0, 7) ? 'auj.' : format(parseISO(`${p.month}-01`), 'MMM', { locale: fr }).replace('.', ''), value: p.value, projected: p.projected }));
   const chart = scale === 'month' ? months : daily;
@@ -530,9 +537,27 @@ function AccountSheet({ data }: { data: Data }) {
                   onKeyDown={e => { if (e.key === 'Enter') saveAdjust(); if (e.key === 'Escape') setAdjusting(null); }}
                   aria-label={a.kind === 'card' ? 'Montant dû réel' : 'Solde réel'} placeholder={a.kind === 'card' ? 'Montant dû réel' : 'Solde réel'}
                   className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[18px] font-semibold tabular-nums outline-none" style={{ backgroundColor: 'var(--bg-card)', color: adjustValue != null && adjustValue < 0 && a.kind !== 'card' ? '#FF453A' : 'var(--text-primary)' }} />
-                <button type="button" onClick={() => setAdjusting(null)} className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }} aria-label="Annuler"><X size={20} /></button>
+                <button type="button" onClick={() => { setAdjusting(null); setAdjustDate(''); }} className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }} aria-label="Annuler"><X size={20} /></button>
                 <button type="button" onClick={saveAdjust} disabled={adjustValue == null} className="flex h-11 w-11 items-center justify-center rounded-xl text-white disabled:opacity-40" style={{ backgroundColor: accent }} aria-label="Valider le solde"><Check size={20} /></button>
               </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold">
+                <span className="mr-0.5 font-medium" style={{ color: 'var(--text-secondary)' }}>Solde</span>
+                {([['', 'maintenant'], ...(today.slice(8) !== '01' ? [[`${today.slice(0, 8)}01`, `au 1er ${format(parseISO(today), 'MMM', { locale: fr })}`]] : [])] as [string, string][]).map(([v, l]) => (
+                  <button key={l} type="button" onPointerDown={e => e.preventDefault()} onClick={() => setAdjustDate(v)} className="rounded-full px-2.5 py-1.5"
+                    style={{ backgroundColor: adjustDate === v ? accent : 'var(--bg-card)', color: adjustDate === v ? '#fff' : 'var(--text-primary)' }}>{l}</button>
+                ))}
+                <label className="relative rounded-full px-2.5 py-1.5" style={{ backgroundColor: adjustDate && !adjustDate.endsWith('-01') ? accent : 'var(--bg-card)', color: adjustDate && !adjustDate.endsWith('-01') ? '#fff' : 'var(--text-primary)' }}>
+                  {adjustDate && !adjustDate.endsWith('-01') ? `au ${format(parseISO(adjustDate), 'd MMM', { locale: fr })}` : 'autre date'}
+                  <input type="date" value={adjustDate || today} max={today} aria-label="Date du solde" onChange={e => setAdjustDate(e.target.value && e.target.value < today ? e.target.value : '')} className="absolute inset-0 opacity-0" />
+                </label>
+              </div>
+              {adjustDate && adjustPlan && (
+                <p className="mt-1.5 px-1 text-[13px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                  Solde au matin du {format(parseISO(adjustOn), 'd MMMM', { locale: fr })} : les opérations depuis cette date s'ajoutent et se retirent.
+                  Aujourd'hui : <b style={{ color: 'var(--text-primary)' }}>{euroShort(a.kind === 'card' ? -adjustPlan.todayBalance : adjustPlan.todayBalance)}</b>
+                  {adjustPlan.removed.length ? ` · remplace ${adjustPlan.removed.length} ajustement${adjustPlan.removed.length > 1 ? 's' : ''} précédent${adjustPlan.removed.length > 1 ? 's' : ''}` : ''}.
+                </p>
+              )}
               {adjusting.trim() !== '' && adjustValue == null && <p className="mt-1.5 px-1 text-[13px]" style={{ color: '#FF453A' }}>Montant invalide (ex. 1 234,56)</p>}
               {adjustValue != null && adjusting.includes('.') && <p className="mt-1.5 px-1 text-[13px] font-semibold tabular-nums" style={{ color: '#FF9F0A' }}>= {euro(adjustValue)}</p>}
             </div>
