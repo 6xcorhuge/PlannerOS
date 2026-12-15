@@ -15,7 +15,7 @@ import type { Account, Category, Movement } from '@/budget/types';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 import { Donut, LineChart, Seg } from './charts';
 import { splitByCategory } from '@/budget/compute';
-import { AccountLogo, CatIcon, DayGroup, DebitRow, SheetTitle, TxRow, groupByDay, signedAmount } from './parts';
+import { AccountLogo, CatIcon, DayGroup, DebitRow, SheetTitle, SignToggle, TxRow, groupByDay, signedAmount } from './parts';
 import { AccountEditSheet } from './AccountEditSheet';
 
 type Data = ReturnType<typeof useBudgetData>;
@@ -517,10 +517,11 @@ function AccountSheet({ data }: { data: Data }) {
           ) : (
             <div className="mt-3">
               <div className="flex items-center gap-2">
+                {a.kind !== 'card' && <SignToggle value={adjusting} onChange={setAdjusting} />}
                 <input autoFocus inputMode="decimal" value={adjusting} onChange={e => setAdjusting(e.target.value.replace(/[^\d,.\-−\s]/g, ''))}
                   onKeyDown={e => { if (e.key === 'Enter') saveAdjust(); if (e.key === 'Escape') setAdjusting(null); }}
                   aria-label={a.kind === 'card' ? 'Montant dû réel' : 'Solde réel'} placeholder={a.kind === 'card' ? 'Montant dû réel' : 'Solde réel'}
-                  className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[18px] font-semibold tabular-nums outline-none" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }} />
+                  className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[18px] font-semibold tabular-nums outline-none" style={{ backgroundColor: 'var(--bg-card)', color: adjustValue != null && adjustValue < 0 && a.kind !== 'card' ? '#FF453A' : 'var(--text-primary)' }} />
                 <button type="button" onClick={() => setAdjusting(null)} className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }} aria-label="Annuler"><X size={20} /></button>
                 <button type="button" onClick={saveAdjust} disabled={adjustValue == null} className="flex h-11 w-11 items-center justify-center rounded-xl text-white disabled:opacity-40" style={{ backgroundColor: accent }} aria-label="Valider le solde"><Check size={20} /></button>
               </div>

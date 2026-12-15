@@ -12,7 +12,7 @@ import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import type { Account, AccountKind } from '@/budget/types';
 import { BottomSheet } from '@/components/sport/BottomSheet';
-import { AccountLogo } from './parts';
+import { AccountLogo, SignToggle } from './parts';
 
 const KINDS: { kind: AccountKind; hint: string; Icon: typeof Landmark; color: string }[] = [
   { kind: 'checking', hint: 'Compte de dépôt, PayPal, Lydia…', Icon: Landmark, color: '#0A84FF' },
@@ -159,8 +159,9 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
                   {a.kind === 'card' ? 'Montant dû au départ' : 'Solde au départ'}
                 </span>
                 <span className="flex items-center gap-2">
-                  <input inputMode="decimal" value={balance} onChange={e => setBalance(e.target.value.replace(/[^\d,.-]/g, ''))} placeholder="0" aria-label="Solde"
-                    className={`${field} text-[22px] font-bold tabular-nums`} style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+                  {a.kind !== 'card' && <SignToggle value={balance} onChange={setBalance} size={52} />}
+                  <input inputMode="decimal" value={balance} onChange={e => setBalance(e.target.value.replace(a.kind === 'card' ? /[^\d,.\s]/g : /[^\d,.\-−\s]/g, ''))} placeholder="0" aria-label="Solde"
+                    className={`${field} text-[22px] font-bold tabular-nums`} style={{ backgroundColor: 'var(--bg-secondary)', color: balanceValue != null && balanceValue < 0 ? '#FF453A' : 'var(--text-primary)' }} />
                   <span className="text-[20px] font-bold" style={{ color: 'var(--text-secondary)' }}>€</span>
                 </span>
                 <span className="mt-1.5 flex items-center justify-between px-1 text-[14px]" style={{ color: 'var(--text-secondary)' }}>

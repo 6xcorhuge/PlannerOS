@@ -6,7 +6,7 @@ import { fr } from 'date-fns/locale';
 import type { Account, Category, Movement } from '@/budget/types';
 import { bankLogoUrl, bankOf } from '@/budget/banks';
 import { iconFor } from '@/budget/icons';
-import { euro } from '@/budget/format';
+import { euro, isNegativeText, toggleSignText } from '@/budget/format';
 
 const KIND_ICON = { checking: Landmark, savings: PiggyBank, cash: Banknote, card: CreditCard, invest: TrendingUp } as const;
 const KIND_COLOR = { checking: '#0A84FF', savings: '#30D158', cash: '#34C759', card: '#BF5AF2', invest: '#FF9F0A' } as const;
@@ -132,5 +132,22 @@ export function SheetTitle({ title, right }: { title: React.ReactNode; right?: R
       <h2 className="min-w-0 truncate text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>{title}</h2>
       {right}
     </div>
+  );
+}
+
+
+/**
+ * Bouton +/− à côté d'un champ de montant signé : le clavier décimal d'iOS n'a pas de touche « - ».
+ * Le champ garde le focus (le clavier reste ouvert).
+ */
+export function SignToggle({ value, onChange, size = 44 }: { value: string; onChange: (v: string) => void; size?: number }) {
+  const neg = isNegativeText(value);
+  return (
+    <button type="button" aria-label={neg ? 'Montant négatif : passer en positif' : 'Passer en négatif'} aria-pressed={neg}
+      onPointerDown={e => e.preventDefault()} onClick={() => onChange(toggleSignText(value))}
+      className="flex flex-shrink-0 items-center justify-center rounded-xl text-[17px] font-bold tabular-nums"
+      style={{ width: size, height: size, backgroundColor: neg ? '#FF453A26' : 'var(--bg-card)', color: neg ? '#FF453A' : 'var(--text-secondary)' }}>
+      {neg ? '−' : '+'}/{neg ? '+' : '−'}
+    </button>
   );
 }

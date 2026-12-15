@@ -49,3 +49,8 @@ export function parseAmount(v: string): number | null {
 
 /** Montant sans centimes quand ils sont nuls (« 1 200 € », « 12,50 € ») */
 export const euroShort = (n: number, sign = false) => euro(n, sign).replace(/,00 €$/, ' €');
+
+/** Le texte saisi est-il négatif (« -12 », « −12 ») ? */
+export const isNegativeText = (v: string) => /^\s*[-−–]/.test(v);
+/** Inverse le signe d'un montant saisi, sans toucher au reste (« 12,5 » ↔ « -12,5 ») */
+export const toggleSignText = (v: string) => (isNegativeText(v) ? v.replace(/^\s*[-−–]\s*/, '') : `-${v.trimStart()}`);
