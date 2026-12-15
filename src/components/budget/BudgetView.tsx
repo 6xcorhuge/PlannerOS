@@ -17,7 +17,7 @@ import { LateItems } from './LateItems';
 type Data = ReturnType<typeof useBudgetData>;
 
 export function BudgetView({ data, month, accent, onPlan }: { data: Data; month: string; accent: string; onPlan: () => void }) {
-  const { res, plan, categories, list, openAdvances, today, accounts, ledger } = data;
+  const { res, plan, categories, list, openAdvances, today, main, mainProj } = data;
   const ui = useBudgetUI(s => s.set);
   const { vibrateLight } = useHaptics();
   const [showAll, setShowAll] = useState(false);
@@ -40,11 +40,9 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
   }, [list, plan]);
   const catOf = (id: string) => categories.find(c => c.id === id);
 
-  // Alerte de découvert : le compte courant passera sous sa limite
-  const overdraft = res?.overdraftFrom && res.overdraftGap >= 1 && res.overdraftFrom > today ? res.overdraftFrom : null;
-  const checking = accounts.find(a => a.kind === 'checking');
+  // Alerte de découvert : le compte courant (solde réel + à venir) passera sous sa limite
+  const overdraft = isCurrent && mainProj?.overdraftFrom && mainProj.gap >= 1 ? mainProj.overdraftFrom : null;
   const advancesTotal = openAdvances.reduce((a, m) => a + m.amount, 0);
-  void ledger;
 
   const pages = [
     // A — Budget du jour
@@ -107,14 +105,14 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
         </div>
       </div>
 
-      {overdraft && checking && (
-        <button type="button" onClick={() => ui({ account: checking.id })} className="flex w-full items-center gap-3 rounded-2xl p-3.5 text-left"
+      {overdraft && main && (
+        <button type="button" onClick={() => ui({ account: main.id })} className="flex w-full items-center gap-3 rounded-2xl p-3.5 text-left"
           style={{ backgroundColor: '#FF453A1F', border: '1px solid #FF453A55' }}>
           <AlertTriangle size={22} color="#FF453A" />
           <span className="flex-1 text-[16px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Découvert le {format(parseISO(overdraft), 'd MMM', { locale: fr })}
+            {overdraft === today ? 'À découvert' : `Découvert le ${format(parseISO(overdraft), 'd MMM', { locale: fr })}`}
           </span>
-          <span className="text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>−{euroShort(res!.overdraftGap)}</span>
+          <span className="text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>−{euroShort(mainProj!.gap)}</span>
         </button>
       )}
 

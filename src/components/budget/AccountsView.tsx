@@ -22,7 +22,7 @@ export const useHideAmounts = () => {
 };
 
 export function AccountsView({ data, accent }: { data: Data; accent: string }) {
-  const { accounts, ledger, res } = data;
+  const { accounts, ledger, main, mainProj } = data;
   const ui = useBudgetUI(s => s.set);
   const { vibrateLight } = useHaptics();
   const [hide, toggleHide] = useHideAmounts();
@@ -40,7 +40,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
     }
     if (a.kind === 'checking') {
       const d = ledger.nextDebits.filter(x => x.payFrom === a.id).sort((x, y) => x.date.localeCompare(y.date))[0];
-      if (res?.overdraftFrom && res.overdraftGap >= 1 && a.id === accounts.find(x => x.kind === 'checking')?.id) return { label: 'Découvert', amount: -res.overdraftGap, date: res.overdraftFrom, danger: true };
+      if (mainProj?.overdraftFrom && mainProj.gap >= 1 && a.id === main?.id) return { label: 'Découvert', amount: -mainProj.gap, date: mainProj.overdraftFrom, danger: true };
       return d ? { label: d.card.name, amount: -d.amount, date: d.date } : null;
     }
     return null;
@@ -101,14 +101,14 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
                       <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }} className="block w-full text-left">
                         <AccountLogo account={a} size={38} />
                         <span className="mt-2 block truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{a.name}</span>
-                        <span className="block text-[22px] font-bold tabular-nums" style={{ color: b < 0 ? '#FF453A' : 'var(--text-primary)' }}>{money(b)}</span>
+                        <span className="block truncate whitespace-nowrap text-[22px] font-bold tabular-nums" style={{ color: b < 0 ? '#FF453A' : 'var(--text-primary)' }}>{money(b)}</span>
                       </button>
                       {up && (
                         <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }}
-                          className="mt-2 flex w-full items-center justify-between rounded-xl px-2.5 py-1.5"
+                          className="mt-2 block w-full rounded-xl px-2.5 py-1.5 text-left"
                           style={{ backgroundColor: up.danger ? '#FF453A26' : `${accent}1F` }}>
-                          <span className="text-[13px] font-semibold" style={{ color: up.danger ? '#FF453A' : accent }}>{format(parseISO(up.date), 'd MMM', { locale: fr })}</span>
-                          <span className="text-[15px] font-bold tabular-nums" style={{ color: up.danger ? '#FF453A' : 'var(--text-primary)' }}>{hide ? '••' : euroShort(up.amount)}</span>
+                          <span className="block whitespace-nowrap text-[12px] font-semibold" style={{ color: up.danger ? '#FF453A' : accent }}>{up.danger ? 'Découvert le ' : ''}{format(parseISO(up.date), 'd MMM', { locale: fr })}</span>
+                          <span className="block truncate whitespace-nowrap text-[15px] font-bold tabular-nums" style={{ color: up.danger ? '#FF453A' : 'var(--text-primary)' }}>{hide ? '••' : euroShort(up.amount)}</span>
                         </button>
                       )}
                     </div>

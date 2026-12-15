@@ -5,6 +5,7 @@
 // - Une carte à débit différé : les achats s'accumulent (montant dû), puis sont prélevés au jour du débit.
 import { addMonths, format, getDaysInMonth, parseISO } from 'date-fns';
 import type { Account, AccountKind, Card, MonthPlan, Movement, SyncItem } from './types';
+import type { MonthResult } from './compute';
 
 type Items = Record<string, SyncItem>;
 
@@ -52,13 +53,18 @@ export function cardsFromAccounts(accounts: Account[]): Card[] {
   return accounts.filter(a => a.kind === 'card' && !a.hidden).map(a => ({ id: a.id, name: a.name, deferred: !!a.deferred, debitDay: a.debitDay }));
 }
 
-export const defaultAccount = (accounts: Account[]) => accounts.find(a => a.isDefault && !a.hidden) ?? accounts.find(a => a.kind === 'checking') ?? accounts[0] ?? null;
-const mainChecking = (accounts: Account[]) => accounts.find(a => a.kind === 'checking') ?? accounts[0] ?? null;
+export const defaultAccount = (accounts: Account[]) =>
+  accounts.find(a => a.isDefault && !a.hidden) ?? accounts.find(a => a.kind === 'checking' && !a.hidden) ?? accounts.find(a => !a.hidden) ?? null;
+/** Compte courant principal : c'est lui qui reçoit les recettes et paie les fixes du plan */
+export const mainChecking = (accounts: Account[]) =>
+  accounts.find(a => a.kind === 'checking' && !a.hidden) ?? accounts.find(a => a.kind === 'checking') ?? accounts[0] ?? null;
 
 /** Compte d'une opération (les anciennes n'ont qu'une carte, ou rien) */
 export function accountOf(m: Movement, accounts: Account[]): string | null {
   const id = m.accountId ?? (m.type === 'expense' ? m.cardId : null);
   if (id && accounts.some(a => a.id === id)) return id;
+  // Compte supprimé : l'opération n'est rattachée à aucun compte (jamais déplacée sur un autre)
+  if (m.accountId) return null;
   // Avant la v2 : « Virement / espèces » (cardId null) = le compte courant
   if (m.type === 'expense' && m.cardId === null && !m.accountId) return mainChecking(accounts)?.id ?? null;
   return (m.type === 'expense' ? defaultAccount(accounts) : mainChecking(accounts))?.id ?? null;
@@ -70,7 +76,7 @@ const debitDate = (month: string, day: number | 'last') => {
   return `${month}-${String(day === 'last' ? n : Math.min(day, n)).padStart(2, '0')}`;
 };
 
-export interface LedgerEvent { date: string; account: string; delta: number; movement?: Movement; kind: 'movement' | 'debit' | 'adjust' | 'transfer' }
+export interface LedgerEvent { date: string; account: string; delta: number; movement?: Movement; kind: 'movement' | 'debit' | 'adjust' | 'transfer'; /** Prélèvement : la carte concernée */ cardId?: string }
 export interface Ledger {
   events: LedgerEvent[];
   balance: (accountId: string, upTo?: string) => number;
@@ -116,8 +122,8 @@ export function buildLedger(accounts: Account[], movements: Movement[], today: s
         while (i < cardEvents.length && cardEvents[i].date < cut) owed -= cardEvents[i++].delta;
         if (d > today) { if (owed > 0.005) nextDebits.push({ card: c, date: d, amount: r2(owed), payFrom: c.payFrom ?? null }); break; }
         if (owed > 0.005) {
-          events.push({ date: d, account: c.id, delta: owed, kind: 'debit' });
-          if (c.payFrom && byId.has(c.payFrom) && d >= byId.get(c.payFrom)!.startDate) events.push({ date: d, account: c.payFrom, delta: -owed, kind: 'debit' });
+          events.push({ date: d, account: c.id, delta: owed, kind: 'debit', cardId: c.id });
+          if (c.payFrom && byId.has(c.payFrom) && d >= byId.get(c.payFrom)!.startDate) events.push({ date: d, account: c.payFrom, delta: -owed, kind: 'debit', cardId: c.id });
         }
         owed = 0;
       }
@@ -149,11 +155,11 @@ export interface MonthPoint { month: string; value: number; projected: boolean }
 
 /**
  * Solde de fin de mois : les mois passés (réel), le mois en cours (aujourd'hui), puis 3 mois prévus.
- * La prévision du compte courant suit le budget du mois : recettes − fixes − budget variable.
+ * `monthly(mois, k)` donne la variation prévue du mois k (1 = mois prochain).
  */
 export function monthSeries(
   select: (upTo: string) => number, firstDate: string, today: string,
-  forecast?: { endOfThisMonth: number; perMonth: number } | null, past = 12, ahead = 3,
+  forecast?: { endOfThisMonth: number; monthly: (month: string, k: number) => number } | null, past = 12, ahead = 3,
 ): MonthPoint[] {
   const out: MonthPoint[] = [];
   const thisMonth = today.slice(0, 7);
@@ -168,12 +174,93 @@ export function monthSeries(
     let v = forecast.endOfThisMonth;
     for (let k = 0; k <= ahead; k++) {
       const m = format(addMonths(parseISO(`${thisMonth}-01`), k), 'yyyy-MM');
-      if (k > 0) v += forecast.perMonth;
+      if (k > 0) v += forecast.monthly(m, k);
       out.push({ month: m, value: r2(v), projected: true });
     }
   }
   return out;
 }
 
-/** Ce qui va arriver sur un compte d'ici la fin du mois (prévu dans le budget, débits de carte) */
-export interface Upcoming { date: string; label: string; amount: number; kind: 'income' | 'fixed' | 'debit'; categoryId?: string; cardId?: string }
+/** Ce qui va arriver sur un compte (prévu dans le budget, prélèvements de carte) */
+export interface Upcoming { key: string; date: string; label: string; amount: number; kind: 'income' | 'fixed' | 'debit'; categoryId?: string; cardId?: string }
+
+/** Compte qui paie les dépenses courantes (null : carte différée, l'argent part au prélèvement) */
+export function spendingAccount(accounts: Account[]): { payer: string | null; deferredCard: Account | null } {
+  const def = defaultAccount(accounts);
+  if (!def) return { payer: null, deferredCard: null };
+  if (def.kind === 'card') return def.deferred ? { payer: null, deferredCard: def } : { payer: def.payFrom ?? null, deferredCard: null };
+  return { payer: def.id, deferredCard: null };
+}
+
+export interface Projection {
+  /** À venir sur ce compte (prévus du budget, prélèvements) */
+  lines: Upcoming[];
+  /** Solde prévu chaque jour d'aujourd'hui à la fin du mois */
+  points: { date: string; value: number }[];
+  end: number;
+  low: { date: string; amount: number } | null;
+  /** Premier jour sous le découvert autorisé (ou sous 0 sans découvert) */
+  overdraftFrom: string | null;
+  /** Dépassement au point le plus bas */
+  gap: number;
+  /** Le budget du mois en cours est pris en compte (compte courant principal) */
+  withBudget: boolean;
+}
+
+/**
+ * Solde prévu d'un compte jusqu'à la fin du mois, à partir de son solde réel (une seule source : le ledger) :
+ * + recettes et − fixes prévues (compte courant principal), − prélèvements de carte, − budget du jour restant
+ * si ce compte paie les dépenses courantes.
+ */
+export function projectAccount(a: Account, accounts: Account[], ledger: Ledger, res: MonthResult | null, today: string): Projection {
+  const month = today.slice(0, 7);
+  const n = getDaysInMonth(parseISO(`${month}-01`));
+  const inMonth = !!res && res.todayIndex >= 1 && res.todayIndex <= res.daysInMonth;
+  const isMain = mainChecking(accounts)?.id === a.id;
+  const lines: Upcoming[] = [];
+  if (isMain && inMonth) {
+    for (const x of res!.incomes) if (x.status === 'upcoming' || x.status === 'late') lines.push({ key: x.line.id, date: x.date, label: x.line.title ?? '', amount: x.line.amount, kind: 'income', categoryId: x.line.categoryId });
+    for (const x of res!.fixed) if (x.status === 'upcoming' || x.status === 'late') lines.push({ key: x.line.id, date: x.date, label: x.line.title ?? '', amount: -x.line.amount, kind: 'fixed', categoryId: x.line.categoryId });
+  }
+  for (const d of ledger.nextDebits) {
+    if (d.card.id === a.id) lines.push({ key: `d${d.card.id}`, date: d.date, label: 'Prélèvement', amount: -d.amount, kind: 'debit', cardId: d.card.id });
+    else if (d.payFrom === a.id && d.date.slice(0, 7) === month) lines.push({ key: `d${d.card.id}`, date: d.date, label: d.card.name, amount: -d.amount, kind: 'debit', cardId: d.card.id });
+  }
+  lines.sort((x, y) => x.date.localeCompare(y.date));
+  const spends = inMonth && spendingAccount(accounts).payer === a.id;
+  const limit = a.kind === 'card' ? 0 : a.limit ?? 0;
+  let bal = ledger.balance(a.id, today);
+  const points: Projection['points'] = [];
+  let low: Projection['low'] = null;
+  let overdraftFrom: string | null = null;
+  for (let day = Number(today.slice(8, 10)); day <= n; day++) {
+    const ds = `${month}-${String(day).padStart(2, '0')}`;
+    // Les prévus en retard (« c'est passé ? ») comptent aujourd'hui
+    for (const l of lines) if ((l.date < today ? today : l.date) === ds) bal += l.amount;
+    if (spends) bal -= ds === today ? Math.max(res!.leftToday, 0) : res!.dailyBudget;
+    const v = r2(bal);
+    points.push({ date: ds, value: v });
+    if (!low || v < low.amount) low = { date: ds, amount: v };
+    if (!overdraftFrom && a.kind !== 'card' && v < -limit - 0.005) overdraftFrom = ds;
+  }
+  const gap = overdraftFrom && low ? r2(Math.max(0, -(low.amount + limit))) : 0;
+  return { lines, points, end: r2(bal), low, overdraftFrom, gap, withBudget: isMain && inMonth };
+}
+
+/**
+ * Variation prévue d'un mois futur pour le compte courant principal : recettes − fixes du plan (lignes
+ * annuelles seulement leur mois) − budget variable payé depuis ce compte − prélèvements de carte connus.
+ */
+export function monthlyForecast(a: Account, accounts: Account[], ledger: Ledger, plan: MonthPlan, variableBudget: number, variableLeftThisMonth = 0) {
+  const { payer, deferredCard } = spendingAccount(accounts);
+  return (month: string, k: number) => {
+    const mn = Number(month.slice(5, 7));
+    const on = (l: { month?: number }) => !l.month || l.month === mn;
+    const income = plan.incomes.filter(on).reduce((s, l) => s + l.amount, 0);
+    const fixed = plan.fixed.filter(on).reduce((s, l) => s + l.amount, 0);
+    const known = ledger.nextDebits.filter(d => d.payFrom === a.id && d.date.slice(0, 7) === month).reduce((s, d) => s + d.amount, 0);
+    // Carte différée : les dépenses d'un mois partent le mois suivant (le 1er mois, c'est le prélèvement connu)
+    const variable = payer === a.id ? variableBudget : deferredCard?.payFrom === a.id ? (k >= 2 ? variableBudget : variableLeftThisMonth) : 0;
+    return r2(income - fixed - variable - known);
+  };
+}

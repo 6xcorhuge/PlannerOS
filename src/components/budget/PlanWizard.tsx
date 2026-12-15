@@ -1,12 +1,13 @@
-// Préparer le mois : 5 écrans simples (départ, recettes, fixes, budgets, récap).
+// Préparer le mois : 4 écrans simples (recettes, fixes, budgets, récap). Le solde est porté par les comptes.
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronLeft, Lock, LockOpen, Plus, Sparkles, X } from 'lucide-react';
+import { selectAccounts } from '@/budget/accounts';
 import { addMonths, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { selectCards, selectCategories, selectMovements, selectPlan, selectPreviousPlan, useBudgetStore } from '@/budget/useBudgetStore';
-import { computeMonth, monthTotals } from '@/budget/compute';
+import { selectCategories, selectMovements, selectPlan, selectPreviousPlan, useBudgetStore } from '@/budget/useBudgetStore';
+import { monthTotals } from '@/budget/compute';
 import type { Category, MonthPlan, PlanLine } from '@/budget/types';
 import { iconFor } from '@/budget/icons';
 import { euro, parseAmount } from '@/budget/format';
@@ -15,9 +16,9 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 
 type Line = PlanLine & { on: boolean; amountText: string };
-interface Draft { start: string; neg: boolean; gapNote: string; overdraft: string; next: Record<string, string>; pending: Record<string, string>; incomes: Line[]; fixed: Line[]; budgets: Record<string, string>; strict: string[] }
+interface Draft { incomes: Line[]; fixed: Line[]; budgets: Record<string, string>; strict: string[] }
 
-const STEPS = ['Argent de départ', 'Recettes du mois', 'Dépenses fixes', 'Budget par catégorie', 'Récap'];
+const STEPS = ['Recettes du mois', 'Dépenses fixes', 'Budget par catégorie', 'Récap'];
 const txt = (n?: number) => (n ? String(Math.round(n * 100) / 100).replace('.', ',') : '');
 const num = (s: string) => parseAmount(s) ?? 0;
 const e0 = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} €`;
@@ -25,10 +26,9 @@ const toLine = (l: PlanLine, on = true): Line => ({ ...l, on, amountText: txt(l.
 
 export function PlanWizard({ month, open, onClose }: { month: string; open: boolean; onClose: () => void }) {
   const accent = useAppStore(s => s.settings.accentColor);
-  const { items, savePlan } = useBudgetStore(useShallow(s => ({ items: s.items, savePlan: s.savePlan })));
+  const { items, savePlan, saveAccounts } = useBudgetStore(useShallow(s => ({ items: s.items, savePlan: s.savePlan, saveAccounts: s.saveAccounts })));
   const { vibrateLight, vibrateSuccess } = useHaptics();
   const categories = useMemo(() => selectCategories(items), [items]);
-  const cards = useMemo(() => selectCards(items).filter(c => c.deferred), [items]);
   const movements = useMemo(() => selectMovements(items), [items]);
   const prevMonth = format(addMonths(parseISO(`${month}-01`), -1), 'yyyy-MM');
   const last = useMemo(() => monthTotals(movements, prevMonth), [movements, prevMonth]);
@@ -43,15 +43,6 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
 
   const [step, setStep] = useState(0);
   const [d, setD] = useState<Draft | null>(null);
-  const openEditor = useBudgetStore(s => s.openEditor);
-  // Ce que l'app prévoyait sur le compte à la fin du dernier mois préparé (pour le rapprochement)
-  const startHint = useMemo(() => {
-    const prev = selectPreviousPlan(items, month);
-    if (!prev) return null;
-    const r = computeMonth(prev, movements, toLocalDateStr());
-    return r.todayIndex > r.daysInMonth ? r.moneyNow : r.projectedEnd;
-  }, [items, month, movements]);
-
   // Ouverture : on repart du plan de ce mois, sinon du dernier plan, sinon du mois dernier
   useEffect(() => {
     if (!open) return;
@@ -68,9 +59,6 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
       ? base.incomes.map(l => toLine({ ...l, id: current ? l.id : generateId() }))
       : categories.filter(c => c.kind === 'income' && last.byCat[c.id]).map(c => toLine({ id: generateId(), categoryId: c.id, amount: Math.round(last.byCat[c.id]) }));
     setD({
-      start: txt(current ? Math.abs(current.startBalance) : undefined), neg: (current?.startBalance ?? 0) < 0, gapNote: current?.gapNote ?? '', overdraft: txt(base?.overdraft),
-      next: Object.fromEntries(Object.entries(current?.cardOutstanding ?? {}).map(([k, v]) => [k, txt(current?.cardNextDebit?.[k] ?? v)])),
-      pending: Object.fromEntries(Object.entries(current?.cardOutstanding ?? {}).map(([k, v]) => [k, txt(Math.round((v - (current?.cardNextDebit?.[k] ?? v)) * 100) / 100)])),
       incomes, fixed,
       budgets: Object.fromEntries(Object.entries(base?.budgets ?? {}).map(([k, v]) => [k, txt(v)])),
       strict: base?.strict ?? [],
@@ -85,26 +73,25 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
   const fixedTotal = d.fixed.filter(inThisMonth).reduce((a, l) => a + num(l.amountText), 0);
   const variableTotal = Object.values(d.budgets).reduce((a, v) => a + num(v), 0);
   const savings = incomeTotal - fixedTotal - variableTotal;
-  const outstandingOf = (id: string) => num(d.next[id] ?? '') + num(d.pending[id] ?? '');
-  const outstandingTotal = cards.reduce((a, c) => a + outstandingOf(c.id), 0);
-  const startOk = d.start.trim() !== '' && Number.isFinite(Number(d.start.replace(/\s/g, '').replace(',', '.')));
-  const startValue = startOk ? (d.neg ? -1 : 1) * Number(d.start.replace(/\s/g, '').replace(',', '.')) : 0;
   const missingDay = (ls: Line[]) => ls.some(l => l.on && num(l.amountText) > 0 && !l.day);
   const days = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
   const expenseCats = categories.filter(c => c.kind === 'expense' && !c.hidden);
 
   const finish = () => {
+    // Données d'avant la v2 : on fige d'abord les comptes déduits de l'ancien plan (leur solde vient de lui)
+    if (!items['cfg:accounts'] || items['cfg:accounts'].deleted) saveAccounts(selectAccounts(items));
+    const current = selectPlan(items, month);
     const lines = (ls: Line[]) => ls.filter(l => l.on && num(l.amountText) > 0).map(({ on: _on, amountText, ...l }) => ({ ...l, amount: num(amountText), title: l.title?.trim() || undefined }));
     const plan: MonthPlan = {
-      month, startBalance: startValue,
-      startDate: selectPlan(items, month)?.startDate ?? (month === toLocalDateStr().slice(0, 7) ? toLocalDateStr() : `${month}-01`),
-      gapNote: d.gapNote.trim() || undefined,
-      expectedBalance: selectPlan(items, month)?.expectedBalance ?? (startHint ?? undefined),
-      cardOutstanding: Object.fromEntries(cards.filter(c => outstandingOf(c.id) > 0).map(c => [c.id, Math.round(outstandingOf(c.id) * 100) / 100])),
-      cardNextDebit: Object.fromEntries(cards.filter(c => num(d.next[c.id] ?? '') > 0).map(c => [c.id, num(d.next[c.id])])),
+      month,
+      // Anciens champs (solde, cartes, découvert) : conservés tels quels, les comptes les remplacent
+      startBalance: current?.startBalance ?? 0, cardOutstanding: current?.cardOutstanding ?? {},
+      ...(current?.cardNextDebit ? { cardNextDebit: current.cardNextDebit } : {}),
+      ...(current?.overdraft != null ? { overdraft: current.overdraft } : {}),
+      startDate: current?.startDate ?? (month === toLocalDateStr().slice(0, 7) ? toLocalDateStr() : `${month}-01`),
       incomes: lines(d.incomes), fixed: lines(d.fixed),
       budgets: Object.fromEntries(Object.entries(d.budgets).filter(([, v]) => num(v) > 0).map(([k, v]) => [k, num(v)])),
-      strict: d.strict, overdraft: num(d.overdraft) || undefined, validatedAt: Date.now(),
+      strict: d.strict, validatedAt: Date.now(),
     };
     vibrateSuccess();
     savePlan(plan);
@@ -121,60 +108,19 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
     </div>
   );
 
-  const canNext = step === 0 ? startOk : step === 1 ? !missingDay(d.incomes) : step === 2 ? !missingDay(d.fixed) : true;
-  const gap = startOk && startHint != null ? startValue - outstandingTotal - startHint : null;
+  const canNext = step === 0 ? !missingDay(d.incomes) : step === 1 ? !missingDay(d.fixed) : true;
   return (
     <BottomSheet open={open} onClose={onClose} header={header} scroll={false} z={58}>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scroll-touch px-5 pb-4">
         {step === 0 && (
-          <div className="space-y-4">
-            <Field label="Solde de ton compte aujourd'hui" hint="Celui affiché par ta banque. Ce qui a déjà été débité y est compris : pas besoin de le saisir.">
-              <Amount value={d.start} onChange={v => set({ start: v })} neg={d.neg} onToggleSign={() => set({ neg: !d.neg })} />
-            </Field>
-            {cards.map(c => (
-              <div key={c.id} className="space-y-3 rounded-2xl p-3" style={{ border: '1px solid var(--border-subtle)' }}>
-                <p className="px-1 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{c.name} · débit différé</p>
-                <Field label={`Prochain débit (le ${c.debitDay === 'last' ? 'dernier jour du mois' : c.debitDay})`} hint="Le montant que ta banque annonce pour ce jour-là.">
-                  <Amount value={d.next[c.id] ?? ''} onChange={v => set({ next: { ...d.next, [c.id]: v } })} />
-                </Field>
-                <Field label="Opérations en cours" hint="Les achats déjà faits mais débités au débit suivant. Sans ceux d'aujourd'hui : saisis-les dans l'app.">
-                  <Amount value={d.pending[c.id] ?? ''} onChange={v => set({ pending: { ...d.pending, [c.id]: v } })} />
-                </Field>
-              </div>
-            ))}
-            {startOk && (
-              <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Ton argent réel de départ</p>
-                <p className="text-[26px] font-bold tabular-nums" style={{ color: startValue - outstandingTotal < 0 ? '#FF453A' : 'var(--text-primary)' }}>{euro(startValue - outstandingTotal)}</p>
-              </div>
-            )}
-            {gap != null && Math.abs(gap) >= 1 && (
-              <div className="space-y-2 rounded-2xl p-4" style={{ border: '1.5px dashed #FF9F0A' }}>
-                <p className="text-[14px]" style={{ color: 'var(--text-primary)' }}>
-                  L'app prévoyait <b>{euro(startHint!)}</b>, ta banque dit <b>{euro(startValue - outstandingTotal)}</b> : écart de <b style={{ color: '#FF9F0A' }}>{euro(gap, true)}</b>.
-                </p>
-                <input value={d.gapNote} onChange={e => set({ gapNote: e.target.value })} placeholder="D'où vient l'écart ? (facultatif)"
-                  className="w-full rounded-xl px-3 py-2.5 text-[14px] outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-                <button type="button" onClick={() => openEditor({ type: 'expense', prefill: { type: 'expense', date: format(parseISO(`${month}-01`).getTime() - 864e5, 'yyyy-MM-dd') } })}
-                  className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: accent }}>
-                  <Plus size={15} /> Ajouter une dépense oubliée du mois dernier
-                </button>
-              </div>
-            )}
-            <Field label="Découvert autorisé (facultatif)">
-              <Amount value={d.overdraft} onChange={v => set({ overdraft: v })} />
-            </Field>
-          </div>
-        )}
-        {step === 1 && (
           <Lines lines={d.incomes} onChange={incomes => set({ incomes })} categories={categories.filter(c => c.kind === 'income')}
             last={last.byCat} accent={accent} addLabel="Ajouter une recette" dayLabel="Arrive" />
         )}
-        {step === 2 && (
+        {step === 1 && (
           <Lines lines={d.fixed} onChange={fixed => set({ fixed })} categories={categories.filter(c => c.kind === 'expense')}
             accent={accent} addLabel="Ajouter une dépense fixe" dayLabel="Prélevée" checkable annual />
         )}
-        {step === 3 && (
+        {step === 2 && (
           <div className="space-y-3">
             <div className="sticky top-0 z-10 -mx-5 px-5 pb-2 pt-1" style={{ backgroundColor: 'var(--bg-card)' }}>
               <div className="flex items-baseline justify-between rounded-2xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -211,15 +157,14 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
             <p className="pt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>Le cadenas met un plafond strict : alerte dès 80 % du budget.</p>
           </div>
         )}
-        {step === 4 && (
+        {step === 3 && (
           <div className="space-y-4">
             <div className="rounded-2xl p-4 text-center" style={{ backgroundColor: `${accent}1F` }}>
               <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Ton budget par jour</p>
               <p className="text-[40px] font-bold tabular-nums" style={{ color: accent }}>{euro(variableTotal / days)}</p>
             </div>
             <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              <Recap label="Argent de départ" value={startValue - outstandingTotal} />
-              <Recap label="+ Recettes prévues" value={incomeTotal} color="#30D158" />
+              <Recap label="Recettes prévues" value={incomeTotal} color="#30D158" first />
               <Recap label="− Dépenses fixes" value={-fixedTotal} />
               <Recap label="− Budget variable" value={-variableTotal} />
               <Recap label="= Épargne prévue" value={savings} bold color={savings < 0 ? '#FF453A' : '#30D158'} />
@@ -243,37 +188,9 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function Recap({ label, value, color, bold, first }: { label: string; value: number; color?: string; bold?: boolean; first?: boolean }) {
   return (
-    <div>
-      <p className="mb-1.5 px-1 text-[15px] font-medium" style={{ color: 'var(--text-primary)' }}>{label}</p>
-      {children}
-      {hint && <p className="mt-1 px-1 text-xs" style={{ color: 'var(--text-secondary)' }}>{hint}</p>}
-    </div>
-  );
-}
-
-function Amount({ value, onChange, neg, onToggleSign }: { value: string; onChange: (v: string) => void; neg?: boolean; onToggleSign?: () => void }) {
-  return (
-    <div className="flex items-center gap-2 rounded-xl px-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-      {onToggleSign && (
-        <button type="button" onClick={onToggleSign} aria-label={neg ? 'Solde négatif' : 'Solde positif'}
-          className="-ml-1 flex h-8 min-w-[44px] items-center justify-center rounded-lg px-2 text-[15px] font-bold"
-          style={{ backgroundColor: neg ? '#FF453A26' : 'var(--bg-card)', color: neg ? '#FF453A' : 'var(--text-secondary)' }}>
-          {neg ? '−' : '+'}/−
-        </button>
-      )}
-      <input value={value} inputMode="decimal" placeholder="0"
-        onChange={e => onChange(e.target.value.replace(/[^\d,.]/g, ''))}
-        className="min-w-0 flex-1 bg-transparent py-3 text-[18px] font-semibold tabular-nums outline-none" style={{ color: neg ? '#FF453A' : 'var(--text-primary)' }} />
-      <span className="text-[18px] font-semibold" style={{ color: 'var(--text-secondary)' }}>€</span>
-    </div>
-  );
-}
-
-function Recap({ label, value, color, bold }: { label: string; value: number; color?: string; bold?: boolean }) {
-  return (
-    <div className="flex items-baseline justify-between px-4 py-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+    <div className="flex items-baseline justify-between px-4 py-3" style={{ borderTop: first ? 'none' : '1px solid var(--border-subtle)' }}>
       <span className={`text-[15px] ${bold ? 'font-bold' : ''}`} style={{ color: 'var(--text-primary)' }}>{label}</span>
       <span className={`text-[16px] tabular-nums ${bold ? 'font-bold' : 'font-semibold'}`} style={{ color: color ?? 'var(--text-primary)' }}>{euro(value)}</span>
     </div>

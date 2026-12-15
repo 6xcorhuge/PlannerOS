@@ -29,10 +29,14 @@ export function MovementSheet() {
     deleteMovement: s.deleteMovement, rememberMerchant: s.rememberMerchant,
   })));
   const { vibrateLight, vibrateSuccess } = useHaptics();
-  const categories = useMemo(() => selectCategories(items).filter(c => !c.hidden), [items]);
-  const accounts = useMemo(() => selectAccounts(items).filter(a => !a.hidden), [items]);
-  const openAdvances = useMemo(() => selectOpenAdvances(items, editor?.movement?.id), [items, editor]);
   const editing = editor?.movement;
+  // Une catégorie ou un compte masqué reste proposé pour l'opération qu'on modifie (sinon impossible d'enregistrer)
+  const allAccounts = useMemo(() => selectAccounts(items), [items]);
+  const ownAccount = editing ? accountOf(editing, allAccounts) : null;
+  const categories = useMemo(() => selectCategories(items).filter(c => !c.hidden || c.id === editing?.categoryId), [items, editing]);
+  const accounts = useMemo(() => allAccounts.filter(a => !a.hidden || a.id === ownAccount || a.id === editing?.toAccountId), [allAccounts, ownAccount, editing]);
+  const openAdvances = useMemo(() => selectOpenAdvances(items, editor?.movement?.id), [items, editor]);
+  const [confirmDel, setConfirmDel] = useState(false);
 
   const [type, setType] = useState<MovementType>('expense');
   const [amount, setAmount] = useState('');
@@ -59,13 +63,14 @@ export function MovementSheet() {
     setCategoryId(m?.categoryId ?? null);
     setSub(m?.subcategory ?? null);
     setDate(m?.date ?? toLocalDateStr());
-    setAccountId(m && (m.accountId || m.cardId || editor.movement) ? accountOf(m as Movement, accounts) : defaultAccount(accounts)?.id ?? null);
+    setAccountId((m && (m.accountId || m.cardId || editor.movement) ? accountOf(m as Movement, accounts) : null) ?? defaultAccount(accounts)?.id ?? null);
     setToAccountId(m?.toAccountId ?? null);
     setFixed(!!m?.fixed);
     setAdvance(!!m?.advance);
     setOffBudget(!!m?.offBudget);
     setReimburses(m?.reimburses ?? null);
     setTouchedCat(!!m?.categoryId);
+    setConfirmDel(false);
     if (!m) {
       // Le clavier est déjà ouvert (voir primeKeyboard) : le montant le récupère dès qu'il existe
       const grab = () => { if (document.activeElement !== amountRef.current) amountRef.current?.focus({ preventScroll: true }); };
@@ -92,7 +97,10 @@ export function MovementSheet() {
     vibrateLight(); setType(t); setCategoryId(null); setSub(null); setTouchedCat(false);
   };
   const value = parseAmount(amount);
-  const canSave = !!value && (type === 'transfer' || !!category);
+  const badAmount = amount.trim() !== '' && !value;
+  const badTransfer = type === 'transfer' && (!accountId || !toAccountId || accountId === toAccountId);
+  const canSave = !!value && (type === 'transfer' ? !badTransfer : !!category);
+  const pickFrom = (id: string) => { setAccountId(id); if (id === toAccountId) setToAccountId(null); };
   const close = () => openEditor(null);
 
   const submit = () => {
@@ -135,12 +143,13 @@ export function MovementSheet() {
             <span className="text-[34px] font-bold" style={{ color: t === 'income' ? '#30D158' : 'var(--text-primary)' }}>
               {t === 'income' ? '+' : t === 'expense' ? '−' : ''}
             </span>
-            <input ref={t === type ? amountRef : undefined} value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d,.]/g, ''))}
+            <input ref={t === type ? amountRef : undefined} value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d,.\s]/g, ''))}
               inputMode="decimal" placeholder="0,00" aria-label="Montant"
               className="bg-transparent text-center text-[44px] font-bold tabular-nums outline-none"
               style={{ fontSize: 44, width: `${Math.max(4, amount.length) * 0.62 + 0.3}em`, maxWidth: '70vw', color: t === 'income' ? '#30D158' : 'var(--text-primary)' }} />
             <span className="text-[28px] font-bold" style={{ color: 'var(--text-secondary)' }}>€</span>
           </div>
+          {badAmount && <p className="-mt-3 text-center text-[13px]" style={{ color: '#FF453A' }}>Montant invalide (ex. 1 234,56)</p>}
 
           <input value={title} onChange={e => setTitle(e.target.value)}
             placeholder={t === 'transfer' ? 'Ex. Recharge Revolut' : t === 'income' ? 'Ex. Salaire, Vinted…' : 'Ex. Monoprix, Uber Eats… (facultatif)'}
@@ -219,11 +228,12 @@ export function MovementSheet() {
             {accounts.length > 0 && (
               <div className="px-3 pb-2.5">
                 <p className="pb-2 text-[13px]" style={{ color: 'var(--text-secondary)' }}>{t === 'transfer' ? 'De' : t === 'income' ? 'Sur' : 'Payé avec'}</p>
-                <AccountPicker accounts={t === 'income' ? accounts.filter(a => a.kind !== 'card') : accounts} value={accountId} onChange={setAccountId} accent={accent} />
+                <AccountPicker accounts={t === 'income' ? accounts.filter(a => a.kind !== 'card') : accounts} value={accountId} onChange={pickFrom} accent={accent} />
                 {t === 'transfer' && (
                   <>
                     <p className="pb-2 pt-3 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Vers</p>
                     <AccountPicker accounts={accounts.filter(a => a.id !== accountId)} value={toAccountId} onChange={setToAccountId} accent={accent} />
+                    {!toAccountId && <p className="pt-2 text-[13px]" style={{ color: '#FF9F0A' }}>Choisis le compte d'arrivée.</p>}
                   </>
                 )}
               </div>
@@ -249,10 +259,10 @@ export function MovementSheet() {
             <Check size={20} strokeWidth={3} /> {editing ? 'Enregistrer' : 'Ajouter'}
           </button>
           {editing && (
-            <button type="button" onClick={() => { deleteMovement(editing.id); close(); }}
+            <button type="button" onClick={() => { if (!confirmDel) { setConfirmDel(true); return; } deleteMovement(editing.id); close(); }}
               className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
-              style={{ backgroundColor: 'var(--bg-secondary)', color: '#FF453A' }}>
-              <Trash2 size={18} /> Supprimer
+              style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : '#FF453A' }}>
+              <Trash2 size={18} /> {confirmDel ? 'Confirmer la suppression' : 'Supprimer'}
             </button>
           )}
         </div>

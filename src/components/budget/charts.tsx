@@ -15,6 +15,9 @@ export function ArcGauge({ ratio, center, sub, left, right, onClick }: {
   const shown = Math.min(Math.max(ratio, 0), 1);
   const a = (135 + 270 * shown) * (Math.PI / 180);
   const px = 120 + R * Math.cos(a), py = 120 + R * Math.sin(a);
+  const pct = `${Math.round(ratio * 100)}%`;
+  // Au bout de l'arc (≥ 85 %), la pastille tomberait sur le montant de droite : le % passe sous le montant central
+  const pill = shown < 0.85;
   return (
     <button type="button" onClick={onClick} className="block w-full" aria-label={center}>
       <svg viewBox="-16 0 272 228" className="mx-auto block w-full max-w-[320px]">
@@ -23,12 +26,14 @@ export function ArcGauge({ ratio, center, sub, left, right, onClick }: {
         <motion.circle cx="120" cy="120" r={R} fill="none" stroke={color} strokeWidth="14" strokeLinecap="round"
           initial={{ strokeDasharray: `0 ${C}` }} animate={{ strokeDasharray: `${arc * shown} ${C}` }} transition={{ duration: 0.6, ease: 'easeOut' }}
           transform="rotate(135 120 120)" />
-        <g>
-          <circle cx={px} cy={py} r="17" fill="var(--bg-card)" stroke="var(--border-subtle)" />
-          <text x={px} y={py + 4} textAnchor="middle" fontSize="11" fontWeight="600" fill={color}>{Math.round(ratio * 100)}%</text>
-        </g>
+        {pill && (
+          <g>
+            <circle cx={px} cy={py} r="17" fill="var(--bg-card)" stroke="var(--border-subtle)" />
+            <text x={px} y={py + 4} textAnchor="middle" fontSize="11" fontWeight="600" fill={color}>{pct}</text>
+          </g>
+        )}
         <text x="120" y="118" textAnchor="middle" fontSize="30" fontWeight="700" fill={over ? RED : color}>{center}</text>
-        {sub && <text x="120" y="142" textAnchor="middle" fontSize="13" fill="var(--text-secondary)">{sub}</text>}
+        {(sub || !pill) && <text x="120" y="142" textAnchor="middle" fontSize="13" fill="var(--text-secondary)">{[sub, pill ? null : pct].filter(Boolean).join(' · ')}</text>}
         <text x="30" y="208" textAnchor="middle" fontSize="15" fontWeight="700" fill="var(--text-primary)">{left[0]}</text>
         <text x="30" y="223" textAnchor="middle" fontSize="11" fill="var(--text-secondary)">{left[1]}</text>
         <text x="210" y="208" textAnchor="middle" fontSize="15" fontWeight="700" fill="var(--text-primary)">{right[0]}</text>
@@ -136,7 +141,7 @@ export function LineChart({ points, color, height = 170, fill = true, onPick, mo
           fill={p.projected ? 'var(--bg-card)' : color} stroke={color} strokeWidth={p.projected ? 1.5 : 0} />
       ))}
       {points.map((p, i) => (i % every === 0 || i === points.length - 1) && (
-        <text key={`t${p.key}`} x={x(i)} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--text-secondary)">{p.label}</text>
+        <text key={`t${p.key}`} x={i === points.length - 1 && points.length > 1 ? W : x(i)} y={H - 6} textAnchor={i === points.length - 1 && points.length > 1 ? 'end' : 'middle'} fontSize="10" fill="var(--text-secondary)">{p.label}</text>
       ))}
       {s && sel != null && (
         <g>

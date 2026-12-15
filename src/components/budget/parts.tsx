@@ -54,23 +54,26 @@ export const dayLabel = (d: string) =>
 
 export const signedAmount = (m: Movement) => (m.adjustDelta != null ? m.adjustDelta : m.type === 'income' ? m.amount : m.type === 'expense' ? -m.amount : 0);
 
-/** Ligne d'une transaction : icône de catégorie, catégorie + précision, montant, logo du compte */
-export function TxRow({ m, category, account, onClick, first }: { m: Movement; category?: Category | null; account?: Account | null; onClick: () => void; first?: boolean }) {
-  const transfer = m.type === 'transfer' && m.adjustDelta == null;
+/**
+ * Ligne d'une transaction : icône de catégorie, catégorie + précision, montant, logo du compte.
+ * `delta` : effet sur le compte affiché (historique d'un compte) — un virement y est signé (+ reçu, − envoyé).
+ */
+export function TxRow({ m, category, account, onClick, first, delta }: { m: Movement; category?: Category | null; account?: Account | null; onClick: () => void; first?: boolean; delta?: number }) {
   const adjust = m.adjustDelta != null;
-  const name = adjust ? 'Ajustement du solde' : transfer ? 'Virement' : category?.name ?? 'Sans catégorie';
+  const transfer = m.type === 'transfer' && !adjust && delta == null;
+  const name = adjust ? 'Ajustement du solde' : m.type === 'transfer' ? (delta == null ? 'Virement' : delta > 0 ? 'Virement reçu' : 'Virement envoyé') : category?.name ?? 'Sans catégorie';
   const detail = [m.subcategory, m.title && m.title !== name ? m.title : null].filter(Boolean).join(' · ');
-  const v = signedAmount(m);
+  const v = delta ?? signedAmount(m);
   return (
     <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
       style={{ borderTop: first ? 'none' : '1px solid var(--border-subtle)', opacity: m.advance ? 0.65 : 1 }}>
-      <CatIcon category={category} transfer={transfer} adjust={adjust} />
+      <CatIcon category={category} transfer={m.type === 'transfer' && !adjust} adjust={adjust} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>{name}</span>
         {detail && <span className="block truncate text-[13px]" style={{ color: 'var(--text-secondary)' }}>{detail}</span>}
       </span>
       <span className="flex items-center gap-2">
-        <span className="text-[16px] font-semibold tabular-nums" style={{ color: transfer ? 'var(--text-secondary)' : v >= 0 ? '#30D158' : '#FF453A' }}>
+        <span className="whitespace-nowrap text-[16px] font-semibold tabular-nums" style={{ color: transfer ? 'var(--text-secondary)' : v >= 0 ? '#30D158' : '#FF453A' }}>
           {transfer ? euro(m.amount) : euro(v, v > 0)}
         </span>
         {account && <AccountLogo account={account} size={24} />}
@@ -79,10 +82,25 @@ export function TxRow({ m, category, account, onClick, first }: { m: Movement; c
   );
 }
 
-/** Groupe de transactions d'un jour, avec entrées / sorties du jour */
-export function DayGroup({ day, ms, children }: { day: string; ms: Movement[]; children: React.ReactNode }) {
-  const inn = ms.filter(m => m.type === 'income').reduce((a, m) => a + m.amount, 0);
-  const out = ms.filter(m => m.type === 'expense').reduce((a, m) => a + m.amount, 0);
+/** Prélèvement d'une carte à débit différé (historique d'un compte) */
+export function DebitRow({ card, own, delta, first, onClick }: { card?: Account | null; own: boolean; delta: number; first?: boolean; onClick?: () => void }) {
+  return (
+    <button type="button" onClick={onClick} disabled={!onClick} className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
+      style={{ borderTop: first ? 'none' : '1px solid var(--border-subtle)' }}>
+      <AccountLogo account={card} size={40} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>Prélèvement carte</span>
+        <span className="block truncate text-[13px]" style={{ color: 'var(--text-secondary)' }}>{own ? 'Achats du mois réglés' : card?.name ?? 'Carte'}</span>
+      </span>
+      <span className="whitespace-nowrap text-[16px] font-semibold tabular-nums" style={{ color: delta >= 0 ? '#30D158' : '#FF453A' }}>{euro(delta, delta > 0)}</span>
+    </button>
+  );
+}
+
+/** Groupe de transactions d'un jour, avec entrées / sorties du jour (ou les totaux donnés) */
+export function DayGroup({ day, ms, totals, children }: { day: string; ms?: Movement[]; totals?: { inn: number; out: number }; children: React.ReactNode }) {
+  const inn = totals?.inn ?? (ms ?? []).filter(m => m.type === 'income').reduce((a, m) => a + m.amount, 0);
+  const out = totals?.out ?? (ms ?? []).filter(m => m.type === 'expense').reduce((a, m) => a + m.amount, 0);
   return (
     <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)' }} data-day={day}>
       <div className="flex items-center justify-between px-3 py-2" style={{ borderBottom: '1px solid var(--border-subtle)' }}>

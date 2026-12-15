@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { CalendarDays, ChevronDown, ChevronRight } from 'lucide-react';
 import { getDaysInMonth, parseISO, getDay } from 'date-fns';
 import { accountOf } from '@/budget/accounts';
+import { toLocalDateStr } from '@/lib/dateUtils';
 import { useBudgetUI } from '@/budget/useBudgetUI';
 import { euroShort } from '@/budget/format';
 import { useHaptics } from '@/hooks/useHaptics';
@@ -53,15 +54,15 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
             <div className={`grid grid-cols-3 text-center ${calOpen ? 'mt-3 border-t pt-3' : ''}`} style={{ borderColor: 'var(--border-subtle)' }}>
               <button type="button" onClick={() => setFlow(f => (f === 'income' ? null : 'income'))} className="rounded-xl py-1" style={{ backgroundColor: flow === 'income' ? '#30D1581F' : 'transparent' }}>
                 <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Entrées</span>
-                <span className="block text-[19px] font-bold tabular-nums" style={{ color: '#30D158' }}>{euroShort(inn)}</span>
+                <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#30D158' }}>{euroShort(inn)}</span>
               </button>
               <button type="button" onClick={() => setFlow(f => (f === 'expense' ? null : 'expense'))} className="rounded-xl py-1" style={{ backgroundColor: flow === 'expense' ? '#FF453A1F' : 'transparent' }}>
                 <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Sorties</span>
-                <span className="block text-[19px] font-bold tabular-nums" style={{ color: '#FF453A' }}>{euroShort(out)}</span>
+                <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>{euroShort(out)}</span>
               </button>
               <div className="py-1">
                 <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Solde</span>
-                <span className="block text-[19px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(inn - out)}</span>
+                <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(inn - out)}</span>
               </div>
             </div>
           </div>
@@ -82,14 +83,14 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
 function MonthCalendar({ month, list, focus, onPick }: { month: string; list: Movement[]; focus: string | null; onPick: (d: string) => void }) {
   const n = getDaysInMonth(parseISO(`${month}-01`));
   const lead = (getDay(parseISO(`${month}-01`)) + 6) % 7;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toLocalDateStr();
   const sums = new Map<string, { i: number; o: number }>();
   for (const m of list) {
     const s = sums.get(m.date) ?? { i: 0, o: 0 };
     if (m.type === 'income') s.i += m.amount; else if (m.type === 'expense') s.o += m.amount;
     sums.set(m.date, s);
   }
-  const short = (v: number) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : String(Math.round(v)));
+  const short = (v: number) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : v < 1 ? '<1' : String(Math.round(v)));
   return (
     <div>
       <div className="grid grid-cols-7 pb-1 text-center text-[12px] font-semibold" style={{ color: 'var(--text-secondary)' }}>

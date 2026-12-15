@@ -4,8 +4,10 @@ import { Banknote, Check, ChevronLeft, CreditCard, Landmark, PiggyBank, Search, 
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useBudgetStore } from '@/budget/useBudgetStore';
+import { useBudgetUI } from '@/budget/useBudgetUI';
 import { KIND_LABEL, selectAccounts } from '@/budget/accounts';
 import { BANKS } from '@/budget/banks';
+import { parseSigned } from '@/budget/format';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import type { Account, AccountKind } from '@/budget/types';
@@ -44,7 +46,11 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
     } else { setA(null); setStep('kind'); setBalance(''); setLimit(''); }
   }, [open, edit]);
 
-  const num = (v: string) => { const n = Number(v.replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
+  const balanceValue = balance.trim() === '' ? 0 : parseSigned(balance);
+  const limitValue = limit.trim() === '' ? null : parseSigned(limit);
+  const invalid = balanceValue == null || (limit.trim() !== '' && (limitValue == null || limitValue < 0));
+  // Une carte encore prélevée sur ce compte : à changer d'abord (sinon ses prélèvements n'iraient nulle part)
+  const payingCards = a ? accounts.filter(x => !x.hidden && x.payFrom === a.id && x.id !== a.id) : [];
   const pickKind = (kind: AccountKind) => {
     vibrateLight();
     const checking = accounts.find(x => x.kind === 'checking');
@@ -53,9 +59,9 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
     setStep(kind === 'cash' ? 'form' : 'bank');
   };
   const save = () => {
-    if (!a) return;
-    const v = num(balance);
-    const next: Account = { ...a, name: a.name.trim() || KIND_LABEL[a.kind], startBalance: a.kind === 'card' && a.deferred ? -Math.abs(v) : v, limit: limit ? num(limit) : null };
+    if (!a || invalid) return;
+    const v = balanceValue ?? 0;
+    const next: Account = { ...a, name: a.name.trim() || KIND_LABEL[a.kind], startBalance: a.kind === 'card' && a.deferred ? -Math.abs(v) : v, limit: limitValue };
     let list = accounts.some(x => x.id === next.id) ? accounts.map(x => (x.id === next.id ? next : x)) : [...accounts, next];
     if (next.isDefault) list = list.map(x => (x.id === next.id ? x : { ...x, isDefault: false }));
     saveAccounts(list);
@@ -63,9 +69,11 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
     onClose();
   };
   const remove = () => {
-    if (!a) return;
+    if (!a || payingCards.length) return;
     if (!confirmDel) { setConfirmDel(true); return; }
-    saveAccounts(accounts.filter(x => x.id !== a.id).map(x => (x.payFrom === a.id ? { ...x, payFrom: null } : x)));
+    // Le compte est archivé (masqué), jamais effacé : ses opérations restent sur lui et ne changent aucun autre solde
+    saveAccounts(accounts.map(x => (x.id === a.id ? { ...x, hidden: true, isDefault: false } : x)));
+    useBudgetUI.getState().set({ account: null });
     onClose();
   };
   const back = () => setStep(step === 'form' && !edit && a?.kind !== 'cash' ? 'bank' : 'kind');
@@ -157,7 +165,7 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
             {(a.kind === 'checking' || a.kind === 'card') && (
               <label className="block">
                 <span className="mb-1.5 block px-1 text-[14px] font-semibold" style={{ color: 'var(--text-secondary)' }}>{a.kind === 'card' ? 'Plafond' : 'Découvert autorisé'}</span>
-                <input inputMode="decimal" value={limit} onChange={e => setLimit(e.target.value.replace(/[^\d,.]/g, ''))} placeholder="Facultatif" aria-label={a.kind === 'card' ? 'Plafond' : 'Découvert autorisé'}
+                <input inputMode="decimal" value={limit} onChange={e => setLimit(e.target.value.replace(/[^\d,.\s]/g, ''))} placeholder="Facultatif" aria-label={a.kind === 'card' ? 'Plafond' : 'Découvert autorisé'}
                   className={field} style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
               </label>
             )}
@@ -178,7 +186,7 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
                 <div>
                   <span className="mb-1.5 block px-1 text-[14px] font-semibold" style={{ color: 'var(--text-secondary)' }}>Compte débité</span>
                   <div className="flex flex-wrap gap-2">
-                    {accounts.filter(x => x.id !== a.id && x.kind !== 'card').map(x => (
+                    {accounts.filter(x => x.id !== a.id && x.kind !== 'card' && (!x.hidden || x.id === a.payFrom)).map(x => (
                       <button key={x.id} type="button" onClick={() => setA({ ...a, payFrom: x.id })} className="flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3.5 text-[15px] font-semibold"
                         style={{ backgroundColor: a.payFrom === x.id ? `${accent}26` : 'var(--bg-secondary)', color: 'var(--text-primary)', outline: a.payFrom === x.id ? `2px solid ${accent}` : 'none' }}>
                         <AccountLogo account={x} size={26} />{x.name}
@@ -196,14 +204,22 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
               </span>
             </button>
 
-            <button type="button" onClick={save} className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[17px] font-bold text-white" style={{ backgroundColor: accent }}>
+            {invalid && <p className="px-1 text-[14px]" style={{ color: '#FF453A' }}>Montant invalide (ex. 1 234,56)</p>}
+            <button type="button" onClick={save} disabled={invalid} className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[17px] font-bold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>
               <Check size={20} strokeWidth={3} /> {edit ? 'Enregistrer' : 'Ajouter le compte'}
             </button>
             {edit && (
-              <button type="button" onClick={remove} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold"
-                style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : '#FF453A' }}>
-                <Trash2 size={17} /> {confirmDel ? 'Confirmer : les opérations restent' : 'Supprimer le compte'}
-              </button>
+              <>
+                <button type="button" onClick={remove} disabled={payingCards.length > 0} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold disabled:opacity-40"
+                  style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : '#FF453A' }}>
+                  <Trash2 size={17} /> {confirmDel ? 'Confirmer la suppression' : 'Supprimer le compte'}
+                </button>
+                <p className="px-1 text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+                  {payingCards.length
+                    ? `${payingCards.map(c => c.name).join(', ')} est prélevée sur ce compte : change d'abord son compte débité.`
+                    : "Le compte disparaît de la liste ; ses opérations restent dans l'historique et ne changent aucun autre solde."}
+                </p>
+              </>
             )}
           </div>
         )}
