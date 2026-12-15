@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { TutoLibrary, TUTOS } from './TutoLibrary';
 import { useBudgetStore } from '@/budget/useBudgetStore';
+import { BudgetResetRow } from '@/components/budget/BudgetReset';
 import { BudgetSettingsHost, type BudgetSettingsWhich } from '@/components/budget/BudgetSettingsHost';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -468,7 +469,8 @@ export function SettingsScreen() {
                 <SettingsRow icon={Tags} iconBg="#BF5AF2" label="Catégories" onClick={() => setBudgetSheet('categories')} />
                 <SettingsRow icon={RefreshCw} iconBg="#30D158" label="Synchroniser le budget"
                   value={budgetSyncing ? '…' : budgetSyncError ? 'Erreur' : undefined}
-                  onClick={() => { if (settings.syncCode) void useBudgetStore.getState().sync(settings.syncCode); else setSubPage('sync'); }} isLast />
+                  onClick={() => { if (settings.syncCode) void useBudgetStore.getState().sync(settings.syncCode); else setSubPage('sync'); }} />
+                <BudgetResetRow />
               </div>
             </section>
 

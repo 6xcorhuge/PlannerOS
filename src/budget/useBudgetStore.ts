@@ -40,6 +40,12 @@ interface BudgetState extends Persisted {
   savePlan: (plan: MonthPlan) => void;
   rememberMerchant: (title: string, categoryId: string, subcategory?: string | null) => void;
   sync: (code: string) => Promise<void>;
+  /**
+   * Efface tout le budget (opérations, comptes et cartes, plans, catégories, commerçants appris).
+   * Avec la synchro : chaque élément devient « supprimé » (et sera envoyé), pour que les autres
+   * appareils et le serveur s'effacent aussi au lieu de tout renvoyer. Sans synchro : stockage vidé.
+   */
+  resetAll: (synced: boolean) => void;
 }
 
 const persist = (s: Pick<BudgetState, 'items' | 'dirty' | 'lastSync'>) => save({ items: s.items, dirty: s.dirty, lastSync: s.lastSync });
@@ -86,6 +92,19 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
     get().put('cfg:merchants', map);
   },
 
+  resetAll: (synced) => {
+    const now = Date.now();
+    const keys = Object.keys(get().items);
+    const items: Items = synced ? Object.fromEntries(keys.map(k => [k, { updatedAt: now, deleted: true }])) : {};
+    const dirty = synced ? keys : [];
+    const lastSync = synced ? get().lastSync : null;
+    set({ items, dirty, lastSync, editor: null, syncError: null });
+    persist({ items, dirty, lastSync });
+    try {
+      for (const k of Object.keys(localStorage)) if (UI_KEYS.test(k)) localStorage.removeItem(k);
+    } catch { /* stockage indisponible */ }
+  },
+
   sync: async (code) => {
     if (get().syncing) return;
     set({ syncing: true });
@@ -115,6 +134,9 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
     }
   },
 }));
+
+/** Préférences d'affichage du Budget gardées à part (vue, replis, calendrier, assistant déjà ouvert…) */
+const UI_KEYS = /^planneros:budget-(wizard:|view$|folded$|cal-open$|hide-amounts$)/;
 
 export function merchantKey(title: string) {
   return title.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 40);

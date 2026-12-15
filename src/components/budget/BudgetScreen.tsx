@@ -45,8 +45,9 @@ export function BudgetScreen() {
   useEffect(() => {
     if (month !== thisMonth || data.plan) return;
     const k = `planneros:budget-wizard:${thisMonth}`;
-    try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }
-    const t = setTimeout(() => setWizardOpen(true), 500);
+    try { if (localStorage.getItem(k)) return; } catch { return; }
+    // Le repère « déjà proposé » n'est posé qu'à l'ouverture réelle (sinon un effet annulé l'empêchait de s'ouvrir)
+    const t = setTimeout(() => { try { localStorage.setItem(k, '1'); } catch { /* */ } setWizardOpen(true); }, 500);
     return () => clearTimeout(t);
   }, [month, thisMonth, data.plan]);
 
