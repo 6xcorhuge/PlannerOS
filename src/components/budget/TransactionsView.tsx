@@ -174,7 +174,7 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
             </div>
           )}
         </div>
-        <LineChart points={trend} color={color} fill={false}
+        <LineChart points={trend} color={color} fill={false} markKey={month === toLocalDateStr().slice(0, 7) ? String(Number(toLocalDateStr().slice(8, 10))) : undefined}
           onPick={p => ui({ txList: { title: `Le ${Number(p.key)}`, month, date: `${month}-${p.key.padStart(2, '0')}`, type: kind } })} />
         <p className="mt-1 text-center text-[15px] font-semibold tabular-nums" style={{ color }}>{kind === 'expense' ? 'Toutes les sorties' : 'Recettes'} : {euroShort(total)}{advances > 0 ? ` · dont avances ${euroShort(advances)}` : ''}</p>
       </div>

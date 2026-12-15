@@ -37,7 +37,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
 
   // Catégories : le budget se compare au variable ; fixes et hors budget s'affichent à part
   const rows = useMemo(() => Object.entries(splitByCategory(list, plan?.budgets, plan?.strict)).map(([id, c]) => ({ id, ...c }))
-    .sort((a, b) => b.spent - a.spent || b.budget - a.budget), [list, plan]);
+    .sort((a, b) => b.spent + b.advance - a.spent - a.advance || b.budget - a.budget), [list, plan]);
   const catOf = (id: string) => categories.find(c => c.id === id);
 
   // Alerte de découvert : le compte courant (solde réel + à venir) passera sous sa limite
@@ -57,7 +57,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
       ) : (
         <ArcGauge ratio={res.dailyBudget > 0 ? res.spentToday / res.dailyBudget : res.spentToday > 0 ? 2 : 0}
           center={euroShort(Math.abs(res.leftToday))} sub={res.leftToday < 0 ? 'Dépassé aujourd’hui' : 'Reste aujourd’hui'}
-          left={[euroShort(res.spentToday), 'Dépensé']} right={[euroShort(res.dailyBudget), 'Budget du jour']}
+          left={[euroShort(res.spentToday), "Dépensé aujourd'hui"]} right={[euroShort(res.dailyBudget), 'Budget du jour']}
           onClick={() => { vibrateLight(); ui({ today: true }); }} />
       )}
     </div>,
@@ -67,7 +67,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
         <ArcGauge ratio={monthBudget > 0 ? monthSpent / monthBudget : 0}
           center={euroShort(Math.abs(monthBudget - monthSpent))}
           sub={monthOver ? 'Dépassé' : inMonth ? `≈ ${euroShort(Math.max(0, (monthBudget - monthSpent) / Math.max(1, res.daysInMonth - res.todayIndex + 1)))}/jour` : 'Reste'}
-          left={[euroShort(monthSpent), 'Dépensé']} right={[euroShort(monthBudget), period ? `Du ${startDay} au ${res.daysInMonth}` : 'Budget du mois']}
+          left={[euroShort(monthSpent), 'Dépensé ce mois']} right={[euroShort(monthBudget), period ? `Du ${startDay} au ${res.daysInMonth}` : 'Budget du mois']}
           onClick={() => { vibrateLight(); ui({ monthInfo: month }); }} />
       )}
       {res && (res.fixedSpent > 0 || res.offBudgetSpent > 0 || res.fixed.length > 0) && (
@@ -146,7 +146,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
       {res && <LateItems items={res.late} categories={categories} />}
 
       {advancesTotal > 0 && isCurrent && (
-        <button type="button" onClick={() => ui({ txList: { title: 'Avances à me faire rembourser', month, advance: true } })}
+        <button type="button" onClick={() => ui({ txList: { title: 'Avances à récupérer', month, advance: true } })}
           className="flex w-full items-center gap-3 rounded-2xl p-3.5 text-left" style={{ backgroundColor: 'var(--bg-card)' }}>
           <span className="flex h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: '#FF9F0A' }}><HandCoins size={20} color="#fff" /></span>
           <span className="flex-1 text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>Avances à récupérer</span>
@@ -156,11 +156,11 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
 
       {rows.length > 0 ? (
         <div className="rounded-2xl p-1.5" style={{ backgroundColor: 'var(--bg-card)' }}>
-          {rows.filter(r => showAll || r.spent > 0).map(r => {
+          {rows.filter(r => showAll || r.spent > 0 || r.advance > 0).map(r => {
             const c = catOf(r.id);
             const ratio = r.budget > 0 ? r.variable / r.budget : 0;
             const color = r.budget > 0 && ratio > 1 ? '#FF453A' : r.budget > 0 && ratio >= 0.8 ? '#FF9F0A' : c?.color ?? '#8E8E93';
-            const extra = [r.fixed > 0 && `${euroShort(r.fixed)} fixe`, r.offBudget > 0 && `${euroShort(r.offBudget)} hors budget`].filter(Boolean) as string[];
+            const extra = [r.fixed > 0 && `${euroShort(r.fixed)} fixe`, r.offBudget > 0 && `${euroShort(r.offBudget)} hors budget`, r.advance > 0 && `${euroShort(r.advance)} d'avance${r.advance > 1 ? 's' : ''}`].filter(Boolean) as string[];
             const main = r.budget > 0 ? r.variable : r.spent;
             return (
               <button key={r.id} type="button" onClick={() => { vibrateLight(); ui({ category: { id: r.id, month } }); }}
@@ -189,7 +189,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
               </button>
             );
           })}
-          {rows.some(r => r.spent === 0) && (
+          {rows.some(r => r.spent === 0 && r.advance === 0) && (
             <button type="button" onClick={() => setShowAll(v => !v)} className="flex w-full items-center justify-center gap-1 py-2 text-[14px] font-semibold" style={{ color: accent }}>
               {showAll ? 'Masquer les catégories sans dépense' : `+ ${rows.filter(r => r.spent === 0).length} catégories`}
               <ChevronDown size={15} style={{ transform: showAll ? 'rotate(180deg)' : 'none' }} />

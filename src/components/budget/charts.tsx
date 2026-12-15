@@ -1,5 +1,5 @@
 // Graphiques du budget, dessinés en SVG : jauge en arc, anneau, courbe.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { euro } from '@/budget/format';
 
@@ -95,10 +95,16 @@ export function Donut({ slices, size = 180, thickness = 30, onPick, labels = tru
 export interface LinePoint { label: string; value: number; projected?: boolean; key: string }
 
 /** Courbe : trait plein pour le réel, pointillés pour la prévision ; toucher un point = bulle avec la valeur */
-export function LineChart({ points, color, height = 170, fill = true, onPick, money = true }: {
-  points: LinePoint[]; color: string; height?: number; fill?: boolean; onPick?: (p: LinePoint) => void; money?: boolean;
+/**
+ * Courbe : toucher ou glisser le doigt affiche la valeur du point le plus proche (bulle) ; toucher à nouveau
+ * le point choisi l'ouvre (onPick), sauf s'il vaut 0. `markKey` : repère vertical (« auj. »), toujours étiqueté.
+ * `forceLabels` : étiquettes à toujours afficher (ex. changement de mois).
+ */
+export function LineChart({ points, color, height = 170, fill = true, onPick, money = true, markKey, forceLabels }: {
+  points: LinePoint[]; color: string; height?: number; fill?: boolean; onPick?: (p: LinePoint) => void; money?: boolean; markKey?: string; forceLabels?: string[];
 }) {
   const [sel, setSel] = useState<number | null>(null);
+  const drag = useRef<{ start: number | null; moved: boolean } | null>(null);
   if (!points.length) return null;
   const W = 340, H = height, L = 40, B = 22, T = 30;
   const vals = points.map(p => p.value);
@@ -117,14 +123,34 @@ export function LineChart({ points, color, height = 170, fill = true, onPick, mo
   const every = Math.max(1, Math.ceil(points.length / 6));
   const fmt = (v: number) => (Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : String(Math.round(v)));
   const s = sel != null ? points[sel] : null;
+  const nearest = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W;
+    let best = 0; for (let i = 1; i < points.length; i++) if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i;
+    return best;
+  };
+  const bubble = s ? `${s.label ? `${/^\d+$/.test(s.label) ? `Le ${Number(s.label)}` : s.label} · ` : ''}${money ? euro(s.value) : s.value}${s.projected ? ' · prévu' : ''}` : '';
+  const bw = Math.min(W, 14 + bubble.length * 6.6);
+  const markIndex = markKey ? points.findIndex(p => p.key === markKey) : -1;
+  // Étiquettes : une sur `every`, la dernière, et celles imposées (repère, changements de mois), sans chevauchement
+  const forced = new Set(points.map((p, i) => (i === markIndex || forceLabels?.includes(p.key) ? i : -1)).filter(i => i >= 0));
+  const labelIdx: number[] = [];
+  for (const i of [...forced].sort((a, b) => a - b)) labelIdx.push(i);
+  points.forEach((_, i) => {
+    if (forced.has(i) || !(i % every === 0 || i === points.length - 1)) return;
+    if (labelIdx.every(j => Math.abs(x(j) - x(i)) > 30)) labelIdx.push(i);
+  });
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" onClick={e => {
-      const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-      const px = ((e.clientX - r.left) / r.width) * W;
-      let best = 0; for (let i = 1; i < points.length; i++) if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i;
-      setSel(best === sel ? null : best);
-      if (best === sel) onPick?.(points[best]);
-    }}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" data-own-swipe style={{ touchAction: 'pan-y' }}
+      onPointerDown={e => { const i = nearest(e); drag.current = { start: sel, moved: false }; setSel(i); }}
+      onPointerMove={e => { if (!drag.current) return; const i = nearest(e); if (i !== sel) { drag.current.moved = true; setSel(i); } }}
+      onPointerUp={e => {
+        const d = drag.current; drag.current = null;
+        const i = nearest(e);
+        // Second toucher sur le même point, sans glisser : ouvrir (rien à ouvrir pour un point à 0)
+        if (d && !d.moved && d.start === i && onPick && points[i].value !== 0) onPick(points[i]);
+      }}
+      onPointerCancel={() => { drag.current = null; }}>
       {ticks.map(v => (
         <g key={v}>
           <line x1={L} x2={W} y1={y(v)} y2={y(v)} stroke={v === 0 ? 'var(--text-secondary)' : color} strokeOpacity={v === 0 ? 0.35 : 0.25} strokeDasharray={v === 0 ? undefined : '4 4'} />
@@ -140,16 +166,15 @@ export function LineChart({ points, color, height = 170, fill = true, onPick, mo
         <circle key={p.key} cx={x(i)} cy={y(p.value)} r={sel === i ? 5 : points.length > 20 ? 2.5 : 3.5}
           fill={p.projected ? 'var(--bg-card)' : color} stroke={color} strokeWidth={p.projected ? 1.5 : 0} />
       ))}
-      {points.map((p, i) => (i % every === 0 || i === points.length - 1) && (
-        <text key={`t${p.key}`} x={i === points.length - 1 && points.length > 1 ? W : x(i)} y={H - 6} textAnchor={i === points.length - 1 && points.length > 1 ? 'end' : 'middle'} fontSize="10" fill="var(--text-secondary)">{p.label}</text>
-      ))}
+      {markIndex >= 0 && <line x1={x(markIndex)} x2={x(markIndex)} y1={T - 6} y2={H - B} stroke="var(--text-secondary)" strokeOpacity="0.5" strokeDasharray="2 3" />}
+      {labelIdx.map(i => { const p = points[i]; const last = i === points.length - 1 && points.length > 1; return (
+        <text key={`t${p.key}`} x={last ? W : x(i)} y={H - 6} textAnchor={last ? 'end' : 'middle'} fontSize="10" fontWeight={i === markIndex ? 700 : 400} fill={i === markIndex ? 'var(--text-primary)' : 'var(--text-secondary)'}>{p.label}</text>
+      ); })}
       {s && sel != null && (
         <g>
           <line x1={x(sel)} x2={x(sel)} y1={y(s.value)} y2={H - B} stroke={color} strokeDasharray="3 3" />
-          <rect x={Math.min(W - 92, Math.max(0, x(sel) - 46))} y={Math.max(0, y(s.value) - 30)} width="92" height="22" rx="7" fill={color} />
-          <text x={Math.min(W - 46, Math.max(46, x(sel)))} y={Math.max(0, y(s.value) - 30) + 15} textAnchor="middle" fontSize="12" fontWeight="700" fill="#111">
-            {money ? euro(s.value) : s.value}{s.projected ? ' · prévu' : ''}
-          </text>
+          <rect x={Math.min(W - bw, Math.max(0, x(sel) - bw / 2))} y={Math.max(0, y(s.value) - 30)} width={bw} height="22" rx="7" fill={color} />
+          <text x={Math.min(W - bw / 2, Math.max(bw / 2, x(sel)))} y={Math.max(0, y(s.value) - 30) + 15} textAnchor="middle" fontSize="12" fontWeight="700" fill="#111">{bubble}</text>
         </g>
       )}
     </svg>

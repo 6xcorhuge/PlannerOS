@@ -17,20 +17,21 @@ export interface PlannedState { line: PlanLine; date: string; status: PlannedSta
 
 export interface DayPoint { date: string; money: number; projected: boolean }
 
-export interface CategorySpend { spent: number; variable: number; fixed: number; offBudget: number; budget: number; strict: boolean }
+export interface CategorySpend { spent: number; variable: number; fixed: number; offBudget: number; budget: number; strict: boolean; /** Avances (à se faire rembourser) : hors « spent » */ advance: number }
 
 /** Répartition des dépenses d'une liste par catégorie (avances exclues) : variable / fixe / hors budget */
 export function splitByCategory(ms: Movement[], budgets: Record<string, number> = {}, strict: string[] = []): Record<string, CategorySpend> {
   const out: Record<string, CategorySpend> = {};
-  const get = (id: string) => (out[id] ??= { spent: 0, variable: 0, fixed: 0, offBudget: 0, budget: budgets[id] || 0, strict: strict.includes(id) });
+  const get = (id: string) => (out[id] ??= { spent: 0, variable: 0, fixed: 0, offBudget: 0, budget: budgets[id] || 0, strict: strict.includes(id), advance: 0 });
   for (const id of Object.keys(budgets)) get(id);
   for (const m of ms) {
-    if (m.type !== 'expense' || m.advance || !m.categoryId) continue;
+    if (m.type !== 'expense' || !m.categoryId) continue;
+    if (m.advance) { get(m.categoryId).advance += m.amount; continue; }
     const c = get(m.categoryId);
     c.spent += m.amount;
     if (m.fixed) c.fixed += m.amount; else if (m.offBudget) c.offBudget += m.amount; else c.variable += m.amount;
   }
-  for (const c of Object.values(out)) { c.spent = r2(c.spent); c.variable = r2(c.variable); c.fixed = r2(c.fixed); c.offBudget = r2(c.offBudget); }
+  for (const c of Object.values(out)) { c.spent = r2(c.spent); c.variable = r2(c.variable); c.fixed = r2(c.fixed); c.offBudget = r2(c.offBudget); c.advance = r2(c.advance); }
   return out;
 }
 

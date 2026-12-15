@@ -111,7 +111,7 @@ function MonthInfoSheet({ data, onPlan }: { data: Data; onPlan: () => void }) {
         <div className="overflow-hidden rounded-2xl [&>button:first-child]:border-t-0" style={{ backgroundColor: 'var(--bg-secondary)' }}>
           {row('Dépenses fixes', euroShort(res.fixedSpent), () => set({ fixed: monthInfo }), undefined, `${euroShort(res.fixedUpcoming)} encore à venir`)}
           {res.offBudgetSpent > 0 && row('Hors budget du jour', euroShort(res.offBudgetSpent), () => set({ txList: { title: 'Hors budget du jour', month: monthInfo!, offBudget: true } }), '#FF9F0A', 'Pris sur l’épargne du mois, pas sur le budget du jour')}
-          {openAdvances.length > 0 && row('Avances en attente', euroShort(openAdvances.reduce((a, m) => a + m.amount, 0)), () => set({ txList: { title: 'Avances à me faire rembourser', month: monthInfo!, advance: true } }), '#FF9F0A', 'Hors budget, à te faire rembourser')}
+          {openAdvances.length > 0 && row('Avances en attente', euroShort(openAdvances.reduce((a, m) => a + m.amount, 0)), () => set({ txList: { title: 'Avances à récupérer', month: monthInfo!, advance: true } }), '#FF9F0A', 'Hors budget, à te faire rembourser')}
         </div>
         <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
           <div className="grid grid-cols-2 gap-3">
@@ -208,7 +208,8 @@ function CategorySheet({ data }: { data: Data }) {
   const [unit, setUnit] = useState<'pct' | 'eur'>('pct');
   const c = categories.find(x => x.id === category?.id);
   const month = category?.month ?? '';
-  const ms = useMemo(() => all.filter(m => m.categoryId === category?.id && m.date.startsWith(month) && !m.advance), [all, category, month]);
+  // Même périmètre que la liste et les Stats : avances comprises (signalées à part, hors budget)
+  const ms = useMemo(() => all.filter(m => m.type === 'expense' && m.categoryId === category?.id && m.date.startsWith(month)), [all, category, month]);
   const total = ms.reduce((a, m) => a + m.amount, 0);
   const subs = useMemo(() => {
     const g = new Map<string, { v: number; n: number }>();
@@ -217,7 +218,7 @@ function CategorySheet({ data }: { data: Data }) {
   }, [ms]);
   const shade = (i: number) => (c ? `${c.color}${['', 'CC', '99', '77', '55', '44'][i % 6]}` : '#8E8E93');
   const budget = plan?.budgets[category?.id ?? ''] ?? 0;
-  const parts = splitByCategory(ms)[category?.id ?? ''] ?? { variable: 0, fixed: 0, offBudget: 0 };
+  const parts = splitByCategory(ms)[category?.id ?? ''] ?? { variable: 0, fixed: 0, offBudget: 0, advance: 0 };
   const open = (sub?: string) => set({ txList: { title: sub ?? c?.name ?? '', month, categoryId: category!.id, subcategory: sub === 'Sans précision' ? null : sub } });
   return (
     <BottomSheet open={!!category} onClose={() => set({ category: null })} z={catZ}
@@ -225,7 +226,7 @@ function CategorySheet({ data }: { data: Data }) {
         right={<button type="button" onClick={() => open()} className="flex h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} aria-label="Toutes les transactions"><List size={18} /></button>} />}>
       <div className="space-y-4 px-5 pb-10">
         <p className="text-[15px] first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>{month && monthLabel(month)}</p>
-        {(budget > 0 || parts.fixed > 0 || parts.offBudget > 0) && (
+        {(budget > 0 || parts.fixed > 0 || parts.offBudget > 0 || parts.advance > 0) && (
           <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             {budget > 0 && (
               <>
@@ -238,9 +239,10 @@ function CategorySheet({ data }: { data: Data }) {
                 </span>
               </>
             )}
-            {(parts.fixed > 0 || parts.offBudget > 0) && (
+            {(parts.fixed > 0 || parts.offBudget > 0 || parts.advance > 0) && (
               <p className={`text-[14px] tabular-nums ${budget > 0 ? 'mt-2' : ''}`} style={{ color: 'var(--text-secondary)' }}>
-                {[parts.fixed > 0 && `+ ${euroShort(parts.fixed)} de fixes (hors budget variable)`, parts.offBudget > 0 && `+ ${euroShort(parts.offBudget)} hors budget du jour (pris sur l'épargne)`].filter(Boolean).join(' · ')}
+                {[parts.fixed > 0 && `+ ${euroShort(parts.fixed)} de fixes (hors budget variable)`, parts.offBudget > 0 && `+ ${euroShort(parts.offBudget)} hors budget du jour (pris sur l'épargne)`,
+                  parts.advance > 0 && `+ ${euroShort(parts.advance)} d'avances (à te faire rembourser, hors budget)`].filter(Boolean).join(' · ')}
               </p>
             )}
           </div>
@@ -285,9 +287,10 @@ function CategorySheet({ data }: { data: Data }) {
 }
 
 /** Transactions correspondant à un filtre (catégorie, sous-catégorie, compte, jour, avances) */
-export function filterTx(all: Movement[], f: TxFilter, accounts: Account[]) {
+export function filterTx(all: Movement[], f: TxFilter, accounts: Account[], openAdvanceIds?: Set<string>) {
   return all.filter(m => {
-    if (f.advance) return m.type === 'expense' && !!m.advance;
+    // « Avances à récupérer » : celles qui ne sont pas encore remboursées (même total que la carte)
+    if (f.advance) return m.type === 'expense' && !!m.advance && (!openAdvanceIds || openAdvanceIds.has(m.id));
     if (f.offBudget && !(m.type === 'expense' && m.offBudget)) return false;
     if (!m.date.startsWith(f.month)) return false;
     if (f.date && m.date !== f.date) return false;
@@ -304,7 +307,8 @@ function TxListSheet({ data }: { data: Data }) {
   const txZ = useSheetZ('txList');
   const { all, categories, accounts } = data;
   const [byAmount, setByAmount] = useState(false);
-  const ms = txList ? filterTx(all, txList, accounts) : [];
+  const openIds = useMemo(() => new Set(data.openAdvances.map(m => m.id)), [data.openAdvances]);
+  const ms = txList ? filterTx(all, txList, accounts, openIds) : [];
   const out = ms.filter(m => m.type === 'expense').reduce((a, m) => a + m.amount, 0);
   const inn = ms.filter(m => m.type === 'income').reduce((a, m) => a + m.amount, 0);
   const groups = byAmount ? [['', [...ms].sort((a, b) => b.amount - a.amount)] as [string, Movement[]]] : groupByDay(ms);
@@ -318,9 +322,9 @@ function TxListSheet({ data }: { data: Data }) {
     <BottomSheet open={!!txList} onClose={() => set({ txList: null })} z={txZ}
       header={
         <div className="px-5 pb-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <h2 className="min-w-0 truncate text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>{txList?.title}</h2>
-            <button type="button" onClick={() => setByAmount(v => !v)} className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+            <button type="button" onClick={() => setByAmount(v => !v)} className="flex-shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
               {byAmount ? 'Par date' : 'Par montant'}
             </button>
           </div>
@@ -446,18 +450,24 @@ function AccountSheet({ data }: { data: Data }) {
       ? { endOfThisMonth: end, monthly: monthlyForecast(a, accounts, ledger, planNow, resNow.variableBudget, resNow.variableLeft) } : null;
     return monthSeries(upTo => ledger.balance(a.id, upTo), a.startDate, today, forecast);
   }, [a, ledger, today, accounts, planNow, resNow, end]);
-  // Par jour : les 30 derniers jours, puis la prévision jusqu'à la fin du mois
+  // Par jour : les 30 derniers jours, puis la prévision jusqu'à la fin du mois. Étiquettes : « 16 nov », « 1 déc »,
+  // repère « auj. » (toujours affiché)
   const daily = useMemo(() => {
     if (!a) return [];
+    const lab = (d: string, first: boolean) => {
+      const n = Number(d.slice(8, 10));
+      return first || n === 1 ? `${n} ${format(parseISO(d), 'MMM', { locale: fr }).replace('.', '')}` : String(n);
+    };
     const out: { key: string; label: string; value: number; projected?: boolean }[] = [];
     for (let k = 29; k >= 0; k--) {
       const d = format(addDays(parseISO(today), -k), 'yyyy-MM-dd');
       if (d < a.startDate) continue;
-      out.push({ key: d, label: k === 0 ? 'auj.' : String(Number(d.slice(8, 10))), value: ledger.balance(a.id, d) });
+      out.push({ key: d, label: k === 0 ? 'auj.' : lab(d, out.length === 0), value: ledger.balance(a.id, d) });
     }
-    for (const p of proj?.points.slice(1) ?? []) out.push({ key: `${p.date}p`, label: String(Number(p.date.slice(8, 10))), value: p.value, projected: true });
+    for (const p of proj?.points.slice(1) ?? []) out.push({ key: `${p.date}p`, label: lab(p.date, false), value: p.value, projected: true });
     return out;
   }, [a, ledger, today, proj]);
+  const dailyForced = useMemo(() => daily.filter((p, i) => i === 0 || p.label.includes(' ')).map(p => p.key), [daily]);
   // Historique : opérations, virements (signés selon le sens) et prélèvements de carte
   const history = useMemo(() => {
     if (!a) return [] as [string, LedgerEvent[]][];
@@ -483,7 +493,11 @@ function AccountSheet({ data }: { data: Data }) {
     }
     vibrateSuccess(); setAdjusting(null); setAdjustDate('');
   };
-  const months = series.map(p => ({ key: `${p.month}${p.projected ? 'p' : ''}`, label: !p.projected && p.month === today.slice(0, 7) ? 'auj.' : format(parseISO(`${p.month}-01`), 'MMM', { locale: fr }).replace('.', ''), value: p.value, projected: p.projected }));
+  const months = series.map(p => {
+    const m = format(parseISO(`${p.month}-01`), 'MMM', { locale: fr }).replace('.', '');
+    const label = p.month === today.slice(0, 7) ? (p.projected ? `fin ${m}` : 'auj.') : m;
+    return { key: `${p.month}${p.projected ? 'p' : ''}`, label, value: p.value, projected: p.projected };
+  });
   const chart = scale === 'month' ? months : daily;
   const cardOf = (cid?: string) => accounts.find(x => x.id === cid);
   return (
@@ -612,7 +626,7 @@ function AccountSheet({ data }: { data: Data }) {
               <h3 className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Évolution</h3>
               <Seg value={scale} options={[['day', 'Jour'], ['month', 'Mois']]} onChange={setScale} />
             </div>
-            <LineChart key={scale} points={chart} color={accent} />
+            <LineChart key={scale} points={chart} color={accent} markKey={scale === 'day' ? today : undefined} forceLabels={scale === 'day' ? dailyForced : undefined} />
             {chart.some(p => p.projected) && <p className="mt-1 text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>Pointillés : prévision{scale === 'day' ? " jusqu'à la fin du mois" : ''}</p>}
           </div>
         )}
