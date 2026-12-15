@@ -153,7 +153,7 @@ function FixedSheet({ data }: { data: Data }) {
   const { res, list, categories, today } = data;
   const rows = useMemo(() => {
     const done: { key: string; label: string; date: string; amount: number; categoryId: string | null; m?: Movement; note?: string }[] = [];
-    const todo: { key: string; label: string; date: string; amount: number; categoryId: string; late: boolean; line: { title?: string; amount: number; categoryId: string } }[] = [];
+    const todo: { key: string; label: string; date: string; amount: number; categoryId: string; late: boolean; line: { title?: string; amount: number; categoryId: string; accountId?: string | null } }[] = [];
     const used = new Set<string>();
     for (const x of res?.fixed ?? []) {
       if (x.status === 'matched' && x.movement) { used.add(x.movement.id); done.push({ key: x.line.id, label: x.line.title || x.movement.title || '', date: x.movement.date, amount: x.movement.amount, categoryId: x.line.categoryId, m: x.movement }); }
@@ -182,7 +182,7 @@ function FixedSheet({ data }: { data: Data }) {
               {rows.todo.map((x, i) => (
                 <FixedLine key={x.key} first={i === 0} label={x.label} category={cat(x.categoryId)} date={x.date} amount={x.amount}
                   note={x.late ? "en retard · c'est passé ? Touche pour le saisir" : x.date === today ? "aujourd'hui" : undefined} color={x.late ? '#FF9F0A' : undefined}
-                  onClick={() => openEditor({ prefill: { type: 'expense', amount: x.line.amount, date: x.date < today ? today : x.date, categoryId: x.line.categoryId, title: x.line.title, fixed: true, cardId: null } as Partial<Movement> })} />
+                  onClick={() => openEditor({ prefill: { type: 'expense', amount: x.line.amount, date: x.date < today ? today : x.date, categoryId: x.line.categoryId, title: x.line.title, fixed: true, cardId: null, ...(x.line.accountId ? { accountId: x.line.accountId } : {}) } as Partial<Movement> })} />
               ))}
             </div>
           </div>

@@ -1,24 +1,26 @@
 // Préparer le mois : 4 écrans simples (recettes, fixes, budgets, récap). Le solde est porté par les comptes.
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronLeft, Lock, LockOpen, Plus, Sparkles, X } from 'lucide-react';
-import { selectAccounts } from '@/budget/accounts';
+import { buildLedger, KIND_LABEL, mainChecking, selectAccounts } from '@/budget/accounts';
 import { addMonths, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { selectCategories, selectMovements, selectPlan, selectPreviousPlan, useBudgetStore } from '@/budget/useBudgetStore';
 import { monthTotals } from '@/budget/compute';
-import type { Category, MonthPlan, PlanLine } from '@/budget/types';
+import type { Account, Category, MonthPlan, PlanLine } from '@/budget/types';
 import { iconFor } from '@/budget/icons';
 import { euro, parseAmount } from '@/budget/format';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from '@/components/sport/BottomSheet';
+import { AccountEditSheet } from './AccountEditSheet';
+import { AccountLogo } from './parts';
 
 type Line = PlanLine & { on: boolean; amountText: string };
 interface Draft { start: string; incomes: Line[]; fixed: Line[]; budgets: Record<string, string>; strict: string[] }
 
-const STEPS = ['Recettes du mois', 'Dépenses fixes', 'Budget par catégorie', 'Récap'];
+const STEPS = ['Comptes et cartes', 'Recettes du mois', 'Dépenses fixes', 'Budget par catégorie', 'Récap'];
 const txt = (n?: number) => (n ? String(Math.round(n * 100) / 100).replace('.', ',') : '');
 const num = (s: string) => parseAmount(s) ?? 0;
 const e0 = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} €`;
@@ -42,6 +44,10 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
   }, [movements, month]);
 
   const [step, setStep] = useState(0);
+  const [accountEdit, setAccountEdit] = useState<{ open: boolean; edit?: Account }>({ open: false });
+  const accounts = useMemo(() => selectAccounts(items).filter(a => !a.hidden), [items]);
+  const main = useMemo(() => mainChecking(accounts), [accounts]);
+  const ledger = useMemo(() => buildLedger(selectAccounts(items), movements, toLocalDateStr()), [items, movements]);
   const [d, setD] = useState<Draft | null>(null);
   // Ouverture : on repart du plan de ce mois, sinon du dernier plan, sinon du mois dernier
   useEffect(() => {
@@ -115,10 +121,36 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
     </div>
   );
 
-  const canNext = step === 0 ? !missingDay(d.incomes) : step === 1 ? !missingDay(d.fixed) : true;
+  const canNext = step === 1 ? !missingDay(d.incomes) : step === 2 ? !missingDay(d.fixed) : true;
   return (
+    <>
+    <AccountEditSheet open={accountEdit.open} edit={accountEdit.edit} onClose={() => setAccountEdit({ open: false })} />
     <BottomSheet open={open} onClose={onClose} header={header} scroll={false} z={85}>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scroll-touch px-5 pb-4">
+        {step === 0 && (
+          <div className="mb-4 space-y-2">
+            <p className="text-[14px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+              Ajoute tes comptes et cartes avant de prévoir le mois : chaque recette et dépense fixe pourra être rattachée au bon compte.
+            </p>
+            <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+              {accounts.map((a, i) => (
+                <button key={a.id} type="button" onClick={() => setAccountEdit({ open: true, edit: a })} className="flex w-full items-center gap-3 px-3.5 py-3 text-left"
+                  style={{ borderTop: i ? '1px solid var(--border-subtle)' : 'none' }}>
+                  <AccountLogo account={a} size={34} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{a.name}</span>
+                    <span className="block truncate text-[12px]" style={{ color: 'var(--text-secondary)' }}>{a.kind === 'card' ? (a.deferred ? 'Carte à débit différé' : 'Carte à débit immédiat') : KIND_LABEL[a.kind]}</span>
+                  </span>
+                  <span className="whitespace-nowrap text-[15px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euro(ledger.balance(a.id))}</span>
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setAccountEdit({ open: true })} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-semibold" style={{ backgroundColor: `${accent}1F`, color: accent }}>
+              <Plus size={18} /> Ajouter un compte ou une carte
+            </button>
+            <p className="px-1 text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>Le solde se corrige ensuite dans Comptes › Ajuster le solde (à une date précise si besoin).</p>
+          </div>
+        )}
         {step === 0 && (
           <div className="mb-4 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <p className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Début du budget</p>
@@ -143,15 +175,15 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
             </p>
           </div>
         )}
-        {step === 0 && (
-          <Lines lines={d.incomes} onChange={incomes => set({ incomes })} categories={categories.filter(c => c.kind === 'income')}
+        {step === 1 && (
+          <Lines lines={d.incomes} onChange={incomes => set({ incomes })} categories={categories.filter(c => c.kind === 'income')} accounts={accounts.filter(a => a.kind !== 'card')} defaultAccount={main?.id ?? null}
             last={last.byCat} accent={accent} addLabel="Ajouter une recette" dayLabel="Arrive" />
         )}
-        {step === 1 && (
-          <Lines lines={d.fixed} onChange={fixed => set({ fixed })} categories={categories.filter(c => c.kind === 'expense')}
+        {step === 2 && (
+          <Lines lines={d.fixed} onChange={fixed => set({ fixed })} categories={categories.filter(c => c.kind === 'expense')} accounts={accounts} defaultAccount={main?.id ?? null}
             accent={accent} addLabel="Ajouter une dépense fixe" dayLabel="Prélevée" checkable annual />
         )}
-        {step === 2 && (
+        {step === 3 && (
           <div className="space-y-3">
             <div className="sticky top-0 z-10 -mx-5 px-5 pb-2 pt-1" style={{ backgroundColor: 'var(--bg-card)' }}>
               <div className="flex items-baseline justify-between rounded-2xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -197,7 +229,7 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
             <p className="pt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>Le cadenas met un plafond strict : alerte dès 80 % du budget.</p>
           </div>
         )}
-        {step === 3 && (
+        {step === 4 && (
           <div className="space-y-4">
             <div className="rounded-2xl p-4 text-center" style={{ backgroundColor: `${accent}1F` }}>
               <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Ton budget par jour</p>
@@ -226,6 +258,7 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
         </button>
       </div>
     </BottomSheet>
+    </>
   );
 }
 
@@ -240,8 +273,10 @@ function Recap({ label, value, color, bold, first }: { label: string; value: num
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
-function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, checkable, annual }: {
+function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, checkable, annual, accounts = [], defaultAccount = null }: {
   lines: Line[]; onChange: (l: Line[]) => void; categories: Category[]; last?: Record<string, number>; accent: string; addLabel: string; dayLabel: string; checkable?: boolean; annual?: boolean;
+  /** Comptes proposés (« sur … ») ; le choix n'apparaît que s'il y en a plusieurs */
+  accounts?: Account[]; defaultAccount?: string | null;
 }) {
   const [openPicker, setOpenPicker] = useState<{ id: string; what: 'cat' | 'day' } | null>(null);
   const upd = (id: string, p: Partial<Line>) => onChange(lines.map(l => (l.id === id ? { ...l, ...p } : l)));
@@ -272,18 +307,28 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
               <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>€</span>
               <button type="button" onClick={() => onChange(lines.filter(x => x.id !== l.id))} aria-label="Supprimer" className="p-1" style={{ color: 'var(--text-secondary)' }}><X size={16} /></button>
             </div>
-            <div className="mt-2 flex items-center justify-between pl-[46px]">
+            <div className="mt-2 flex items-center justify-between gap-2 pl-[46px]">
               <button type="button" onClick={() => setOpenPicker(openPicker?.id === l.id && openPicker.what === 'day' ? null : { id: l.id, what: 'day' })}
-                className="text-[13px] font-semibold" style={{ color: l.day || !l.on ? accent : '#FF453A' }}>{l.day ? `${dayLabel} le ${l.day}` : `${dayLabel} le … (choisis le jour)`}</button>
+                className="flex-shrink-0 whitespace-nowrap text-[13px] font-semibold" style={{ color: l.day || !l.on ? accent : '#FF453A' }}>{l.day ? `${dayLabel} le ${l.day}` : `${dayLabel} le … (choisis le jour)`}</button>
               {last && c && last[c.id] != null && <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Mois dernier {euro(last[c.id])}</span>}
               {annual && (
                 <select value={l.month ?? 0} onChange={e => upd(l.id, { month: Number(e.target.value) || undefined })} aria-label="Fréquence"
-                  className="rounded-lg bg-transparent px-1 py-0.5 text-right text-[12px] font-medium outline-none" style={{ color: l.month ? '#FF9F0A' : 'var(--text-secondary)' }}>
+                  className="min-w-0 max-w-[60%] truncate rounded-lg bg-transparent px-1 py-0.5 text-right font-medium outline-none" style={{ color: l.month ? '#FF9F0A' : 'var(--text-secondary)', fontSize: 12 }}>
                   <option value={0}>chaque mois</option>
                   {MONTHS.map((m, i) => <option key={m} value={i + 1}>chaque année en {m}</option>)}
                 </select>
               )}
             </div>
+            {accounts.length > 1 && (
+              <label className="mt-1.5 flex items-center gap-1.5 pl-[46px] text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+                <span className="whitespace-nowrap">{dayLabel === 'Arrive' ? 'Sur' : 'Payée avec'}</span>
+                <AccountLogo account={accounts.find(a => a.id === (l.accountId ?? defaultAccount)) ?? null} size={20} />
+                <select value={accounts.some(a => a.id === l.accountId) ? l.accountId! : defaultAccount ?? ''} onChange={e => upd(l.id, { accountId: e.target.value === defaultAccount ? null : e.target.value })}
+                  aria-label="Compte" className="min-w-0 flex-1 truncate bg-transparent font-semibold outline-none" style={{ color: 'var(--text-primary)', fontSize: 13 }}>
+                  {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </label>
+            )}
             {openPicker?.id === l.id && openPicker.what === 'day' && (
               <div className="mt-2 grid grid-cols-7 gap-1">
                 {Array.from({ length: 31 }, (_, i) => i + 1).map(n => (

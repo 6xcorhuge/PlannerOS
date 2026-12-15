@@ -91,6 +91,8 @@ export interface PlanLine {
   day?: number;
   /** Ligne annuelle : seulement ce mois-là (1-12). Absent = chaque mois */
   month?: number;
+  /** Compte ou carte qui reçoit / paie cette ligne (absent = compte courant principal) */
+  accountId?: string | null;
 }
 
 /** Plan d'un mois (clé `plan:AAAA-MM`) */

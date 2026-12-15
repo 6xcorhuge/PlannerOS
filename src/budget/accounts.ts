@@ -184,6 +184,17 @@ export function monthSeries(
 /** Ce qui va arriver sur un compte (prévu dans le budget, prélèvements de carte) */
 export interface Upcoming { key: string; date: string; label: string; amount: number; kind: 'income' | 'fixed' | 'debit'; categoryId?: string; cardId?: string }
 
+/**
+ * Compte réellement touché par une ligne du plan : celui choisi (une carte immédiate → son compte débité),
+ * sinon le compte courant principal. Une carte différée reste la carte (le prélèvement suit).
+ */
+export function lineAccount(l: { accountId?: string | null }, accounts: Account[]): string | null {
+  const a = l.accountId ? accounts.find(x => x.id === l.accountId && !x.hidden) : null;
+  if (!a) return mainChecking(accounts)?.id ?? null;
+  if (a.kind === 'card' && !a.deferred) return a.payFrom ?? mainChecking(accounts)?.id ?? null;
+  return a.id;
+}
+
 /** Compte qui paie les dépenses courantes (null : carte différée, l'argent part au prélèvement) */
 export function spendingAccount(accounts: Account[]): { payer: string | null; deferredCard: Account | null } {
   const def = defaultAccount(accounts);
@@ -228,9 +239,11 @@ export function projectAccount(a: Account, accounts: Account[], ledger: Ledger, 
   const inMonth = !!res && res.todayIndex >= 1 && res.todayIndex <= res.daysInMonth;
   const isMain = mainChecking(accounts)?.id === a.id;
   const lines: Upcoming[] = [];
-  if (isMain && inMonth) {
-    for (const x of res!.incomes) if (x.status === 'upcoming' || x.status === 'late') lines.push({ key: x.line.id, date: x.date, label: x.line.title ?? '', amount: x.line.amount, kind: 'income', categoryId: x.line.categoryId });
-    for (const x of res!.fixed) if (x.status === 'upcoming' || x.status === 'late') lines.push({ key: x.line.id, date: x.date, label: x.line.title ?? '', amount: -x.line.amount, kind: 'fixed', categoryId: x.line.categoryId });
+  if (inMonth) {
+    // Chaque ligne prévue va sur son compte (par défaut le compte courant principal)
+    const mine = (l: { accountId?: string | null }) => lineAccount(l, accounts) === a.id;
+    for (const x of res!.incomes) if ((x.status === 'upcoming' || x.status === 'late') && mine(x.line)) lines.push({ key: x.line.id, date: x.date, label: x.line.title ?? '', amount: x.line.amount, kind: 'income', categoryId: x.line.categoryId });
+    for (const x of res!.fixed) if ((x.status === 'upcoming' || x.status === 'late') && mine(x.line)) lines.push({ key: x.line.id, date: x.date, label: x.line.title ?? '', amount: -x.line.amount, kind: 'fixed', categoryId: x.line.categoryId });
   }
   for (const d of ledger.nextDebits) {
     if (d.card.id === a.id) lines.push({ key: `d${d.card.id}`, date: d.date, label: 'Prélèvement', amount: -d.amount, kind: 'debit', cardId: d.card.id });
@@ -270,7 +283,12 @@ export function monthlyForecast(a: Account, accounts: Account[], ledger: Ledger,
   const { payer, deferredCard } = spendingAccount(accounts);
   return (month: string, k: number) => {
     const mn = Number(month.slice(5, 7));
-    const on = (l: { month?: number }) => !l.month || l.month === mn;
+    // Lignes de ce compte, ou d'une carte différée prélevée sur lui
+    const here = (l: { accountId?: string | null }) => {
+      const id = lineAccount(l, accounts);
+      return id === a.id || accounts.some(c => c.id === id && c.kind === 'card' && c.payFrom === a.id);
+    };
+    const on = (l: { month?: number; accountId?: string | null }) => (!l.month || l.month === mn) && here(l);
     const income = plan.incomes.filter(on).reduce((s, l) => s + l.amount, 0);
     const fixed = plan.fixed.filter(on).reduce((s, l) => s + l.amount, 0);
     const known = ledger.nextDebits.filter(d => d.payFrom === a.id && d.date.slice(0, 7) === month).reduce((s, d) => s + d.amount, 0);
