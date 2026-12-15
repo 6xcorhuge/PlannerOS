@@ -124,12 +124,13 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
   const plannedIncome = live(incomes).reduce((a, x) => a + x.line.amount, 0);
   const plannedFixed = live(fixed).reduce((a, x) => a + x.line.amount, 0);
 
-  // Budget variable : par jour sur tout le mois, compté à partir du jour de départ
+  // Budget variable : l'enveloppe entière couvre la période du jour de début à la fin du mois.
+  // Pas de prorata : démarrer le 15 donne toute l'enveloppe pour les 17 jours restants.
   const variableBudget = Object.values(plan.budgets).reduce((a, b) => a + (b || 0), 0);
-  const baseDaily = variableBudget / n;
   const daysFromStart = n - startDay + 1;
-  const variableBudgetFromStart = baseDaily * daysFromStart;
-  const savingsPlanned = plannedIncome - plannedFixed - variableBudgetFromStart;
+  const variableBudgetFromStart = variableBudget;
+  const baseDaily = variableBudget / daysFromStart; // rythme de référence sur la période
+  const savingsPlanned = plannedIncome - plannedFixed - variableBudget;
 
   const variable = counted.filter(isVariable);
   const firstDay = Math.max(startDay, 1);
@@ -141,17 +142,17 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
   const offBudgetSpent = counted.filter(m => m.type === 'expense' && m.offBudget && !m.advance).reduce((a, m) => a + m.amount, 0);
   const advances = counted.filter(m => m.type === 'expense' && m.advance).reduce((a, m) => a + m.amount, 0);
 
-  const diff = baseDaily * elapsed - spentBefore;
+  // Budget du jour glissant : ce qui reste réellement de l'enveloppe ÷ jours restants (aujourd'hui compris).
+  // Un jour passé sans dépense n'est pas « consommé » : son argent se répartit sur les jours suivants.
   const remainingDays = Math.max(daysFromStart - elapsed, 1);
-  let bonus = Math.max(diff, 0);
-  const reduced = diff < 0;
-  const dailyBudget = reduced ? Math.max(0, (variableBudgetFromStart - spentBefore) / remainingDays) : baseDaily;
-  const overToday = Math.max(spentToday - dailyBudget, 0);
-  bonus = bonus - overToday - offBudgetSpent;
+  const dailyBudget = Math.max(0, (variableBudget - spentBefore) / remainingDays);
+  const reduced = dailyBudget < baseDaily - 0.005; // dépenses passées au-dessus du rythme
+  // Avance sur le rythme de référence (info) : ce qui n'a pas été dépensé des jours passés
+  const bonus = Math.max(baseDaily * elapsed - spentBefore, 0);
   const leftToday = dailyBudget - spentToday;
-  const overTotal = Math.max(variableSpent + offBudgetSpent - variableBudgetFromStart, 0);
-  const savingsNow = savingsPlanned - Math.max(overTotal, -bonus, 0);
-  bonus = Math.max(bonus, 0);
+  // Épargne : le hors budget du jour se prend sur l'épargne, le dépassement de l'enveloppe aussi
+  const overTotal = Math.max(variableSpent - variableBudget, 0);
+  const savingsNow = savingsPlanned - overTotal - offBudgetSpent;
 
   // Argent
   const startMoney = plan.startBalance - Object.values(plan.cardOutstanding).reduce((a, b) => a + (b || 0), 0);

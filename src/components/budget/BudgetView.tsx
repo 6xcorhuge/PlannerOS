@@ -24,8 +24,9 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
   const [showAll, setShowAll] = useState(false);
   const isCurrent = month === today.slice(0, 7);
   const inMonth = !!res && res.todayIndex >= 1 && res.todayIndex <= res.daysInMonth;
-  // Plan commencé en cours de mois : le budget ne compte qu'à partir de ce jour (au prorata des jours)
-  const prorated = !!res && res.variableBudgetFromStart < res.variableBudget - 0.005;
+  // Budget démarré en cours de mois : toute l'enveloppe couvre la période du jour de début à la fin du mois
+  const startDay = res ? Number(res.startDate.slice(8, 10)) : 1;
+  const period = res && startDay > 1 ? `du ${startDay} au ${res.daysInMonth}` : null;
   // Jauge du mois : budget variable seulement (fixes et hors budget affichés à part, dessous)
   const monthSpent = res ? res.variableSpent : 0;
   const monthBudget = res ? res.variableBudgetFromStart : 0;
@@ -66,7 +67,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
         <ArcGauge ratio={monthBudget > 0 ? monthSpent / monthBudget : 0}
           center={euroShort(Math.abs(monthBudget - monthSpent))}
           sub={monthOver ? 'Dépassé' : inMonth ? `≈ ${euroShort(Math.max(0, (monthBudget - monthSpent) / Math.max(1, res.daysInMonth - res.todayIndex + 1)))}/jour` : 'Reste'}
-          left={[euroShort(monthSpent), 'Dépensé']} right={[euroShort(monthBudget), prorated ? `Budget du ${Number(res.startDate.slice(8, 10))} au ${res.daysInMonth}` : 'Budget du mois']}
+          left={[euroShort(monthSpent), 'Dépensé']} right={[euroShort(monthBudget), period ? `Budget ${period}` : 'Budget du mois']}
           onClick={() => { vibrateLight(); ui({ monthInfo: month }); }} />
       )}
       {res && (res.fixedSpent > 0 || res.offBudgetSpent > 0 || res.fixed.length > 0) && (
@@ -92,15 +93,15 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
               onPick={id => { vibrateLight(); ui({ category: { id, month } }); }} />
           </div>
           <button type="button" onClick={onPlan} className="flex-1 text-left">
-            <span className="block text-[14px]" style={{ color: 'var(--text-secondary)' }}>Mensuel</span>
+            <span className="block text-[14px]" style={{ color: 'var(--text-secondary)' }}>{period ? `Budget ${period}` : 'Mensuel'}</span>
             <span className="flex items-center gap-1.5 text-[30px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>
               {euroShort(res?.variableBudget ?? Object.values(plan.budgets).reduce((a, b) => a + (b || 0), 0))}
               <Pencil size={16} style={{ color: 'var(--text-secondary)' }} />
             </span>
             {res && <span className="block text-[14px]" style={{ color: 'var(--text-secondary)' }}>≈ {euroShort(res.baseDaily)}/jour</span>}
-            {res && prorated && (
+            {res && period && (
               <span className="mt-1 block text-[13px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
-                Budget commencé le {Number(res.startDate.slice(8, 10))} : {euroShort(res.variableBudgetFromStart)} comptés du {Number(res.startDate.slice(8, 10))} au {res.daysInMonth}
+                Commencé le {startDay} : l'enveloppe entière sur {res.daysInMonth - startDay + 1} jours
               </span>
             )}
           </button>

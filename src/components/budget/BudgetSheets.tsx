@@ -58,10 +58,18 @@ function TodaySheet({ data }: { data: Data }) {
           <div className="grid grid-cols-3 gap-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <Big label="Budget du jour" value={euroShort(res.dailyBudget)} color={res.reduced ? '#FF9F0A' : undefined} />
             <Big label="Dépensé" value={euroShort(res.spentToday)} />
-            <Big label="Bonus" value={euroShort(res.bonus)} color="#30D158" />
+            <Big label="D'avance" value={euroShort(res.bonus)} color="#30D158" />
           </div>
         )}
-        {res?.reduced && <p className="text-[15px] font-semibold" style={{ color: '#FF9F0A' }}>Budget du jour réduit : {euroShort(res.dailyBudget)} au lieu de {euroShort(res.baseDaily)}</p>}
+        {res && (
+          <p className="text-[14px] leading-snug" style={{ color: res.reduced ? '#FF9F0A' : 'var(--text-secondary)' }}>
+            {res.reduced
+              ? `Budget du jour réduit : ${euroShort(res.dailyBudget)} au lieu de ${euroShort(res.baseDaily)}, car les jours passés ont dépassé le rythme.`
+              : res.bonus > 0.5
+                ? `Les jours passés sont restés sous le rythme (${euroShort(res.baseDaily)}/jour) : ${euroShort(res.bonus)} non dépensés sont répartis sur les jours restants.`
+                : `Budget du jour = reste de l'enveloppe ÷ jours restants (aujourd'hui compris).`}
+          </p>
+        )}
         {ms.length ? (
           <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
             {ms.map((m, i) => <TxRow key={m.id} m={m} first={i === 0} category={categories.find(c => c.id === m.categoryId)} account={accounts.find(a => a.id === accountOf(m, accounts))} onClick={() => set({ tx: m })} />)}
@@ -95,14 +103,14 @@ function MonthInfoSheet({ data, onPlan }: { data: Data; onPlan: () => void }) {
         <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
           <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>Budget du mois (variable)</p>
           <div className="grid grid-cols-3 gap-3">
-            <Big label={res.variableBudgetFromStart < res.variableBudget - 0.005 ? `Budget (dès le ${Number(res.startDate.slice(8, 10))})` : 'Budget'} value={euroShort(res.variableBudgetFromStart)} />
+            <Big label={res.startDate.slice(8, 10) !== '01' ? `Budget (dès le ${Number(res.startDate.slice(8, 10))})` : 'Budget'} value={euroShort(res.variableBudgetFromStart)} />
             <Big label="Dépensé" value={euroShort(spent)} color={spent > res.variableBudgetFromStart ? '#FF453A' : undefined} />
             <Big label="Reste" value={euroShort(res.variableBudgetFromStart - spent)} />
           </div>
         </div>
         <div className="overflow-hidden rounded-2xl [&>button:first-child]:border-t-0" style={{ backgroundColor: 'var(--bg-secondary)' }}>
           {row('Dépenses fixes', euroShort(res.fixedSpent), () => set({ fixed: monthInfo }), undefined, `${euroShort(res.fixedUpcoming)} encore à venir`)}
-          {res.offBudgetSpent > 0 && row('Hors budget du jour', euroShort(res.offBudgetSpent), () => set({ txList: { title: 'Hors budget du jour', month: monthInfo!, offBudget: true } }), '#FF9F0A', 'Pris sur le bonus, puis sur l’épargne')}
+          {res.offBudgetSpent > 0 && row('Hors budget du jour', euroShort(res.offBudgetSpent), () => set({ txList: { title: 'Hors budget du jour', month: monthInfo!, offBudget: true } }), '#FF9F0A', 'Pris sur l’épargne du mois, pas sur le budget du jour')}
           {openAdvances.length > 0 && row('Avances en attente', euroShort(openAdvances.reduce((a, m) => a + m.amount, 0)), () => set({ txList: { title: 'Avances à me faire rembourser', month: monthInfo!, advance: true } }), '#FF9F0A', 'Hors budget, à te faire rembourser')}
         </div>
         <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>

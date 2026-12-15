@@ -252,7 +252,7 @@ export function MovementSheet() {
                 <Toggle label="Avance, à me faire rembourser" hint="Ne compte pas dans ton budget" checked={advance} onChange={setAdvance} accent={accent} border />
               )}
               {t === 'expense' && !fixed && !advance && (
-                <Toggle label="Hors budget du jour" hint="Grosse dépense : prise sur ton bonus, puis ton épargne" checked={offBudget} onChange={setOffBudget} accent={accent} border />
+                <Toggle label="Hors budget du jour" hint="Grosse dépense : prise sur ton épargne du mois, pas sur le budget du jour" checked={offBudget} onChange={setOffBudget} accent={accent} border />
               )}
             </div>
           )}

@@ -16,7 +16,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 
 type Line = PlanLine & { on: boolean; amountText: string };
-interface Draft { incomes: Line[]; fixed: Line[]; budgets: Record<string, string>; strict: string[] }
+interface Draft { start: string; incomes: Line[]; fixed: Line[]; budgets: Record<string, string>; strict: string[] }
 
 const STEPS = ['Recettes du mois', 'Dépenses fixes', 'Budget par catégorie', 'Récap'];
 const txt = (n?: number) => (n ? String(Math.round(n * 100) / 100).replace('.', ',') : '');
@@ -59,6 +59,8 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
       ? base.incomes.map(l => toLine({ ...l, id: current ? l.id : generateId() }))
       : categories.filter(c => c.kind === 'income' && last.byCat[c.id]).map(c => toLine({ id: generateId(), categoryId: c.id, amount: Math.round(last.byCat[c.id]) }));
     setD({
+      // Début du budget : celui déjà choisi pour ce mois, sinon le 1er
+      start: current?.startDate?.startsWith(month) ? current.startDate : `${month}-01`,
       incomes, fixed,
       budgets: Object.fromEntries(Object.entries(base?.budgets ?? {}).map(([k, v]) => [k, txt(v)])),
       strict: base?.strict ?? [],
@@ -67,6 +69,9 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
 
   if (!d) return null;
   const set = (p: Partial<Draft>) => setD({ ...d, ...p });
+  const dim = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+  const startDay = Number(d.start.slice(8, 10));
+  const periodDays = dim - startDay + 1;
   const monthNum = Number(month.slice(5, 7));
   const inThisMonth = (l: Line) => l.on && (!l.month || l.month === monthNum);
   const incomeTotal = d.incomes.filter(inThisMonth).reduce((a, l) => a + num(l.amountText), 0);
@@ -77,7 +82,6 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
   const hiddenWithBudget = categories.filter(c => c.hidden && c.kind === 'expense' && num(d.budgets[c.id] ?? '') > 0);
   const savings = incomeTotal - fixedTotal - variableTotal;
   const missingDay = (ls: Line[]) => ls.some(l => l.on && num(l.amountText) > 0 && !l.day);
-  const days = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
   const expenseCats = categories.filter(c => c.kind === 'expense' && !c.hidden);
 
   const finish = () => {
@@ -91,7 +95,7 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
       startBalance: current?.startBalance ?? 0, cardOutstanding: current?.cardOutstanding ?? {},
       ...(current?.cardNextDebit ? { cardNextDebit: current.cardNextDebit } : {}),
       ...(current?.overdraft != null ? { overdraft: current.overdraft } : {}),
-      startDate: current?.startDate ?? (month === toLocalDateStr().slice(0, 7) ? toLocalDateStr() : `${month}-01`),
+      startDate: d.start,
       incomes: lines(d.incomes), fixed: lines(d.fixed),
       budgets: Object.fromEntries(Object.entries(d.budgets).filter(([k, v]) => num(v) > 0 && !hiddenIds.has(k)).map(([k, v]) => [k, num(v)])),
       strict: d.strict.filter(k => !hiddenIds.has(k)), validatedAt: Date.now(),
@@ -116,6 +120,30 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
     <BottomSheet open={open} onClose={onClose} header={header} scroll={false} z={85}>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scroll-touch px-5 pb-4">
         {step === 0 && (
+          <div className="mb-4 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Début du budget</span>
+              <span className="flex gap-1.5">
+                {[`${month}-01`, ...(month === toLocalDateStr().slice(0, 7) && toLocalDateStr() !== `${month}-01` ? [toLocalDateStr()] : [])].map(v => (
+                  <button key={v} type="button" onClick={() => set({ start: v })} className="rounded-full px-3 py-1.5 text-[13px] font-semibold"
+                    style={{ backgroundColor: d.start === v ? accent : 'var(--bg-card)', color: d.start === v ? '#fff' : 'var(--text-primary)' }}>
+                    {v.endsWith('-01') ? 'Le 1er' : "Aujourd'hui"}
+                  </button>
+                ))}
+                <label className="relative rounded-full px-3 py-1.5 text-[13px] font-semibold tabular-nums" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>
+                  {format(parseISO(d.start), 'd MMM', { locale: fr })}
+                  <input type="date" value={d.start} min={`${month}-01`} max={`${month}-${String(dim).padStart(2, '0')}`} aria-label="Date de début du budget"
+                    onChange={e => e.target.value.startsWith(month) && set({ start: e.target.value })} className="absolute inset-0 opacity-0" />
+                </label>
+              </span>
+            </div>
+            <p className="mt-2 text-[13px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+              Le budget couvre du {startDay} au {dim} ({periodDays} jours) : l'enveloppe entière sert sur cette période, sans prorata.
+              {startDay > 1 ? ' Les dépenses, recettes et fixes datées avant ne comptent pas (elles sont déjà dans le solde de tes comptes).' : ''}
+            </p>
+          </div>
+        )}
+        {step === 0 && (
           <Lines lines={d.incomes} onChange={incomes => set({ incomes })} categories={categories.filter(c => c.kind === 'income')}
             last={last.byCat} accent={accent} addLabel="Ajouter une recette" dayLabel="Arrive" />
         )}
@@ -127,7 +155,7 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
           <div className="space-y-3">
             <div className="sticky top-0 z-10 -mx-5 px-5 pb-2 pt-1" style={{ backgroundColor: 'var(--bg-card)' }}>
               <div className="flex items-baseline justify-between rounded-2xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>Reste pour l'épargne</span>
+                <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>Reste pour l'épargne{startDay > 1 ? ` (du ${startDay} au ${dim})` : ''}</span>
                 <span className="text-[19px] font-bold tabular-nums" style={{ color: savings < 0 ? '#FF453A' : '#30D158' }}>{euro(savings)}</span>
               </div>
               <button type="button" onClick={() => { vibrateLight(); set({ budgets: Object.fromEntries(expenseCats.map(c => [c.id, d.budgets[c.id] || txt(Math.round((avg3[c.id] ?? 0) / 10) * 10)])) }); }}
@@ -173,7 +201,8 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
           <div className="space-y-4">
             <div className="rounded-2xl p-4 text-center" style={{ backgroundColor: `${accent}1F` }}>
               <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Ton budget par jour</p>
-              <p className="text-[40px] font-bold tabular-nums" style={{ color: accent }}>{euro(variableTotal / days)}</p>
+              <p className="text-[40px] font-bold tabular-nums" style={{ color: accent }}>{euro(variableTotal / periodDays)}</p>
+              <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>{euro(variableTotal)} du {startDay} au {dim} ({periodDays} jours)</p>
             </div>
             <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
               <Recap label="Recettes prévues" value={incomeTotal} color="#30D158" first />
