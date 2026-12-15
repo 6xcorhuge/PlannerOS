@@ -17,6 +17,23 @@ export interface PlannedState { line: PlanLine; date: string; status: PlannedSta
 
 export interface DayPoint { date: string; money: number; projected: boolean }
 
+export interface CategorySpend { spent: number; variable: number; fixed: number; offBudget: number; budget: number; strict: boolean }
+
+/** Répartition des dépenses d'une liste par catégorie (avances exclues) : variable / fixe / hors budget */
+export function splitByCategory(ms: Movement[], budgets: Record<string, number> = {}, strict: string[] = []): Record<string, CategorySpend> {
+  const out: Record<string, CategorySpend> = {};
+  const get = (id: string) => (out[id] ??= { spent: 0, variable: 0, fixed: 0, offBudget: 0, budget: budgets[id] || 0, strict: strict.includes(id) });
+  for (const id of Object.keys(budgets)) get(id);
+  for (const m of ms) {
+    if (m.type !== 'expense' || m.advance || !m.categoryId) continue;
+    const c = get(m.categoryId);
+    c.spent += m.amount;
+    if (m.fixed) c.fixed += m.amount; else if (m.offBudget) c.offBudget += m.amount; else c.variable += m.amount;
+  }
+  for (const c of Object.values(out)) { c.spent = r2(c.spent); c.variable = r2(c.variable); c.fixed = r2(c.fixed); c.offBudget = r2(c.offBudget); }
+  return out;
+}
+
 export interface MonthResult {
   daysInMonth: number;
   startDate: string;
@@ -52,7 +69,10 @@ export interface MonthResult {
   startMoney: number;
   moneyNow: number;
   projectedEnd: number;
-  byCategory: Record<string, { spent: number; budget: number; strict: boolean }>;
+  /** Par catégorie : total (hors avances), et sa part variable (comparée au budget), fixe et hors budget */
+  byCategory: Record<string, CategorySpend>;
+  /** Dépenses fixes saisies depuis le jour de départ (hors avances) */
+  fixedSpent: number;
   series: DayPoint[];
   /** Avances pas encore remboursées */
   openAdvances: Movement[];
@@ -152,15 +172,8 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
   const variableLeft = todayIndex > n ? 0 : (inMonth ? Math.max(leftToday, 0) : 0) + dailyBudget * futureDays;
   const projectedEnd = moneyNow + incomeUpcoming - fixedUpcoming - variableLeft;
 
-  const byCategory: MonthResult['byCategory'] = {};
-  for (const [id, b] of Object.entries(plan.budgets)) byCategory[id] = { spent: 0, budget: b || 0, strict: plan.strict.includes(id) };
-  // Montant d'une catégorie = toutes ses dépenses du mois (fixes et « hors budget du jour » comprises),
-  // sauf les avances (argent qui sera remboursé) ; même ensemble que le détail par sous-catégorie
-  for (const m of counted.filter(x => x.type === 'expense' && !x.advance)) {
-    if (!m.categoryId) continue;
-    byCategory[m.categoryId] ??= { spent: 0, budget: 0, strict: plan.strict.includes(m.categoryId) };
-    byCategory[m.categoryId].spent += m.amount;
-  }
+  const byCategory = splitByCategory(counted, plan.budgets, plan.strict);
+  const fixedSpent = sumOf(counted.filter(m => m.type === 'expense' && m.fixed && !m.advance));
 
   // Courbe : réel jusqu'à aujourd'hui, projection ensuite
   const series: DayPoint[] = [];
@@ -204,7 +217,7 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
     expenseSoFarByKind: Object.fromEntries(Object.entries(expenseSoFarByKind).map(([k, v]) => [k, r2(v)])) as MonthResult['expenseSoFarByKind'],
     incomeUpcoming: r2(incomeUpcoming), fixedUpcoming: r2(fixedUpcoming), variableLeft: r2(variableLeft),
     late: [...incomes, ...fixed].filter(x => x.status === 'late'),
-    startMoney: r2(startMoney), moneyNow: r2(moneyNow), projectedEnd: r2(projectedEnd), byCategory, series,
+    startMoney: r2(startMoney), moneyNow: r2(moneyNow), projectedEnd: r2(projectedEnd), byCategory, fixedSpent: r2(fixedSpent), series,
   };
 }
 

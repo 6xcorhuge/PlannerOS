@@ -12,6 +12,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import type { useBudgetData } from '@/budget/useBudgetData';
 import { ArcGauge, Donut } from './charts';
 import { CatIcon } from './parts';
+import { splitByCategory } from '@/budget/compute';
 import { LateItems } from './LateItems';
 
 type Data = ReturnType<typeof useBudgetData>;
@@ -23,21 +24,17 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
   const [showAll, setShowAll] = useState(false);
   const isCurrent = month === today.slice(0, 7);
   const inMonth = !!res && res.todayIndex >= 1 && res.todayIndex <= res.daysInMonth;
-  const monthSpent = res ? res.variableSpent + res.offBudgetSpent : 0;
+  // Jauge du mois : budget variable seulement (fixes et hors budget affichés à part, dessous)
+  const monthSpent = res ? res.variableSpent : 0;
   const monthBudget = res ? res.variableBudgetFromStart : 0;
   const monthOver = !!res && monthBudget > 0 && monthSpent > monthBudget;
   const defaultPage = isCurrent && inMonth && !monthOver ? 0 : 1;
   const [page, setPage] = useState(defaultPage);
   useEffect(() => setPage(defaultPage), [month, defaultPage]);
 
-  // Catégories : dépensé ce mois (hors avances et virements) et budget prévu
-  const rows = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const id of Object.keys(plan?.budgets ?? {})) map.set(id, 0);
-    for (const m of list) if (m.type === 'expense' && !m.advance && m.categoryId) map.set(m.categoryId, (map.get(m.categoryId) ?? 0) + m.amount);
-    return [...map.entries()].map(([id, spent]) => ({ id, spent, budget: plan?.budgets[id] ?? 0, strict: !!plan?.strict.includes(id) }))
-      .sort((a, b) => b.spent - a.spent || b.budget - a.budget);
-  }, [list, plan]);
+  // Catégories : le budget se compare au variable ; fixes et hors budget s'affichent à part
+  const rows = useMemo(() => Object.entries(splitByCategory(list, plan?.budgets, plan?.strict)).map(([id, c]) => ({ id, ...c }))
+    .sort((a, b) => b.spent - a.spent || b.budget - a.budget), [list, plan]);
   const catOf = (id: string) => categories.find(c => c.id === id);
 
   // Alerte de découvert : le compte courant (solde réel + à venir) passera sous sa limite
@@ -69,6 +66,18 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
           sub={monthOver ? 'Dépassé' : inMonth ? `≈ ${euroShort(Math.max(0, (monthBudget - monthSpent) / Math.max(1, res.daysInMonth - res.todayIndex + 1)))}/jour` : 'Reste'}
           left={[euroShort(monthSpent), 'Dépensé']} right={[euroShort(monthBudget), 'Budget du mois']}
           onClick={() => { vibrateLight(); ui({ monthInfo: month }); }} />
+      )}
+      {res && (res.fixedSpent > 0 || res.offBudgetSpent > 0 || res.fixed.length > 0) && (
+        <div className="-mt-1 flex justify-center gap-1.5 pb-1 text-[13px] font-semibold tabular-nums">
+          <button type="button" onClick={() => { vibrateLight(); ui({ fixed: month }); }} className="rounded-full px-2.5 py-1.5" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+            + fixes {euroShort(res.fixedSpent)}
+          </button>
+          {res.offBudgetSpent > 0 && (
+            <button type="button" onClick={() => { vibrateLight(); ui({ txList: { title: 'Hors budget du jour', month, offBudget: true } }); }} className="rounded-full px-2.5 py-1.5" style={{ backgroundColor: '#FF9F0A1F', color: '#FF9F0A' }}>
+              hors budget {euroShort(res.offBudgetSpent)}
+            </button>
+          )}
+        </div>
       )}
     </div>,
     // C — Budget prévu par catégorie
@@ -131,8 +140,10 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
         <div className="rounded-2xl p-1.5" style={{ backgroundColor: 'var(--bg-card)' }}>
           {rows.filter(r => showAll || r.spent > 0).map(r => {
             const c = catOf(r.id);
-            const ratio = r.budget > 0 ? r.spent / r.budget : 0;
+            const ratio = r.budget > 0 ? r.variable / r.budget : 0;
             const color = r.budget > 0 && ratio > 1 ? '#FF453A' : r.budget > 0 && ratio >= 0.8 ? '#FF9F0A' : c?.color ?? '#8E8E93';
+            const extra = [r.fixed > 0 && `${euroShort(r.fixed)} fixe`, r.offBudget > 0 && `${euroShort(r.offBudget)} hors budget`].filter(Boolean) as string[];
+            const main = r.budget > 0 ? r.variable : r.spent;
             return (
               <button key={r.id} type="button" onClick={() => { vibrateLight(); ui({ category: { id: r.id, month } }); }}
                 className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left">
@@ -142,13 +153,20 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
                     <span className="flex min-w-0 items-center gap-1 truncate text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>
                       {c?.name ?? 'Autre'}{r.strict && <Lock size={12} style={{ color: 'var(--text-secondary)' }} />}
                     </span>
-                    <span className="text-[16px] font-semibold tabular-nums" style={{ color: ratio > 1 ? '#FF453A' : 'var(--text-primary)' }}>
-                      {euroShort(r.spent)}{r.budget > 0 && <span className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}> / {euroShort(r.budget)}</span>}
+                    <span className="whitespace-nowrap text-[16px] font-semibold tabular-nums" style={{ color: ratio > 1 ? '#FF453A' : 'var(--text-primary)' }}>
+                      {r.budget > 0 || r.variable > 0 ? euroShort(main) : euroShort(r.spent)}{r.budget > 0 && <span className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}> / {euroShort(r.budget)}</span>}
                     </span>
                   </span>
-                  <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                    <span className="block h-full rounded-full" style={{ width: `${r.budget > 0 ? Math.min(100, Math.max(r.spent ? 3 : 0, ratio * 100)) : r.spent > 0 ? 100 : 0}%`, backgroundColor: color, opacity: r.budget > 0 ? 1 : 0.35 }} />
-                  </span>
+                  {(r.budget > 0 || r.variable > 0) && (
+                    <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                      <span className="block h-full rounded-full" style={{ width: `${r.budget > 0 ? Math.min(100, Math.max(r.variable ? 3 : 0, ratio * 100)) : 100}%`, backgroundColor: color, opacity: r.budget > 0 ? 1 : 0.35 }} />
+                    </span>
+                  )}
+                  {extra.length > 0 && (
+                    <span className="mt-1 block truncate text-[12px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                      {r.budget > 0 || r.variable > 0 ? `+ ${extra.join(' · ')}` : extra.join(' · ')}
+                    </span>
+                  )}
                 </span>
               </button>
             );

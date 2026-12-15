@@ -26,7 +26,9 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
   const toggleCal = () => setCalOpen(o => { try { localStorage.setItem(CAL_KEY, o ? '0' : '1'); } catch { /* */ } return !o; });
 
   const inn = list.filter(m => m.type === 'income' && !m.advance).reduce((a, m) => a + m.amount, 0);
+  // « Toutes les sorties » : même périmètre ici et dans Stats (avances comprises, signalées à part)
   const out = list.filter(m => m.type === 'expense').reduce((a, m) => a + m.amount, 0);
+  const advances = list.filter(m => m.type === 'expense' && m.advance).reduce((a, m) => a + m.amount, 0);
   const shown = flow ? list.filter(m => m.type === flow) : list;
   const days = groupByDay(shown);
   const cat = (m: Movement) => categories.find(c => c.id === m.categoryId);
@@ -57,8 +59,9 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
                 <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#30D158' }}>{euroShort(inn)}</span>
               </button>
               <button type="button" onClick={() => setFlow(f => (f === 'expense' ? null : 'expense'))} className="rounded-xl py-1" style={{ backgroundColor: flow === 'expense' ? '#FF453A1F' : 'transparent' }}>
-                <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Sorties</span>
+                <span className="block whitespace-nowrap text-[13px]" style={{ color: 'var(--text-secondary)' }}>Toutes les sorties</span>
                 <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>{euroShort(out)}</span>
+                {advances > 0 && <span className="block whitespace-nowrap text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>dont avances {euroShort(advances)}</span>}
               </button>
               <div className="py-1">
                 <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Solde</span>
@@ -123,7 +126,8 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
   const [pickOpen, setPickOpen] = useState(false);
   const [unit, setUnit] = useState<'pct' | 'eur'>('pct');
   const [more, setMore] = useState(false);
-  const flows = list.filter(m => m.type === kind && !m.advance);
+  const flows = list.filter(m => m.type === kind);
+  const advances = kind === 'expense' ? flows.filter(m => m.advance).reduce((a, m) => a + m.amount, 0) : 0;
   const total = flows.reduce((a, m) => a + m.amount, 0);
   const color = kind === 'expense' ? '#FF9F0A' : '#30D158';
 
@@ -151,7 +155,7 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
 
   return (
     <div className="space-y-4">
-      <Seg value={kind} options={[['expense', 'Dépenses'], ['income', 'Recettes']]} onChange={v => { setKind(v); setTrendCat('all'); }} />
+      <Seg value={kind} options={[['expense', 'Sorties'], ['income', 'Recettes']]} onChange={v => { setKind(v); setTrendCat('all'); }} />
 
       {/* Tendance : combien, quel jour */}
       <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
@@ -172,7 +176,7 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
         </div>
         <LineChart points={trend} color={color} fill={false}
           onPick={p => ui({ txList: { title: `Le ${Number(p.key)}`, month, date: `${month}-${p.key.padStart(2, '0')}`, type: kind } })} />
-        <p className="mt-1 text-center text-[15px] font-semibold tabular-nums" style={{ color }}>{kind === 'expense' ? 'Dépenses' : 'Recettes'} : {euroShort(total)}</p>
+        <p className="mt-1 text-center text-[15px] font-semibold tabular-nums" style={{ color }}>{kind === 'expense' ? 'Toutes les sorties' : 'Recettes'} : {euroShort(total)}{advances > 0 ? ` · dont avances ${euroShort(advances)}` : ''}</p>
       </div>
 
       {/* Catégories : où part l'argent */}

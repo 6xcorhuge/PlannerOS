@@ -1,13 +1,13 @@
 // Ajouter ou modifier un compte : type → banque (logos) → réglages (solde, plafond, carte : jour et compte débité).
 import { useEffect, useMemo, useState } from 'react';
-import { Banknote, Check, ChevronLeft, CreditCard, Landmark, PiggyBank, Search, Trash2, TrendingUp } from 'lucide-react';
+import { Banknote, Check, ChevronLeft, CreditCard, Eye, Landmark, PiggyBank, Search, Trash2, TrendingUp } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { useBudgetStore } from '@/budget/useBudgetStore';
+import { selectMovements, useBudgetStore } from '@/budget/useBudgetStore';
 import { useBudgetUI } from '@/budget/useBudgetUI';
-import { KIND_LABEL, selectAccounts } from '@/budget/accounts';
+import { buildLedger, KIND_LABEL, selectAccounts } from '@/budget/accounts';
 import { BANKS } from '@/budget/banks';
-import { parseSigned } from '@/budget/format';
+import { euroShort, parseSigned } from '@/budget/format';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import type { Account, AccountKind } from '@/budget/types';
@@ -51,6 +51,14 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
   const invalid = balanceValue == null || (limit.trim() !== '' && (limitValue == null || limitValue < 0));
   // Une carte encore prélevée sur ce compte : à changer d'abord (sinon ses prélèvements n'iraient nulle part)
   const payingCards = a ? accounts.filter(x => !x.hidden && x.payFrom === a.id && x.id !== a.id) : [];
+  // Solde actuel : s'il n'est pas nul, il sortira du patrimoine en supprimant (masquant) le compte
+  const currentBalance = useMemo(() => (edit ? buildLedger(accounts, selectMovements(items), toLocalDateStr()).balance(edit.id) : 0), [edit, accounts, items]);
+  const restore = () => {
+    if (!a) return;
+    saveAccounts(accounts.map(x => (x.id === a.id ? { ...x, hidden: false } : x)));
+    vibrateSuccess();
+    onClose();
+  };
   const pickKind = (kind: AccountKind) => {
     vibrateLight();
     const checking = accounts.find(x => x.kind === 'checking');
@@ -86,6 +94,7 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
         <div className="flex items-center gap-2 px-4 pb-2">
           {step !== 'kind' && !edit && <button type="button" onClick={back} className="-ml-1 p-1" style={{ color: accent }} aria-label="Retour"><ChevronLeft size={24} /></button>}
           <h2 className="text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>{title}</h2>
+          {edit?.hidden && <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>Masqué</span>}
         </div>
       }>
       <div className="px-5 pb-12 pt-1">
@@ -208,7 +217,17 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
             <button type="button" onClick={save} disabled={invalid} className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[17px] font-bold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>
               <Check size={20} strokeWidth={3} /> {edit ? 'Enregistrer' : 'Ajouter le compte'}
             </button>
-            {edit && (
+            {edit?.hidden && (
+              <>
+                <button type="button" onClick={restore} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>
+                  <Eye size={17} /> Réafficher le compte
+                </button>
+                <p className="px-1 text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+                  Ce compte est masqué{currentBalance ? ` : son solde de ${euroShort(currentBalance)} n'est pas compté dans le patrimoine` : ''}. Réaffiché, il revient dans Comptes et dans les choix de compte.
+                </p>
+              </>
+            )}
+            {edit && !edit.hidden && (
               <>
                 <button type="button" onClick={remove} disabled={payingCards.length > 0} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold disabled:opacity-40"
                   style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : '#FF453A' }}>
@@ -217,8 +236,13 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
                 <p className="px-1 text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>
                   {payingCards.length
                     ? `${payingCards.map(c => c.name).join(', ')} est prélevée sur ce compte : change d'abord son compte débité.`
-                    : "Le compte disparaît de la liste ; ses opérations restent dans l'historique et ne changent aucun autre solde."}
+                    : `Le compte est masqué : ses opérations restent dans l'historique et ne changent aucun autre solde. Tu pourras le réafficher.`}
                 </p>
+                {currentBalance !== 0 && !payingCards.length && (
+                  <p className="rounded-xl px-3 py-2.5 text-[14px] font-medium" style={{ backgroundColor: '#FF9F0A1F', color: '#FF9F0A' }}>
+                    Son solde de {euroShort(currentBalance)} sortira de ton patrimoine. Pour le garder, vire-le d'abord vers un autre compte.
+                  </p>
+                )}
               </>
             )}
           </div>

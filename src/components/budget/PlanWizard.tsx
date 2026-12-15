@@ -71,7 +71,10 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
   const inThisMonth = (l: Line) => l.on && (!l.month || l.month === monthNum);
   const incomeTotal = d.incomes.filter(inThisMonth).reduce((a, l) => a + num(l.amountText), 0);
   const fixedTotal = d.fixed.filter(inThisMonth).reduce((a, l) => a + num(l.amountText), 0);
-  const variableTotal = Object.values(d.budgets).reduce((a, v) => a + num(v), 0);
+  // Une catégorie masquée ne compte pas : son budget est affiché en grisé et retiré à la validation
+  const hiddenIds = new Set(categories.filter(c => c.hidden).map(c => c.id));
+  const variableTotal = Object.entries(d.budgets).reduce((a, [id, v]) => a + (hiddenIds.has(id) ? 0 : num(v)), 0);
+  const hiddenWithBudget = categories.filter(c => c.hidden && c.kind === 'expense' && num(d.budgets[c.id] ?? '') > 0);
   const savings = incomeTotal - fixedTotal - variableTotal;
   const missingDay = (ls: Line[]) => ls.some(l => l.on && num(l.amountText) > 0 && !l.day);
   const days = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
@@ -90,8 +93,8 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
       ...(current?.overdraft != null ? { overdraft: current.overdraft } : {}),
       startDate: current?.startDate ?? (month === toLocalDateStr().slice(0, 7) ? toLocalDateStr() : `${month}-01`),
       incomes: lines(d.incomes), fixed: lines(d.fixed),
-      budgets: Object.fromEntries(Object.entries(d.budgets).filter(([, v]) => num(v) > 0).map(([k, v]) => [k, num(v)])),
-      strict: d.strict, validatedAt: Date.now(),
+      budgets: Object.fromEntries(Object.entries(d.budgets).filter(([k, v]) => num(v) > 0 && !hiddenIds.has(k)).map(([k, v]) => [k, num(v)])),
+      strict: d.strict.filter(k => !hiddenIds.has(k)), validatedAt: Date.now(),
     };
     vibrateSuccess();
     savePlan(plan);
@@ -110,7 +113,7 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
 
   const canNext = step === 0 ? !missingDay(d.incomes) : step === 1 ? !missingDay(d.fixed) : true;
   return (
-    <BottomSheet open={open} onClose={onClose} header={header} scroll={false} z={58}>
+    <BottomSheet open={open} onClose={onClose} header={header} scroll={false} z={85}>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scroll-touch px-5 pb-4">
         {step === 0 && (
           <Lines lines={d.incomes} onChange={incomes => set({ incomes })} categories={categories.filter(c => c.kind === 'income')}
@@ -154,6 +157,15 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
                 </div>
               );
             })}
+            {hiddenWithBudget.map(c => (
+              <div key={c.id} className="flex items-center gap-3 opacity-50">
+                <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${c.color}26` }}>{(() => { const Icon = iconFor(c.icon); return <Icon size={19} color={c.color} />; })()}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-medium line-through" style={{ color: 'var(--text-primary)' }}>{c.name}</p>
+                  <p className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>Masquée · {e0(num(d.budgets[c.id]))} non comptés, retirés à la validation</p>
+                </div>
+              </div>
+            ))}
             <p className="pt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>Le cadenas met un plafond strict : alerte dès 80 % du budget.</p>
           </div>
         )}

@@ -120,6 +120,28 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
         );
       })}
 
+      {accounts.some(a => a.hidden) && (
+        <section>
+          <button type="button" onClick={() => fold('hidden')} className="mb-2 flex w-full items-center justify-between px-1">
+            <span className="text-[17px] font-bold" style={{ color: 'var(--text-secondary)' }}>Comptes masqués ({accounts.filter(a => a.hidden).length})</span>
+            <ChevronDown size={17} style={{ color: 'var(--text-secondary)', transform: folded.includes('hidden') ? 'none' : 'rotate(-90deg)', transition: 'transform .2s' }} />
+          </button>
+          {folded.includes('hidden') && (
+            <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)' }}>
+              {accounts.filter(a => a.hidden).map((a, i) => (
+                <button key={a.id} type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }} className="flex w-full items-center gap-3 px-3.5 py-3 text-left"
+                  style={{ borderTop: i ? '1px solid var(--border-subtle)' : 'none' }}>
+                  <span className="opacity-50"><AccountLogo account={a} size={32} /></span>
+                  <span className="min-w-0 flex-1 truncate text-[15px] font-semibold" style={{ color: 'var(--text-secondary)' }}>{a.name}</span>
+                  <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>Masqué</span>
+                  <span className="whitespace-nowrap text-[15px] font-semibold tabular-nums" style={{ color: 'var(--text-secondary)' }}>{money(ledger.balance(a.id))}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       <button type="button" onClick={() => { vibrateLight(); ui({ addAccount: true }); }}
         className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[16px] font-semibold"
         style={{ border: `1.5px dashed ${accent}88`, color: accent }}>

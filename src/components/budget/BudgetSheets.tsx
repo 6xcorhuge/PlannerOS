@@ -6,14 +6,15 @@ import { ArrowLeftRight, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Li
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useBudgetStore } from '@/budget/useBudgetStore';
-import { useBudgetUI, type TxFilter } from '@/budget/useBudgetUI';
+import { useBudgetUI, useSheetZ, type TxFilter } from '@/budget/useBudgetUI';
 import { accountOf, KIND_LABEL, monthlyForecast, monthSeries, projectAccount, totals, type LedgerEvent } from '@/budget/accounts';
 import { euro, euroShort, parseSigned } from '@/budget/format';
 import { useHaptics } from '@/hooks/useHaptics';
 import type { useBudgetData } from '@/budget/useBudgetData';
-import type { Account, Movement } from '@/budget/types';
+import type { Account, Category, Movement } from '@/budget/types';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 import { Donut, LineChart, Seg } from './charts';
+import { splitByCategory } from '@/budget/compute';
 import { AccountLogo, CatIcon, DayGroup, DebitRow, SheetTitle, TxRow, groupByDay, signedAmount } from './parts';
 import { AccountEditSheet } from './AccountEditSheet';
 
@@ -27,6 +28,7 @@ export function BudgetSheets({ data, onPlan }: { data: Data; onPlan: () => void 
     <>
       <TodaySheet data={data} />
       <MonthInfoSheet data={data} onPlan={onPlan} />
+      <FixedSheet data={data} />
       <CategorySheet data={data} />
       <NetWorthSheet data={data} />
       <AccountSheet data={data} />
@@ -46,10 +48,11 @@ const Big = ({ label, value, color }: { label: string; value: string; color?: st
 
 function TodaySheet({ data }: { data: Data }) {
   const { today: open, set } = useBudgetUI(useShallow(s => ({ today: s.today, set: s.set })));
+  const todayZ = useSheetZ('today');
   const { res, all, today, categories, accounts } = data;
   const ms = all.filter(m => m.date === today && m.adjustDelta == null);
   return (
-    <BottomSheet open={open} onClose={() => set({ today: false })} size="compact" header={<SheetTitle title="Aujourd'hui" />}>
+    <BottomSheet open={open} onClose={() => set({ today: false })} size="compact" z={todayZ} header={<SheetTitle title="Aujourd'hui" />}>
       <div className="space-y-4 px-5 pb-10">
         {res && (
           <div className="grid grid-cols-3 gap-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -71,30 +74,49 @@ function TodaySheet({ data }: { data: Data }) {
 
 function MonthInfoSheet({ data, onPlan }: { data: Data; onPlan: () => void }) {
   const { monthInfo, set } = useBudgetUI(useShallow(s => ({ monthInfo: s.monthInfo, set: s.set })));
-  const { res, openAdvances } = data;
+  const z = useSheetZ('monthInfo');
+  const { res, openAdvances, savedThisMonth } = data;
   const accent = useAppStore(s => s.settings.accentColor);
   if (!res) return null;
-  const spent = res.variableSpent + res.offBudgetSpent;
+  const spent = res.variableSpent;
+  const row = (label: string, value: string, onClick: () => void, color?: string, hint?: string) => (
+    <button type="button" onClick={onClick} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+      <span className="min-w-0">
+        <span className="block text-[16px]" style={{ color: 'var(--text-primary)' }}>{label}</span>
+        {hint && <span className="block text-[12px]" style={{ color: 'var(--text-secondary)' }}>{hint}</span>}
+      </span>
+      <span className="flex items-center gap-1 whitespace-nowrap text-[17px] font-bold tabular-nums" style={{ color: color ?? 'var(--text-primary)' }}>{value}<ChevronRight size={16} style={{ color: 'var(--text-secondary)' }} /></span>
+    </button>
+  );
   return (
-    <BottomSheet open={!!monthInfo} onClose={() => set({ monthInfo: null })} size="compact"
+    <BottomSheet open={!!monthInfo} onClose={() => set({ monthInfo: null })} size="compact" z={z}
       header={<SheetTitle title={<span className="first-letter:uppercase">{monthInfo ? monthLabel(monthInfo) : ''}</span>} />}>
       <div className="space-y-3 px-5 pb-10">
-        <div className="grid grid-cols-3 gap-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-          <Big label="Budget" value={euroShort(res.variableBudgetFromStart)} />
-          <Big label="Dépensé" value={euroShort(spent)} color={spent > res.variableBudgetFromStart ? '#FF453A' : undefined} />
-          <Big label="Reste" value={euroShort(res.variableBudgetFromStart - spent)} />
+        <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>Budget du mois (variable)</p>
+          <div className="grid grid-cols-3 gap-3">
+            <Big label="Budget" value={euroShort(res.variableBudgetFromStart)} />
+            <Big label="Dépensé" value={euroShort(spent)} color={spent > res.variableBudgetFromStart ? '#FF453A' : undefined} />
+            <Big label="Reste" value={euroShort(res.variableBudgetFromStart - spent)} />
+          </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-          <Big label="Épargne prévue" value={euroShort(res.savingsPlanned)} />
-          <Big label="Épargne actuelle" value={euroShort(res.savingsNow)} color={res.savingsNow < res.savingsPlanned - 0.5 ? '#FF9F0A' : '#30D158'} />
+        <div className="overflow-hidden rounded-2xl [&>button:first-child]:border-t-0" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          {row('Dépenses fixes', euroShort(res.fixedSpent), () => set({ fixed: monthInfo }), undefined, `${euroShort(res.fixedUpcoming)} encore à venir`)}
+          {res.offBudgetSpent > 0 && row('Hors budget du jour', euroShort(res.offBudgetSpent), () => set({ txList: { title: 'Hors budget du jour', month: monthInfo!, offBudget: true } }), '#FF9F0A', 'Pris sur le bonus, puis sur l’épargne')}
+          {openAdvances.length > 0 && row('Avances en attente', euroShort(openAdvances.reduce((a, m) => a + m.amount, 0)), () => set({ txList: { title: 'Avances à me faire rembourser', month: monthInfo!, advance: true } }), '#FF9F0A', 'Hors budget, à te faire rembourser')}
         </div>
-        {openAdvances.length > 0 && (
-          <button type="button" onClick={() => set({ txList: { title: 'Avances à me faire rembourser', month: monthInfo!, advance: true } })}
-            className="flex w-full items-center justify-between rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <span className="text-[16px]" style={{ color: 'var(--text-primary)' }}>Avances en attente</span>
-            <span className="text-[17px] font-bold tabular-nums" style={{ color: '#FF9F0A' }}>{euroShort(openAdvances.reduce((a, m) => a + m.amount, 0))}</span>
-          </button>
-        )}
+        <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <div className="grid grid-cols-2 gap-3">
+            <Big label="Reste à épargner (prévu)" value={euroShort(res.savingsPlanned)} />
+            <Big label="Versé sur l'épargne" value={euroShort(savedThisMonth)} color={savedThisMonth > 0 ? '#30D158' : undefined} />
+          </div>
+          <p className="mt-2 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+            {res.savingsNow >= 0
+              ? <>Au rythme actuel, il resterait <b style={{ color: res.savingsNow < res.savingsPlanned - 0.5 ? '#FF9F0A' : 'var(--text-primary)' }}>{euroShort(res.savingsNow)}</b> à épargner</>
+              : <>Au rythme actuel, il manquerait <b style={{ color: '#FF453A' }}>{euroShort(-res.savingsNow)}</b> : rien à épargner ce mois-ci</>}
+            {res.offBudgetSpent > 0 ? ' (hors budget du jour compris)' : ''}.
+          </p>
+        </div>
         <button type="button" onClick={() => { set({ monthInfo: null }); onPlan(); }} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold"
           style={{ backgroundColor: `${accent}22`, color: accent }}><Pencil size={16} /> Modifier le budget du mois</button>
       </div>
@@ -102,8 +124,78 @@ function MonthInfoSheet({ data, onPlan }: { data: Data; onPlan: () => void }) {
   );
 }
 
+function FixedLine({ label, category, date, amount, note, color, onClick, first }: { label: string; category?: Category; date: string; amount: number; note?: string; color?: string; onClick: () => void; first: boolean }) {
+  return (
+    <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-3 py-2.5 text-left" style={{ borderTop: first ? 'none' : '1px solid var(--border-subtle)' }}>
+      <CatIcon category={category} size={34} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>{label || category?.name || 'Fixe'}</span>
+        <span className="block truncate text-[13px]" style={{ color: color ?? 'var(--text-secondary)' }}>{format(parseISO(date), 'd MMMM', { locale: fr })}{note ? ` · ${note}` : ''}</span>
+      </span>
+      <span className="whitespace-nowrap text-[16px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euro(-amount)}</span>
+    </button>
+  );
+}
+
+/** Dépenses fixes du mois : déjà passées (saisies) et encore à venir, avec leurs totaux */
+function FixedSheet({ data }: { data: Data }) {
+  const { fixed: month, set } = useBudgetUI(useShallow(s => ({ fixed: s.fixed, set: s.set })));
+  const z = useSheetZ('fixed');
+  const openEditor = useBudgetStore(s => s.openEditor);
+  const { res, list, categories, today } = data;
+  const rows = useMemo(() => {
+    const done: { key: string; label: string; date: string; amount: number; categoryId: string | null; m?: Movement; note?: string }[] = [];
+    const todo: { key: string; label: string; date: string; amount: number; categoryId: string; late: boolean; line: { title?: string; amount: number; categoryId: string } }[] = [];
+    const used = new Set<string>();
+    for (const x of res?.fixed ?? []) {
+      if (x.status === 'matched' && x.movement) { used.add(x.movement.id); done.push({ key: x.line.id, label: x.line.title || x.movement.title || '', date: x.movement.date, amount: x.movement.amount, categoryId: x.line.categoryId, m: x.movement }); }
+      else if (x.status === 'before') done.push({ key: x.line.id, label: x.line.title || '', date: x.date, amount: x.line.amount, categoryId: x.line.categoryId, note: 'Avant le début du budget' });
+      else todo.push({ key: x.line.id, label: x.line.title || '', date: x.date, amount: x.line.amount, categoryId: x.line.categoryId, late: x.status === 'late', line: x.line });
+    }
+    // Fixes saisies hors plan (ex. nouvel abonnement)
+    for (const m of list) if (m.type === 'expense' && m.fixed && !m.advance && !used.has(m.id)) done.push({ key: m.id, label: m.title || '', date: m.date, amount: m.amount, categoryId: m.categoryId, m, note: 'Pas dans le plan' });
+    done.sort((a, b) => a.date.localeCompare(b.date)); todo.sort((a, b) => a.date.localeCompare(b.date));
+    return { done, todo };
+  }, [res, list]);
+  const sum = (xs: { amount: number }[]) => xs.reduce((a, x) => a + x.amount, 0);
+  const cat = (id: string | null) => categories.find(c => c.id === id);
+  return (
+    <BottomSheet open={!!month} onClose={() => set({ fixed: null })} z={z}
+      header={<SheetTitle title={<span>Dépenses fixes · <span className="first-letter:uppercase">{month ? format(parseISO(`${month}-01`), 'MMMM', { locale: fr }) : ''}</span></span>} />}>
+      <div className="space-y-4 px-5 pb-10">
+        <div className="grid grid-cols-2 gap-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <Big label="Déjà passées" value={euroShort(sum(rows.done))} />
+          <Big label="Encore à venir" value={euroShort(sum(rows.todo))} color={rows.todo.some(x => x.late) ? '#FF9F0A' : undefined} />
+        </div>
+        {rows.todo.length > 0 && (
+          <div>
+            <h3 className="mb-2 px-1 text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>À venir</h3>
+            <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+              {rows.todo.map((x, i) => (
+                <FixedLine key={x.key} first={i === 0} label={x.label} category={cat(x.categoryId)} date={x.date} amount={x.amount}
+                  note={x.late ? "en retard · c'est passé ? Touche pour le saisir" : x.date === today ? "aujourd'hui" : undefined} color={x.late ? '#FF9F0A' : undefined}
+                  onClick={() => openEditor({ prefill: { type: 'expense', amount: x.line.amount, date: x.date < today ? today : x.date, categoryId: x.line.categoryId, title: x.line.title, fixed: true, cardId: null } as Partial<Movement> })} />
+              ))}
+            </div>
+          </div>
+        )}
+        <div>
+          <h3 className="mb-2 px-1 text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>Déjà passées</h3>
+          {rows.done.length === 0 ? <p className="py-4 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Aucune dépense fixe saisie ce mois-ci.</p> : (
+            <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+              {rows.done.map((x, i) => <FixedLine key={x.key} first={i === 0} label={x.label} category={cat(x.categoryId)} date={x.date} amount={x.amount} note={x.note} onClick={() => x.m && set({ tx: x.m })} />)}
+            </div>
+          )}
+        </div>
+        {!res && <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>Sans budget du mois, seules les dépenses fixes saisies apparaissent.</p>}
+      </div>
+    </BottomSheet>
+  );
+}
+
 function CategorySheet({ data }: { data: Data }) {
   const { category, set } = useBudgetUI(useShallow(s => ({ category: s.category, set: s.set })));
+  const catZ = useSheetZ('category');
   const { all, categories, plan } = data;
   const [unit, setUnit] = useState<'pct' | 'eur'>('pct');
   const c = categories.find(x => x.id === category?.id);
@@ -117,22 +209,32 @@ function CategorySheet({ data }: { data: Data }) {
   }, [ms]);
   const shade = (i: number) => (c ? `${c.color}${['', 'CC', '99', '77', '55', '44'][i % 6]}` : '#8E8E93');
   const budget = plan?.budgets[category?.id ?? ''] ?? 0;
+  const parts = splitByCategory(ms)[category?.id ?? ''] ?? { variable: 0, fixed: 0, offBudget: 0 };
   const open = (sub?: string) => set({ txList: { title: sub ?? c?.name ?? '', month, categoryId: category!.id, subcategory: sub === 'Sans précision' ? null : sub } });
   return (
-    <BottomSheet open={!!category} onClose={() => set({ category: null })} z={60}
+    <BottomSheet open={!!category} onClose={() => set({ category: null })} z={catZ}
       header={<SheetTitle title={<span className="flex items-center gap-2"><CatIcon category={c} size={30} />{c?.name}</span>}
         right={<button type="button" onClick={() => open()} className="flex h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} aria-label="Toutes les transactions"><List size={18} /></button>} />}>
       <div className="space-y-4 px-5 pb-10">
         <p className="text-[15px] first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>{month && monthLabel(month)}</p>
-        {budget > 0 && (
+        {(budget > 0 || parts.fixed > 0 || parts.offBudget > 0) && (
           <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <div className="flex items-baseline justify-between">
-              <span className="text-[15px]" style={{ color: 'var(--text-secondary)' }}>Budget</span>
-              <span className="text-[18px] font-bold tabular-nums" style={{ color: total > budget ? '#FF453A' : 'var(--text-primary)' }}>{euroShort(total)} / {euroShort(budget)}</span>
-            </div>
-            <span className="mt-2 block h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-card)' }}>
-              <span className="block h-full rounded-full" style={{ width: `${Math.min(100, (total / budget) * 100)}%`, backgroundColor: total > budget ? '#FF453A' : c?.color }} />
-            </span>
+            {budget > 0 && (
+              <>
+                <div className="flex items-baseline justify-between">
+                  <span className="text-[15px]" style={{ color: 'var(--text-secondary)' }}>Budget variable</span>
+                  <span className="text-[18px] font-bold tabular-nums" style={{ color: parts.variable > budget ? '#FF453A' : 'var(--text-primary)' }}>{euroShort(parts.variable)} / {euroShort(budget)}</span>
+                </div>
+                <span className="mt-2 block h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <span className="block h-full rounded-full" style={{ width: `${Math.min(100, (parts.variable / budget) * 100)}%`, backgroundColor: parts.variable > budget ? '#FF453A' : c?.color }} />
+                </span>
+              </>
+            )}
+            {(parts.fixed > 0 || parts.offBudget > 0) && (
+              <p className={`text-[14px] tabular-nums ${budget > 0 ? 'mt-2' : ''}`} style={{ color: 'var(--text-secondary)' }}>
+                {[parts.fixed > 0 && `+ ${euroShort(parts.fixed)} de fixes (hors budget variable)`, parts.offBudget > 0 && `+ ${euroShort(parts.offBudget)} hors budget du jour (pris sur l'épargne)`].filter(Boolean).join(' · ')}
+              </p>
+            )}
           </div>
         )}
         {ms.length > 0 ? (
@@ -178,6 +280,7 @@ function CategorySheet({ data }: { data: Data }) {
 export function filterTx(all: Movement[], f: TxFilter, accounts: Account[]) {
   return all.filter(m => {
     if (f.advance) return m.type === 'expense' && !!m.advance;
+    if (f.offBudget && !(m.type === 'expense' && m.offBudget)) return false;
     if (!m.date.startsWith(f.month)) return false;
     if (f.date && m.date !== f.date) return false;
     if (f.type && m.type !== f.type) return false;
@@ -189,16 +292,22 @@ export function filterTx(all: Movement[], f: TxFilter, accounts: Account[]) {
 }
 
 function TxListSheet({ data }: { data: Data }) {
-  const { txList, set } = useBudgetUI(useShallow(s => ({ txList: s.txList, set: s.set })));
+  const { txList, category, set } = useBudgetUI(useShallow(s => ({ txList: s.txList, category: s.category, set: s.set })));
+  const txZ = useSheetZ('txList');
   const { all, categories, accounts } = data;
   const [byAmount, setByAmount] = useState(false);
   const ms = txList ? filterTx(all, txList, accounts) : [];
   const out = ms.filter(m => m.type === 'expense').reduce((a, m) => a + m.amount, 0);
   const inn = ms.filter(m => m.type === 'income').reduce((a, m) => a + m.amount, 0);
   const groups = byAmount ? [['', [...ms].sort((a, b) => b.amount - a.amount)] as [string, Movement[]]] : groupByDay(ms);
-  const nav = (n: number) => txList && set({ txList: { ...txList, month: shiftMonth(txList.month, n), date: undefined } });
+  // Changer de mois dans la liste fait suivre la fiche catégorie en dessous (le retour reste sur le même mois)
+  const nav = (n: number) => {
+    if (!txList) return;
+    const month = shiftMonth(txList.month, n);
+    set({ txList: { ...txList, month, date: undefined }, ...(category && category.id === txList.categoryId ? { category: { ...category, month } } : {}) });
+  };
   return (
-    <BottomSheet open={!!txList} onClose={() => set({ txList: null })} z={70}
+    <BottomSheet open={!!txList} onClose={() => set({ txList: null })} z={txZ}
       header={
         <div className="px-5 pb-2">
           <div className="flex items-center justify-between">
@@ -241,6 +350,7 @@ function TxListSheet({ data }: { data: Data }) {
 
 function TxDetailSheet({ data }: { data: Data }) {
   const { tx, set } = useBudgetUI(useShallow(s => ({ tx: s.tx, set: s.set })));
+  const detailZ = useSheetZ('tx');
   const { openEditor, deleteMovement } = useBudgetStore(useShallow(s => ({ openEditor: s.openEditor, deleteMovement: s.deleteMovement })));
   const { categories, accounts, all } = data;
   const [confirm, setConfirm] = useState(false);
@@ -254,7 +364,7 @@ function TxDetailSheet({ data }: { data: Data }) {
   const v = signedAmount(m);
   const adjust = m.adjustDelta != null;
   return (
-    <BottomSheet open={!!tx} onClose={close} z={80} size="large">
+    <BottomSheet open={!!tx} onClose={close} z={detailZ} size="large">
       <div className="space-y-4 px-5 pb-10 pt-2">
         <div className="flex flex-col items-center gap-2">
           <CatIcon category={c} size={56} transfer={m.type === 'transfer' && !adjust} adjust={adjust} />
@@ -265,11 +375,11 @@ function TxDetailSheet({ data }: { data: Data }) {
           <p className="text-[15px] first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>{format(parseISO(m.date), 'EEEE d MMMM yyyy', { locale: fr })}</p>
         </div>
         <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-          {m.type !== 'transfer' && <DetailRow label="Catégorie" onClick={c ? () => set({ tx: null, txList: null, category: { id: c.id, month: m.date.slice(0, 7) } }) : undefined}>
+          {m.type !== 'transfer' && <DetailRow label="Catégorie" onClick={c ? () => set({ tx: null, category: { id: c.id, month: m.date.slice(0, 7) } }) : undefined}>
             <CatIcon category={c} size={22} />{c?.name ?? '—'}{m.subcategory ? ` › ${m.subcategory}` : ''}
           </DetailRow>}
-          {a && <DetailRow label={m.type === 'transfer' && !adjust ? 'De' : 'Compte'} onClick={() => set({ tx: null, txList: null, category: null, account: a.id })}><AccountLogo account={a} size={22} />{a.name}</DetailRow>}
-          {to && <DetailRow label="Vers" onClick={() => set({ tx: null, txList: null, category: null, account: to.id })}><AccountLogo account={to} size={22} />{to.name}</DetailRow>}
+          {a && <DetailRow label={m.type === 'transfer' && !adjust ? 'De' : 'Compte'} onClick={() => set({ tx: null, account: a.id })}><AccountLogo account={a} size={22} />{a.name}</DetailRow>}
+          {to && <DetailRow label="Vers" onClick={() => set({ tx: null, account: to.id })}><AccountLogo account={to} size={22} />{to.name}</DetailRow>}
           {pay && a?.deferred && <DetailRow label="Prélevée sur">{pay.name}{a.debitDay ? ` · le ${a.debitDay === 'last' ? 'dernier jour' : a.debitDay}` : ''}</DetailRow>}
           {m.fixed && <DetailRow label="Type">Fixe, chaque mois</DetailRow>}
           {m.advance && <DetailRow label="Avance">À me faire rembourser</DetailRow>}
@@ -309,6 +419,7 @@ function useProjection(data: Data, a: Account | undefined) {
 
 function AccountSheet({ data }: { data: Data }) {
   const { account: id, set } = useBudgetUI(useShallow(s => ({ account: s.account, set: s.set })));
+  const accZ = useSheetZ('account');
   const accent = useAppStore(s => s.settings.accentColor);
   const { ledger, accounts, all, categories, today, resNow, planNow } = data;
   const { openEditor, saveMovement } = useBudgetStore(useShallow(s => ({ openEditor: s.openEditor, saveMovement: s.saveMovement })));
@@ -361,8 +472,8 @@ function AccountSheet({ data }: { data: Data }) {
   const chart = scale === 'month' ? months : daily;
   const cardOf = (cid?: string) => accounts.find(x => x.id === cid);
   return (
-    <BottomSheet open={!!id} onClose={close} z={55}
-      header={<SheetTitle title={a.name} right={<button type="button" onClick={() => set({ accountEdit: { account: a } })} className="rounded-full px-3 py-1.5 text-[14px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>Modifier</button>} />}>
+    <BottomSheet open={!!id} onClose={close} z={accZ}
+      header={<SheetTitle title={<span className="flex items-center gap-2"><span className="truncate">{a.name}</span>{a.hidden && <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>Masqué</span>}</span>} right={<button type="button" onClick={() => set({ accountEdit: { account: a } })} className="rounded-full px-3 py-1.5 text-[14px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>Modifier</button>} />}>
       <div className="space-y-4 px-5 pb-12">
         <div className="rounded-3xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
           <div className="flex items-center gap-3">
@@ -414,6 +525,7 @@ function AccountSheet({ data }: { data: Data }) {
                 <button type="button" onClick={saveAdjust} disabled={adjustValue == null} className="flex h-11 w-11 items-center justify-center rounded-xl text-white disabled:opacity-40" style={{ backgroundColor: accent }} aria-label="Valider le solde"><Check size={20} /></button>
               </div>
               {adjusting.trim() !== '' && adjustValue == null && <p className="mt-1.5 px-1 text-[13px]" style={{ color: '#FF453A' }}>Montant invalide (ex. 1 234,56)</p>}
+              {adjustValue != null && adjusting.includes('.') && <p className="mt-1.5 px-1 text-[13px] font-semibold tabular-nums" style={{ color: '#FF9F0A' }}>= {euro(adjustValue)}</p>}
             </div>
           )}
         </div>
@@ -487,6 +599,7 @@ function AccountSheet({ data }: { data: Data }) {
 
 function NetWorthSheet({ data }: { data: Data }) {
   const { netWorth, set } = useBudgetUI(useShallow(s => ({ netWorth: s.netWorth, set: s.set })));
+  const nwZ = useSheetZ('netWorth');
   const accent = useAppStore(s => s.settings.accentColor);
   const { accounts, ledger, today } = data;
   const [sel, setSel] = useState<'net' | 'have' | 'owe' | string>('net');
@@ -499,7 +612,7 @@ function NetWorthSheet({ data }: { data: Data }) {
   const label = sel === 'net' ? 'Patrimoine net' : sel === 'have' ? "Ce que j'ai" : sel === 'owe' ? 'Ce que je dois' : accounts.find(a => a.id === sel)?.name ?? '';
   const pts = series.map(p => ({ key: p.month, label: format(parseISO(`${p.month}-01`), 'MMM', { locale: fr }).replace('.', ''), value: p.value }));
   return (
-    <BottomSheet open={netWorth} onClose={() => set({ netWorth: false })} z={55} header={<SheetTitle title="Évolution" />}>
+    <BottomSheet open={netWorth} onClose={() => set({ netWorth: false })} z={nwZ} header={<SheetTitle title="Évolution" />}>
       <div className="space-y-4 px-5 pb-10">
         <div className="relative rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
           <div className="mb-1 flex items-center justify-between px-1">

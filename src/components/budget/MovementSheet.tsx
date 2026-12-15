@@ -10,7 +10,7 @@ import { accountOf, defaultAccount, selectAccounts } from '@/budget/accounts';
 import { AccountLogo } from './parts';
 import type { Movement, MovementType } from '@/budget/types';
 import { iconFor } from '@/budget/icons';
-import { parseAmount } from '@/budget/format';
+import { euro, parseAmount } from '@/budget/format';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from '@/components/sport/BottomSheet';
@@ -150,6 +150,10 @@ export function MovementSheet() {
             <span className="text-[28px] font-bold" style={{ color: 'var(--text-secondary)' }}>€</span>
           </div>
           {badAmount && <p className="-mt-3 text-center text-[13px]" style={{ color: '#FF453A' }}>Montant invalide (ex. 1 234,56)</p>}
+          {!badAmount && value != null && amount.includes('.') && (
+            /* Un point peut vouloir dire décimale ou milliers : on montre ce qui sera enregistré */
+            <p className="-mt-3 text-center text-[14px] font-semibold tabular-nums" style={{ color: '#FF9F0A' }}>= {euro(value)}{/^\d{1,3}\.\d{3}$/.test(amount.trim()) ? ' · pour des milliers, écris ' + amount.trim().replace('.', ' ') : ''}</p>
+          )}
 
           <input value={title} onChange={e => setTitle(e.target.value)}
             placeholder={t === 'transfer' ? 'Ex. Recharge Revolut' : t === 'income' ? 'Ex. Salaire, Vinted…' : 'Ex. Monoprix, Uber Eats… (facultatif)'}
