@@ -123,18 +123,23 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
       </div>
 
       {overdraft && main && mainProj?.low && (
-        <button type="button" onClick={() => ui({ account: main.id })} className="flex w-full items-center gap-3 rounded-2xl p-3.5 text-left"
+        <button type="button" onClick={() => ui({ account: main.id })} className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left"
           style={{ backgroundColor: '#FF453A1F', border: '1px solid #FF453A55' }}>
           <AlertTriangle size={22} color="#FF453A" className="flex-shrink-0" />
           <span className="min-w-0 flex-1">
-            <span className="block text-[16px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {mainProj.overdrawnNow ? 'À découvert' : overdraft === today ? "Découvert prévu dès aujourd'hui" : `Découvert prévu le ${format(parseISO(overdraft), 'd MMM', { locale: fr })}`}
+            <span className="block truncate text-[16px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {mainProj.overdrawnNow ? 'À découvert' : 'Découvert prévu'}
             </span>
-            <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-              {mainProj.overdrawnNow ? `Solde actuel ${euroShort(mainProj.nowBalance)} · ` : ''}Point bas le {format(parseISO(mainProj.low.date), 'd MMM', { locale: fr })}{mainProj.limit > 0 ? ` · autorisé −${euroShort(mainProj.limit)}` : ''}
+            <span className="block truncate text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+              {mainProj.overdrawnNow
+                ? `Solde ${euroShort(mainProj.nowBalance)}${mainProj.limit > 0 ? ` · limite ${euroShort(mainProj.limit)}` : ''}`
+                : `${overdraft === today ? "Dès aujourd'hui" : `Dès le ${format(parseISO(overdraft), 'd MMM', { locale: fr })}`}${mainProj.limit > 0 ? ` · limite ${euroShort(mainProj.limit)}` : ''}`}
             </span>
           </span>
-          <span className="whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>{euroShort(mainProj.low.amount)}</span>
+          <span className="flex-shrink-0 text-right">
+            <span className="block whitespace-nowrap text-[12px]" style={{ color: 'var(--text-secondary)' }}>Point bas {format(parseISO(mainProj.low.date), 'd MMM', { locale: fr })}</span>
+            <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>{euroShort(mainProj.low.amount)}</span>
+          </span>
         </button>
       )}
 

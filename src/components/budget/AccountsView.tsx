@@ -40,7 +40,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
     }
     if (a.kind === 'checking') {
       const d = ledger.nextDebits.filter(x => x.payFrom === a.id).sort((x, y) => x.date.localeCompare(y.date))[0];
-      if (mainProj?.overdraftFrom && mainProj.gap >= 1 && a.id === main?.id) return { label: 'Découvert', amount: mainProj.low?.amount ?? -mainProj.gap, date: mainProj.overdraftFrom, danger: true };
+      if (mainProj?.overdraftFrom && mainProj.gap >= 1 && a.id === main?.id) return { label: 'Découvert', amount: mainProj.low?.amount ?? -mainProj.gap, date: mainProj.low?.date ?? mainProj.overdraftFrom, danger: true };
       return d ? { label: d.card.name, amount: -d.amount, date: d.date } : null;
     }
     return null;
@@ -107,7 +107,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
                         <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }}
                           className="mt-2 block w-full rounded-xl px-2.5 py-1.5 text-left"
                           style={{ backgroundColor: up.danger ? '#FF453A26' : `${accent}1F` }}>
-                          <span className="block whitespace-nowrap text-[12px] font-semibold" style={{ color: up.danger ? '#FF453A' : accent }}>{up.danger ? 'Découvert le ' : ''}{format(parseISO(up.date), 'd MMM', { locale: fr })}</span>
+                          <span className="block whitespace-nowrap text-[12px] font-semibold" style={{ color: up.danger ? '#FF453A' : accent }}>{up.danger ? 'Point bas ' : ''}{format(parseISO(up.date), 'd MMM', { locale: fr })}</span>
                           <span className="block truncate whitespace-nowrap text-[15px] font-bold tabular-nums" style={{ color: up.danger ? '#FF453A' : 'var(--text-primary)' }}>{hide ? '••' : euroShort(up.amount)}</span>
                         </button>
                       )}
