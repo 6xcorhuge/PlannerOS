@@ -67,7 +67,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
         <ArcGauge ratio={monthBudget > 0 ? monthSpent / monthBudget : 0}
           center={euroShort(Math.abs(monthBudget - monthSpent))}
           sub={monthOver ? 'Dépassé' : inMonth ? `≈ ${euroShort(Math.max(0, (monthBudget - monthSpent) / Math.max(1, res.daysInMonth - res.todayIndex + 1)))}/jour` : 'Reste'}
-          left={[euroShort(monthSpent), 'Dépensé']} right={[euroShort(monthBudget), period ? `Budget ${period}` : 'Budget du mois']}
+          left={[euroShort(monthSpent), 'Dépensé']} right={[euroShort(monthBudget), period ? `Du ${startDay} au ${res.daysInMonth}` : 'Budget du mois']}
           onClick={() => { vibrateLight(); ui({ monthInfo: month }); }} />
       )}
       {res && (res.fixedSpent > 0 || res.offBudgetSpent > 0 || res.fixed.length > 0) && (

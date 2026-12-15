@@ -121,17 +121,17 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scroll-touch px-5 pb-4">
         {step === 0 && (
           <div className="mb-4 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Début du budget</span>
-              <span className="flex gap-1.5">
+            <p className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Début du budget</p>
+            <div className="mt-2 flex flex-wrap gap-1.5 whitespace-nowrap">
+              <span className="contents">
                 {[`${month}-01`, ...(month === toLocalDateStr().slice(0, 7) && toLocalDateStr() !== `${month}-01` ? [toLocalDateStr()] : [])].map(v => (
                   <button key={v} type="button" onClick={() => set({ start: v })} className="rounded-full px-3 py-1.5 text-[13px] font-semibold"
                     style={{ backgroundColor: d.start === v ? accent : 'var(--bg-card)', color: d.start === v ? '#fff' : 'var(--text-primary)' }}>
-                    {v.endsWith('-01') ? 'Le 1er' : "Aujourd'hui"}
+                    {v.endsWith('-01') ? 'Le 1er' : `Aujourd'hui (${Number(v.slice(8, 10))})`}
                   </button>
                 ))}
                 <label className="relative rounded-full px-3 py-1.5 text-[13px] font-semibold tabular-nums" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>
-                  {format(parseISO(d.start), 'd MMM', { locale: fr })}
+                  Autre date : {format(parseISO(d.start), 'd MMM', { locale: fr })}
                   <input type="date" value={d.start} min={`${month}-01`} max={`${month}-${String(dim).padStart(2, '0')}`} aria-label="Date de début du budget"
                     onChange={e => e.target.value.startsWith(month) && set({ start: e.target.value })} className="absolute inset-0 opacity-0" />
                 </label>
