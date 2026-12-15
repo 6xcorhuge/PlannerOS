@@ -40,7 +40,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
     }
     if (a.kind === 'checking') {
       const d = ledger.nextDebits.filter(x => x.payFrom === a.id).sort((x, y) => x.date.localeCompare(y.date))[0];
-      if (mainProj?.overdraftFrom && mainProj.gap >= 1 && a.id === main?.id) return { label: 'Découvert', amount: -mainProj.gap, date: mainProj.overdraftFrom, danger: true };
+      if (mainProj?.overdraftFrom && mainProj.gap >= 1 && a.id === main?.id) return { label: 'Découvert', amount: mainProj.low?.amount ?? -mainProj.gap, date: mainProj.overdraftFrom, danger: true };
       return d ? { label: d.card.name, amount: -d.amount, date: d.date } : null;
     }
     return null;

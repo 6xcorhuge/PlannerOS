@@ -95,7 +95,7 @@ function MonthInfoSheet({ data, onPlan }: { data: Data; onPlan: () => void }) {
         <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
           <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>Budget du mois (variable)</p>
           <div className="grid grid-cols-3 gap-3">
-            <Big label="Budget" value={euroShort(res.variableBudgetFromStart)} />
+            <Big label={res.variableBudgetFromStart < res.variableBudget - 0.005 ? `Budget (dès le ${Number(res.startDate.slice(8, 10))})` : 'Budget'} value={euroShort(res.variableBudgetFromStart)} />
             <Big label="Dépensé" value={euroShort(spent)} color={spent > res.variableBudgetFromStart ? '#FF453A' : undefined} />
             <Big label="Reste" value={euroShort(res.variableBudgetFromStart - spent)} />
           </div>
@@ -557,9 +557,17 @@ function AccountSheet({ data }: { data: Data }) {
                 </div>
               )}
             </div>
-            {proj.overdraftFrom && proj.gap >= 1 && (
-              <p className="mt-2 px-1 text-[14px] font-semibold" style={{ color: '#FF453A' }}>
-                Sous le découvert autorisé {proj.overdraftFrom === today ? "dès aujourd'hui" : `le ${format(parseISO(proj.overdraftFrom), 'd MMMM', { locale: fr })}`} : −{euroShort(proj.gap)} au plus bas
+            {proj.overdraftFrom && proj.gap >= 1 && proj.low && (
+              <p className="mt-2 px-1 text-[14px] font-semibold leading-snug" style={{ color: '#FF453A' }}>
+                {proj.limit > 0 ? `Dépasse le découvert autorisé (−${euroShort(proj.limit)})` : 'Passe sous 0 €'}{' '}
+                {proj.overdrawnNow ? 'dès maintenant' : proj.overdraftFrom === today ? "dès aujourd'hui" : `le ${format(parseISO(proj.overdraftFrom), 'd MMMM', { locale: fr })}`} :
+                point bas {euroShort(proj.low.amount)} le {format(parseISO(proj.low.date), 'd MMMM', { locale: fr })}
+                {proj.recovery ? `, avant ${proj.recovery.label || 'la recette'} le ${format(parseISO(proj.recovery.date), 'd MMMM', { locale: fr })}` : ''}.
+              </p>
+            )}
+            {end != null && (
+              <p className="mt-1.5 px-1 text-[13px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                Prévision = solde actuel {euroShort(proj.nowBalance)} + à venir{proj.perDay > 0 ? ` − budget du jour (≈ ${euroShort(proj.perDay)}/jour jusqu'à la fin du mois)` : ''}.
               </p>
             )}
           </div>

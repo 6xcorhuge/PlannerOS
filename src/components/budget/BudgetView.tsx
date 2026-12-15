@@ -24,6 +24,8 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
   const [showAll, setShowAll] = useState(false);
   const isCurrent = month === today.slice(0, 7);
   const inMonth = !!res && res.todayIndex >= 1 && res.todayIndex <= res.daysInMonth;
+  // Plan commencé en cours de mois : le budget ne compte qu'à partir de ce jour (au prorata des jours)
+  const prorated = !!res && res.variableBudgetFromStart < res.variableBudget - 0.005;
   // Jauge du mois : budget variable seulement (fixes et hors budget affichés à part, dessous)
   const monthSpent = res ? res.variableSpent : 0;
   const monthBudget = res ? res.variableBudgetFromStart : 0;
@@ -64,7 +66,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
         <ArcGauge ratio={monthBudget > 0 ? monthSpent / monthBudget : 0}
           center={euroShort(Math.abs(monthBudget - monthSpent))}
           sub={monthOver ? 'Dépassé' : inMonth ? `≈ ${euroShort(Math.max(0, (monthBudget - monthSpent) / Math.max(1, res.daysInMonth - res.todayIndex + 1)))}/jour` : 'Reste'}
-          left={[euroShort(monthSpent), 'Dépensé']} right={[euroShort(monthBudget), 'Budget du mois']}
+          left={[euroShort(monthSpent), 'Dépensé']} right={[euroShort(monthBudget), prorated ? `Budget du ${Number(res.startDate.slice(8, 10))} au ${res.daysInMonth}` : 'Budget du mois']}
           onClick={() => { vibrateLight(); ui({ monthInfo: month }); }} />
       )}
       {res && (res.fixedSpent > 0 || res.offBudgetSpent > 0 || res.fixed.length > 0) && (
@@ -81,7 +83,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
       )}
     </div>,
     // C — Budget prévu par catégorie
-    <div key="plan" className="px-2 pb-1">
+    <div key="plan" className="flex h-full flex-col justify-center px-2 pb-1">
       {!plan ? <NoPlan onPlan={onPlan} accent={accent} month={month} /> : (
         <div className="flex items-center gap-3 py-3">
           <div className="w-[48%]">
@@ -96,6 +98,11 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
               <Pencil size={16} style={{ color: 'var(--text-secondary)' }} />
             </span>
             {res && <span className="block text-[14px]" style={{ color: 'var(--text-secondary)' }}>≈ {euroShort(res.baseDaily)}/jour</span>}
+            {res && prorated && (
+              <span className="mt-1 block text-[13px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                Budget commencé le {Number(res.startDate.slice(8, 10))} : {euroShort(res.variableBudgetFromStart)} comptés du {Number(res.startDate.slice(8, 10))} au {res.daysInMonth}
+              </span>
+            )}
           </button>
         </div>
       )}
@@ -114,14 +121,19 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
         </div>
       </div>
 
-      {overdraft && main && (
+      {overdraft && main && mainProj?.low && (
         <button type="button" onClick={() => ui({ account: main.id })} className="flex w-full items-center gap-3 rounded-2xl p-3.5 text-left"
           style={{ backgroundColor: '#FF453A1F', border: '1px solid #FF453A55' }}>
-          <AlertTriangle size={22} color="#FF453A" />
-          <span className="flex-1 text-[16px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-            {overdraft === today ? 'À découvert' : `Découvert le ${format(parseISO(overdraft), 'd MMM', { locale: fr })}`}
+          <AlertTriangle size={22} color="#FF453A" className="flex-shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {mainProj.overdrawnNow ? 'À découvert' : overdraft === today ? "Découvert prévu dès aujourd'hui" : `Découvert prévu le ${format(parseISO(overdraft), 'd MMM', { locale: fr })}`}
+            </span>
+            <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+              {mainProj.overdrawnNow ? `Solde actuel ${euroShort(mainProj.nowBalance)} · ` : ''}Point bas le {format(parseISO(mainProj.low.date), 'd MMM', { locale: fr })}{mainProj.limit > 0 ? ` · autorisé −${euroShort(mainProj.limit)}` : ''}
+            </span>
           </span>
-          <span className="text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>−{euroShort(mainProj!.gap)}</span>
+          <span className="whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>{euroShort(mainProj.low.amount)}</span>
         </button>
       )}
 

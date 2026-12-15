@@ -205,6 +205,16 @@ export interface Projection {
   gap: number;
   /** Le budget du mois en cours est pris en compte (compte courant principal) */
   withBudget: boolean;
+  /** Solde réel aujourd'hui (avant tout prévu) */
+  nowBalance: number;
+  /** Découvert autorisé comparé (0 si aucun) */
+  limit: number;
+  /** Déjà sous la limite avec le solde réel (pas seulement en prévision) */
+  overdrawnNow: boolean;
+  /** Budget du jour retiré chaque jour de la prévision (0 si ce compte ne paie pas les dépenses courantes) */
+  perDay: number;
+  /** Première recette prévue après le point bas (ce qui fait remonter le solde) */
+  recovery: Upcoming | null;
 }
 
 /**
@@ -244,7 +254,12 @@ export function projectAccount(a: Account, accounts: Account[], ledger: Ledger, 
     if (!overdraftFrom && a.kind !== 'card' && v < -limit - 0.005) overdraftFrom = ds;
   }
   const gap = overdraftFrom && low ? r2(Math.max(0, -(low.amount + limit))) : 0;
-  return { lines, points, end: r2(bal), low, overdraftFrom, gap, withBudget: isMain && inMonth };
+  const nowBalance = ledger.balance(a.id, today);
+  const recovery = low ? lines.find(l => l.amount > 0 && l.date > low!.date) ?? null : null;
+  return {
+    lines, points, end: r2(bal), low, overdraftFrom, gap, withBudget: isMain && inMonth,
+    nowBalance, limit, overdrawnNow: a.kind !== 'card' && nowBalance < -limit - 0.005, perDay: spends ? res!.dailyBudget : 0, recovery,
+  };
 }
 
 /**
