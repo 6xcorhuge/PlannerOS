@@ -148,19 +148,22 @@ export function SemiGauge({ budget, variable, fixedPlanned, fixedSpent, color, c
   };
   const fv = target > 0 ? budget / target : 0;
   const ratio = budget > 0 ? variable / budget : 0;
-  const vColor = ratio > 1 ? RED : ratio >= 0.8 ? ORANGE : color;
+  // Couleurs : l'arc garde toujours la couleur de la catégorie (jamais d'orange/rouge d'alerte mélangé) ;
+  // le fond est neutre ; l'état (80 %, dépassé) se lit dans le texte de la tuile.
+  const track = 'var(--text-secondary)';
   const vFill = budget > 0 ? Math.min(ratio, 1) * fv : 0;
-  const fFill = fixedPlanned > 0 ? Math.min(fixedSpent / fixedPlanned, 1) * (1 - fv) : 0;
+  const gap = fv > 0 && fv < 1 ? 0.012 : 0;
+  const fFill = fixedPlanned > 0 ? Math.min(fixedSpent / fixedPlanned, 1) * (1 - fv - gap) : 0;
   return (
     <svg viewBox="0 0 100 60" className="block w-full" aria-hidden>
       {target <= 0 ? (
-        <path d={arc(0, 1)} fill="none" stroke="var(--bg-secondary)" strokeWidth={sw} strokeLinecap="round" />
+        <path d={arc(0, 1)} fill="none" stroke={track} strokeOpacity="0.18" strokeWidth={sw} />
       ) : (
         <>
-          {fv > 0 && <path d={arc(0, fv)} fill="none" stroke={vColor} strokeOpacity="0.22" strokeWidth={sw} strokeLinecap="butt" />}
-          {fv < 1 && <path d={arc(fv + (fv > 0 ? 0.012 : 0), 1)} fill="none" stroke={color} strokeOpacity="0.35" strokeWidth={sw} strokeDasharray="2.5 2.5" />}
-          {vFill > 0 && <path d={arc(0, vFill)} fill="none" stroke={vColor} strokeWidth={sw} />}
-          {fFill > 0 && <path d={arc(fv + (fv > 0 ? 0.012 : 0), fv + (fv > 0 ? 0.012 : 0) + fFill)} fill="none" stroke={color} strokeWidth={sw} strokeDasharray="2.5 2.5" />}
+          {fv > 0 && <path d={arc(0, fv)} fill="none" stroke={track} strokeOpacity="0.18" strokeWidth={sw} />}
+          {fv < 1 && <path d={arc(fv + gap, 1)} fill="none" stroke={track} strokeOpacity="0.25" strokeWidth={sw} strokeDasharray="2.5 2.5" />}
+          {vFill > 0 && <path d={arc(0, vFill)} fill="none" stroke={color} strokeWidth={sw} />}
+          {fFill > 0 && <path d={arc(fv + gap, fv + gap + fFill)} fill="none" stroke={color} strokeWidth={sw} strokeDasharray="2.5 2.5" />}
         </>
       )}
       {children}
