@@ -63,21 +63,20 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
       {!res ? (month < today.slice(0, 7) ? <PastMonth list={list} month={month} onPlan={() => onPlan()} accent={accent} /> : <NoPlan onPlan={() => onPlan()} accent={accent} month={month} />) : (
         <ArcGauge ratio={monthBudget > 0 ? monthSpent / monthBudget : 0}
           center={monthOver ? `−${euroShort(monthSpent - monthBudget)}` : euroShort(monthBudget - monthSpent)}
-          sub={monthOver ? 'Dépassé' : inMonth && isCurrent ? `≈ ${euroShort(res.dailyBudget)}/jour` : 'Reste'}
+          sub={monthOver ? 'Dépassé ce mois' : 'Reste du mois'}
           left={[euroShort(monthSpent), 'Dépensé ce mois']} right={[euroShort(monthBudget), period ? `Du ${startDay} au ${res.daysInMonth}` : 'Budget du mois']}
           onClick={() => { vibrateLight(); ui({ monthInfo: month }); }} />
       )}
-      {res && (res.fixedSpent > 0 || res.offBudgetSpent > 0 || res.fixed.length > 0) && (
-        <div className="-mt-1 flex justify-center gap-1.5 pb-1 text-[13px] font-semibold tabular-nums">
-          <button type="button" onClick={() => { vibrateLight(); ui({ fixed: month }); }} className="rounded-full px-2.5 py-1.5" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
-            + fixes {euroShort(res.fixedSpent)}
-          </button>
-          {res.offBudgetSpent > 0 && (
-            <button type="button" onClick={() => { vibrateLight(); ui({ txList: { title: 'Hors budget du jour', month, offBudget: true } }); }} className="rounded-full px-2.5 py-1.5" style={{ backgroundColor: '#FF9F0A1F', color: '#FF9F0A' }}>
-              hors budget {euroShort(res.offBudgetSpent)}
-            </button>
-          )}
-        </div>
+    </div>,
+    // C — Dépenses fixes : payées / prévues (couleur neutre, ce n'est pas une alerte)
+    <div key="fixed" className="px-2 pb-1">
+      {!res ? <NoPlan onPlan={() => onPlan(2)} accent={accent} month={month} /> : res.plannedFixed <= 0 && res.fixedSpent <= 0 ? (
+        <button type="button" onClick={() => onPlan(2)} className="w-full py-16 text-center text-[16px] font-semibold" style={{ color: 'var(--text-secondary)' }}>Aucune dépense fixe prévue · en ajouter</button>
+      ) : (
+        <ArcGauge neutral ratio={res.plannedFixed > 0 ? res.fixedSpent / res.plannedFixed : 1}
+          center={euroShort(Math.max(0, res.plannedFixed - res.fixedSpent))} sub="Reste à payer"
+          left={[euroShort(res.fixedSpent), 'Fixes déjà payées']} right={[euroShort(res.plannedFixed), 'Fixes prévues']}
+          onClick={() => { vibrateLight(); ui({ fixed: month }); }} />
       )}
     </div>,
   ];
@@ -130,15 +129,20 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
       )}
 
       {plan && (
-        <button type="button" onClick={() => { vibrateLight(); onPlan(3); }} className="flex w-full items-center gap-3 rounded-2xl p-3.5 text-left" style={{ backgroundColor: 'var(--bg-card)' }}>
-          <span className="flex h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: `${accent}26` }}><Pencil size={18} color={accent} /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>Budget du mois prévu</span>
-            {res && <span className="block truncate text-[12px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>{period ? `${period[0].toUpperCase()}${period.slice(1)} · ` : ''}+ {euroShort(res.plannedFixed)} de fixes</span>}
-          </span>
-          <span className="text-[16px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(res?.variableBudget ?? Object.values(plan.budgets).reduce((a, b) => a + (b || 0), 0))}</span>
-          <ChevronRight size={18} style={{ color: 'var(--text-secondary)' }} />
-        </button>
+        <div className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-card)' }}>
+          <p className="px-1 pb-2 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Budget du mois prévu{period ? <span className="font-normal" style={{ color: 'var(--text-secondary)' }}> · {period}</span> : null}</p>
+          <div className="grid grid-cols-2 gap-2">
+            {([
+              ['Variable', res?.variableBudget ?? Object.values(plan.budgets).reduce((a, b) => a + (b || 0), 0), 3],
+              ['Fixes', res?.plannedFixed ?? plan.fixed.reduce((a, l) => a + l.amount, 0), 2],
+            ] as const).map(([label, v, step]) => (
+              <button key={label} type="button" onClick={() => { vibrateLight(); onPlan(step); }} className="rounded-xl px-3 py-2.5 text-left" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                <span className="flex items-center justify-between text-[13px]" style={{ color: 'var(--text-secondary)' }}>{label}<Pencil size={13} /></span>
+                <span className="block text-[20px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(v)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       <CategoryBoard data={data} month={month} accent={accent} />
@@ -206,7 +210,7 @@ const ORDER_KEY = 'cfg:catOrder';
  * Appui long : réorganiser (‹ ›), ordre gardé et synchronisé.
  */
 function CategoryBoard({ data, month, accent }: { data: Data; month: string; accent: string }) {
-  const { res, plan, categories, list, items } = data;
+  const { res, plan, categories, list, items, openAdvances } = data;
   const ui = useBudgetUI(s => s.set);
   const put = useBudgetStore(s => s.put);
   const { vibrateLight, vibrateMedium } = useHaptics();
@@ -218,12 +222,23 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
     const split = splitByCategory(list, plan?.budgets, plan?.strict);
     const fixedPlan: Record<string, number> = {};
     for (const x of res?.fixed ?? []) fixedPlan[x.line.categoryId] = (fixedPlan[x.line.categoryId] ?? 0) + x.line.amount;
-    return categories.filter(c => c.kind === 'expense').map(c => {
+    const out: TileData[] = categories.filter(c => c.kind === 'expense').map(c => {
       const sp = split[c.id] ?? { spent: 0, variable: 0, fixed: 0, offBudget: 0, budget: 0, strict: false, advance: 0 };
       const fixedPlanned = Math.max(fixedPlan[c.id] ?? 0, sp.fixed);
-      return { c, ...sp, fixedPlanned, target: sp.budget + fixedPlanned, active: sp.budget + fixedPlanned > 0 || sp.spent > 0 || sp.advance > 0 };
+      // Les avances ne comptent plus dans les catégories : elles ont leur propre tuile
+      return { c, ...sp, advance: 0, fixedPlanned, target: sp.budget + fixedPlanned, active: sp.budget + fixedPlanned > 0 || sp.spent > 0 } as TileData;
     }).filter(t => t.active || !t.c.hidden);
-  }, [list, plan, res, categories]);
+    // Tuile « Avances » : avancé ce mois, part déjà remboursée
+    const adv = list.filter(m => m.type === 'expense' && m.advance);
+    if (adv.length) {
+      const openIds = new Set(openAdvances.map(m => m.id));
+      const total = adv.reduce((a, m) => a + m.amount, 0);
+      const back = adv.filter(m => !openIds.has(m.id)).reduce((a, m) => a + m.amount, 0);
+      out.push({ c: ADV_CAT, spent: total, variable: back, fixed: 0, offBudget: 0, budget: total, strict: false, advance: 0, fixedPlanned: 0, target: total, active: true,
+        special: [total - back > 0 ? `${euroShort(total - back)} à récupérer` : 'Tout est remboursé', `${Math.round((back / total) * 100)} % remboursé`] });
+    }
+    return out;
+  }, [list, plan, res, categories, openAdvances]);
 
   // Ordre : celui choisi (appui long), sinon le prévu le plus gros d'abord, puis le plus dépensé
   const ordered = useMemo(() => {
@@ -282,7 +297,9 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
             onClick={() => {
               if (press.current?.fired) { press.current = null; return; }
               if (editing) return;
-              vibrateLight(); ui({ category: { id: t.c.id, month } });
+              vibrateLight();
+              if (t.c.id === ADV_CAT.id) ui({ txList: { title: 'Avances à récupérer', month, advance: true } });
+              else ui({ category: { id: t.c.id, month } });
             }} />
         ))}
       </div>
@@ -297,14 +314,17 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
   );
 }
 
-interface TileData { c: Category; spent: number; variable: number; fixed: number; offBudget: number; budget: number; strict: boolean; advance: number; fixedPlanned: number; target: number; active: boolean }
+interface TileData { c: Category; spent: number; variable: number; fixed: number; offBudget: number; budget: number; strict: boolean; advance: number; fixedPlanned: number; target: number; active: boolean;
+  /** Tuile spéciale (Avances) : ses deux lignes de texte */ special?: [string, string] }
+
+const ADV_CAT: Category = { id: '__advances', kind: 'expense', name: 'Avances', icon: 'HandCoins', color: '#FF9F0A', subcategories: [] };
 
 function Tile({ t, editing, first, last, onMove, onClick, ...handlers }: {
   t: TileData; editing: boolean; first: boolean; last: boolean; onMove: (d: -1 | 1) => void; onClick: () => void;
   onPointerDown: (e: React.PointerEvent) => void; onPointerMove: (e: React.PointerEvent) => void; onPointerUp: () => void; onPointerCancel: () => void;
 }) {
   const ratio = t.budget > 0 ? t.variable / t.budget : 0;
-  const pctColor = ratio > 1 ? '#FF453A' : ratio >= 0.8 ? '#FF9F0A' : 'var(--text-secondary)';
+  const pctColor = t.special ? 'var(--text-secondary)' : ratio > 1 ? '#FF453A' : ratio >= 0.8 ? '#FF9F0A' : 'var(--text-secondary)';
   const extra = [t.offBudget > 0 && `${euroShort(t.offBudget)} hors budget`, t.advance > 0 && `+ ${euroShort(t.advance)} avancé${t.advance > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
   return (
     <div role="button" tabIndex={0} onClick={onClick} {...handlers} onContextMenu={e => e.preventDefault()}
@@ -319,10 +339,10 @@ function Tile({ t, editing, first, last, onMove, onClick, ...handlers }: {
         <span className="truncate">{t.c.name}</span>{t.strict && <Lock size={10} className="flex-shrink-0" style={{ color: 'var(--text-secondary)' }} />}
       </p>
       <p className="truncate text-[15px] font-bold tabular-nums leading-tight" style={{ color: 'var(--text-primary)' }}>{euroShort(t.spent)}</p>
-      <p className="truncate text-[11px] tabular-nums leading-tight" style={{ color: 'var(--text-secondary)' }}>{t.target > 0 ? `sur ${euroShort(t.target)}` : '\u00a0'}</p>
+      <p className="truncate text-[11px] tabular-nums leading-tight" style={{ color: 'var(--text-secondary)' }}>{t.special ? t.special[0] : t.target > 0 ? `sur ${euroShort(t.target)}` : '\u00a0'}</p>
       {/* État du variable (seule couleur d'alerte de la tuile), puis avances / hors budget en gris */}
       <p className="truncate text-[11px] font-semibold tabular-nums leading-tight" style={{ color: pctColor }}>
-        {t.budget > 0 ? (ratio > 1 ? `Dépassé · ${Math.round(ratio * 100)} %` : `${Math.round(ratio * 100)} % du variable`) : t.fixedPlanned > 0 ? 'fixes seulement' : t.spent > 0 ? 'sans budget' : '\u00a0'}
+        {t.special ? t.special[1] : t.budget > 0 ? (ratio > 1 ? `Dépassé · ${Math.round(ratio * 100)} %` : `${Math.round(ratio * 100)} % du variable`) : t.fixedPlanned > 0 ? 'fixes seulement' : t.spent > 0 ? 'sans budget' : '\u00a0'}
       </p>
       <p className="truncate text-[10px] tabular-nums leading-tight" style={{ color: 'var(--text-secondary)' }}>{extra || '\u00a0'}</p>
       {editing && (

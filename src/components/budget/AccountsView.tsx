@@ -22,7 +22,7 @@ export const useHideAmounts = () => {
 };
 
 export function AccountsView({ data, accent }: { data: Data; accent: string }) {
-  const { accounts, ledger, main, mainProj, today } = data;
+  const { accounts, ledger, main, mainProj } = data;
   const ui = useBudgetUI(s => s.set);
   const { vibrateLight } = useHaptics();
   const [hide, toggleHide] = useHideAmounts();
@@ -34,10 +34,8 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
 
   // Ce qui arrive bientôt sur un compte (prélèvement de carte, découvert)
   const upcomingOf = (a: Account): { label: string; amount: number; date: string; danger?: boolean } | null => {
-    if (a.kind === 'card') {
-      const d = ledger.nextDebits.find(x => x.card.id === a.id);
-      return d ? { label: 'Prélèvement', amount: -d.amount, date: d.date } : null;
-    }
+    // Carte : son prélèvement est déjà indiqué sur le compte courant qui la paie
+    if (a.kind === 'card') return null;
     if (a.kind === 'checking') {
       const d = ledger.nextDebits.filter(x => x.payFrom === a.id).sort((x, y) => x.date.localeCompare(y.date))[0];
       if (mainProj?.overdraftFrom && mainProj.gap >= 1 && a.id === main?.id) return { label: 'Découvert', amount: mainProj.low?.amount ?? -mainProj.gap, date: mainProj.low?.date ?? mainProj.overdraftFrom, danger: true };
@@ -65,7 +63,6 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
           </button>
         </div>
         <p className="mt-2 text-center text-[40px] font-bold leading-tight tabular-nums">{money(t.net)}</p>
-        <p className="text-center text-[12px] opacity-80">Soldes au {format(parseISO(today), 'd MMM', { locale: fr })}, quel que soit le mois affiché</p>
         <div className="mt-3 grid grid-cols-2 text-center">
           <button type="button" onClick={() => ui({ netWorth: true })}>
             <span className="block text-[14px] opacity-85">Ce que j'ai</span>
@@ -87,8 +84,8 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
           <section key={kind}>
             <button type="button" onClick={() => fold(kind)} className="mb-2 flex w-full items-center justify-between px-1">
               <span className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>{KIND_GROUP[kind]}</span>
-              <span className="flex items-center gap-1.5 text-[16px] font-semibold tabular-nums" style={{ color: sum < 0 && kind !== 'card' ? '#FF453A' : 'var(--text-secondary)' }}>
-                {kind === 'card' ? `Dû ${money(Math.max(0, -sum))}` : money(sum)}<ChevronDown size={17} style={{ transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .2s' }} />
+              <span className="flex items-center gap-1.5 text-[16px] font-semibold tabular-nums" style={{ color: sum < 0 ? '#FF453A' : 'var(--text-secondary)' }}>
+                {money(sum)}<ChevronDown size={17} style={{ transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .2s' }} />
               </span>
             </button>
             {open && (
@@ -102,8 +99,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
                       <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }} className="block w-full text-left">
                         <AccountLogo account={a} size={38} />
                         <span className="mt-2 block truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{a.name}</span>
-                        {/* Carte : ce qui est dû, en positif et en couleur neutre (même lecture que la fiche) */}
-                        <span className="block truncate whitespace-nowrap text-[22px] font-bold tabular-nums" style={{ color: b < 0 && a.kind !== 'card' ? '#FF453A' : 'var(--text-primary)' }}>{a.kind === 'card' ? `${hide ? '' : 'Dû '}${money(Math.max(0, -b))}` : money(b)}</span>
+                        <span className="block truncate whitespace-nowrap text-[22px] font-bold tabular-nums" style={{ color: b < 0 ? '#FF453A' : 'var(--text-primary)' }}>{money(b)}</span>
                       </button>
                       {up && (
                         <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }}

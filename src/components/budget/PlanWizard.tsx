@@ -61,7 +61,7 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
     const fixed: Line[] = (base?.fixed ?? []).filter(alive).map(l => toLine({ ...l, id: current ? l.id : generateId() }));
     for (const m of last.fixedMs) {
       if (fixed.some(f => f.categoryId === m.categoryId && (f.title?.toLowerCase() === m.title?.toLowerCase() || Math.abs(f.amount - m.amount) < 1))) continue;
-      fixed.push(toLine({ id: generateId(), categoryId: m.categoryId!, title: m.title, amount: m.amount, day: Number(m.date.slice(8, 10)) }, !base));
+      fixed.push(toLine({ id: generateId(), categoryId: m.categoryId!, title: m.title, amount: m.amount, day: Number(m.date.slice(8, 10)), ...(m.subcategory ? { subcategory: m.subcategory } : {}) }, !base));
     }
     const incomes: Line[] = base
       ? base.incomes.filter(alive).map(l => toLine({ ...l, id: current ? l.id : generateId() }))
@@ -332,6 +332,16 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
                 </select>
               </label>
             )}
+            {c && c.subcategories.length > 0 && (
+              <label className="mt-1.5 flex items-center gap-1.5 pl-[46px] text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+                <span className="whitespace-nowrap">Sous-catégorie</span>
+                <select value={l.subcategory ?? ''} onChange={e => upd(l.id, { subcategory: e.target.value || undefined })} aria-label="Sous-catégorie"
+                  className="min-w-0 flex-1 truncate bg-transparent font-semibold outline-none" style={{ color: l.subcategory ? 'var(--text-primary)' : '#FF9F0A', fontSize: 13 }}>
+                  <option value="">à choisir</option>
+                  {c.subcategories.map(x => <option key={x} value={x}>{x}</option>)}
+                </select>
+              </label>
+            )}
             <label className="mt-1.5 flex items-center gap-1.5 pl-[46px] text-[13px]" style={{ color: 'var(--text-secondary)' }}>
               <span className="whitespace-nowrap">Jusqu'à</span>
               <select value={l.until ?? ''} onChange={e => upd(l.id, { until: e.target.value || undefined })} aria-label="Date de fin"
@@ -353,7 +363,7 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
             {openPicker?.id === l.id && openPicker.what === 'cat' && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {categories.filter(k => !k.hidden).map(k => (
-                  <button key={k.id} type="button" onClick={() => { upd(l.id, { categoryId: k.id }); setOpenPicker(null); }}
+                  <button key={k.id} type="button" onClick={() => { upd(l.id, { categoryId: k.id, subcategory: k.id === l.categoryId ? l.subcategory : undefined }); setOpenPicker(null); }}
                     className="rounded-full px-2.5 py-1 text-[12px] font-medium" style={k.id === l.categoryId ? { backgroundColor: k.color, color: '#FFFFFF' } : { backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>{k.name}</button>
                 ))}
               </div>

@@ -1,7 +1,7 @@
 // Onglet Budget : 3 vues qu'on fait glisser (Budget · Comptes · Transactions), le mois avec ‹ ›.
 // Tout le détail s'ouvre au toucher (feuilles « poupées russes », voir BudgetSheets).
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, CircleDollarSign, ListOrdered, Wallet } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, ListOrdered, Wallet } from 'lucide-react';
 import { addMonths, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
@@ -15,6 +15,7 @@ import { BudgetView } from './BudgetView';
 import { AccountsView } from './AccountsView';
 import { TransactionsView } from './TransactionsView';
 import { BudgetSheets } from './BudgetSheets';
+import { BottomSheet } from '@/components/sport/BottomSheet';
 
 const VIEWS = [
   { id: 'budget', label: 'Budget', Icon: CircleDollarSign },
@@ -53,21 +54,30 @@ export function BudgetScreen() {
 
   const go = (i: number) => { vibrateLight(); setView(i); try { localStorage.setItem(VIEW_KEY, String(i)); } catch { /* */ } };
   const shift = (n: number) => { vibrateLight(); setMonth(m => format(addMonths(parseISO(`${m}-01`), n), 'yyyy-MM')); };
-  const canNext = month < format(addMonths(new Date(), 1), 'yyyy-MM');
+  const maxMonth = format(addMonths(new Date(), 1), 'yyyy-MM');
+  const canNext = month < maxMonth;
+  const [picker, setPicker] = useState(false);
+  const [pickYear, setPickYear] = useState(() => Number(thisMonth.slice(0, 4)));
 
   return (
     <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
       <div className="flex-shrink-0 px-4 pt-safe pb-2">
         <div className="flex items-center justify-between gap-2">
+          {/* Même forme que l'Agenda : petite ligne en couleur d'accent, mois en gros ; toucher le mois = choisir un mois */}
           <div className="flex min-w-0 items-center">
-            <button type="button" onClick={() => shift(-1)} className="flex h-10 w-8 items-center justify-center" style={{ color: accent }} aria-label="Mois précédent"><ChevronLeft size={24} /></button>
-            <button type="button" onClick={() => month !== thisMonth && (vibrateLight(), setMonth(thisMonth))} className="min-w-0 text-left" aria-label={month === thisMonth ? undefined : 'Revenir à ce mois-ci'}>
-              <span className="block truncate text-[22px] font-bold leading-tight first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>
-                {format(parseISO(`${month}-01`), month.slice(0, 4) === thisMonth.slice(0, 4) ? 'MMMM' : 'MMM yyyy', { locale: fr })}
-              </span>
-              <span className="block text-[13px] font-semibold" style={{ color: month === thisMonth ? 'var(--text-secondary)' : accent }}>{month === thisMonth ? 'Ce mois-ci' : "Revenir à aujourd'hui"}</span>
-            </button>
-            <button type="button" onClick={() => canNext && shift(1)} disabled={!canNext} className="flex h-10 w-8 items-center justify-center disabled:opacity-30" style={{ color: accent }} aria-label="Mois suivant"><ChevronRight size={24} /></button>
+            <button type="button" onClick={() => shift(-1)} className="flex h-11 w-7 flex-shrink-0 items-center justify-center" style={{ color: accent }} aria-label="Mois précédent"><ChevronLeft size={24} strokeWidth={2.5} /></button>
+            <div className="min-w-0">
+              {month === thisMonth
+                ? <span className="block text-[13px] font-semibold" style={{ color: accent }}>Ce mois-ci</span>
+                : <button type="button" onClick={() => { vibrateLight(); setMonth(thisMonth); }} className="block text-[13px] font-semibold" style={{ color: accent }}>Revenir à ce mois-ci</button>}
+              <button type="button" onClick={() => { vibrateLight(); setPickYear(Number(month.slice(0, 4))); setPicker(true); }} aria-label="Choisir un mois"
+                className="flex items-center gap-1 whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                <span className="first-letter:uppercase">{format(parseISO(`${month}-01`), 'MMMM', { locale: fr })}</span>
+                {month.slice(0, 4) !== thisMonth.slice(0, 4) && <span style={{ color: 'var(--text-secondary)' }}>{month.slice(0, 4)}</span>}
+                <ChevronDown size={20} strokeWidth={3} style={{ color: accent }} />
+              </button>
+            </div>
+            <button type="button" onClick={() => canNext && shift(1)} disabled={!canNext} className="flex h-11 w-7 flex-shrink-0 items-center justify-center disabled:opacity-30" style={{ color: accent }} aria-label="Mois suivant"><ChevronRight size={24} strokeWidth={2.5} /></button>
           </div>
           <div className="flex flex-shrink-0 items-center gap-1 rounded-full p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             {VIEWS.map(({ id, label, Icon }, i) => (
@@ -88,6 +98,27 @@ export function BudgetScreen() {
       </SwipePages>
 
       <BudgetSheets data={data} onPlan={() => setWizard(0)} />
+      <BottomSheet open={picker} onClose={() => setPicker(false)} z={80}>
+        <div className="px-5 pb-8">
+          <div className="mb-3 flex items-center justify-between">
+            <button type="button" onClick={() => setPickYear(y => y - 1)} className="flex h-10 w-10 items-center justify-center" style={{ color: accent }} aria-label="Année précédente"><ChevronLeft size={22} /></button>
+            <span className="text-[20px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{pickYear}</span>
+            <button type="button" onClick={() => setPickYear(y => y + 1)} disabled={pickYear >= Number(maxMonth.slice(0, 4))} className="flex h-10 w-10 items-center justify-center disabled:opacity-30" style={{ color: accent }} aria-label="Année suivante"><ChevronRight size={22} /></button>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {Array.from({ length: 12 }, (_, i) => `${pickYear}-${String(i + 1).padStart(2, '0')}`).map(m => {
+              const on = m === month, off = m > maxMonth;
+              return (
+                <button key={m} type="button" disabled={off} onClick={() => { vibrateLight(); setMonth(m); setPicker(false); }}
+                  className="rounded-xl py-3 text-[15px] font-semibold capitalize disabled:opacity-30"
+                  style={{ backgroundColor: on ? accent : 'var(--bg-secondary)', color: on ? '#fff' : 'var(--text-primary)', boxShadow: m === thisMonth && !on ? `inset 0 0 0 2px ${accent}` : 'none' }}>
+                  {format(parseISO(`${m}-01`), 'MMM', { locale: fr }).replace('.', '')}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </BottomSheet>
       <PlanWizard month={month} open={wizard != null} initialStep={wizard ?? 0} onClose={() => setWizard(null)} />
     </div>
   );

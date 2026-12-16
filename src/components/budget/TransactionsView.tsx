@@ -1,6 +1,6 @@
 // Vue 3 — Transactions : calendrier repliable + liste par jour, ou statistiques du mois.
 import { useMemo, useState } from 'react';
-import { CalendarDays, ChevronDown, ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronDown } from 'lucide-react';
 import { getDaysInMonth, parseISO, getDay } from 'date-fns';
 import { accountOf } from '@/budget/accounts';
 import { toLocalDateStr } from '@/lib/dateUtils';
@@ -10,7 +10,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import type { useBudgetData } from '@/budget/useBudgetData';
 import type { Movement } from '@/budget/types';
 import { Donut, LineChart, Seg } from './charts';
-import { CatIcon, DayGroup, TxRow, groupByDay, AccountLogo } from './parts';
+import { DayGroup, TxRow, groupByDay, AccountLogo } from './parts';
 
 type Data = ReturnType<typeof useBudgetData>;
 const CAL_KEY = 'planneros:budget-cal-open';
@@ -119,6 +119,8 @@ function MonthCalendar({ month, list, focus, onPick }: { month: string; list: Mo
   );
 }
 
+const ADV = '__advances';
+
 function Stats({ data, month, accent }: { data: Data; month: string; accent: string }) {
   const { list, categories, accounts } = data;
   const ui = useBudgetUI(s => s.set);
@@ -126,7 +128,6 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
   const [trendCat, setTrendCat] = useState<string>('all');
   const [pickOpen, setPickOpen] = useState(false);
   const [unit, setUnit] = useState<'pct' | 'eur'>('pct');
-  const [more, setMore] = useState(false);
   const flows = list.filter(m => m.type === kind);
   const advances = kind === 'expense' ? flows.filter(m => m.advance).reduce((a, m) => a + m.amount, 0) : 0;
   const total = flows.reduce((a, m) => a + m.amount, 0);
@@ -141,7 +142,8 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
 
   const byCat = useMemo(() => {
     const m = new Map<string, { v: number; n: number }>();
-    for (const x of flows) { const k = x.categoryId ?? 'none'; const e = m.get(k) ?? { v: 0, n: 0 }; e.v += x.amount; e.n++; m.set(k, e); }
+    // Avances : une part à elles (pas dans leur catégorie), comme sur le tableau de bord
+    for (const x of flows) { const k = x.advance ? ADV : x.categoryId ?? 'none'; const e = m.get(k) ?? { v: 0, n: 0 }; e.v += x.amount; e.n++; m.set(k, e); }
     return [...m.entries()].sort((a, b) => b[1].v - a[1].v);
   }, [flows]);
 
@@ -152,7 +154,18 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
   }, [flows, accounts]);
   const catOf = (id: string) => categories.find(c => c.id === id);
   const cats = categories.filter(c => c.kind === kind && flows.some(m => m.categoryId === c.id));
-  const open = (id: string) => { if (id !== 'none') ui({ category: { id, month } }); };
+  const open = (id: string) => { if (id === ADV) ui({ txList: { title: 'Avances à récupérer', month, advance: true } }); else if (id !== 'none') ui({ category: { id, month } }); };
+  // Fixes / variables (réel) : fixes déjà passées, variable du budget, hors budget ; sans les avances
+  const today = toLocalDateStr();
+  const split = useMemo(() => {
+    const ex = list.filter(m => m.type === 'expense' && !m.advance && m.date <= today);
+    const sum = (f: (m: typeof ex[number]) => boolean) => ex.filter(f).reduce((a, m) => a + m.amount, 0);
+    return [
+      { id: 'variable', label: 'Variables', value: sum(m => !m.fixed && !m.offBudget), color: '#0A84FF' },
+      { id: 'fixed', label: 'Fixes passées', value: sum(m => !!m.fixed), color: '#8E8E93' },
+      { id: 'off', label: 'Hors budget', value: sum(m => !m.fixed && !!m.offBudget), color: '#FF9F0A' },
+    ].filter(x => x.value > 0);
+  }, [list, today]);
 
   return (
     <div className="space-y-4">
@@ -186,39 +199,17 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
           <h3 className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Catégories</h3>
           <Seg value={unit} options={[['pct', '%'], ['eur', '€']]} onChange={setUnit} />
         </div>
-        <Donut mode={unit} slices={byCat.map(([id, e]) => ({ id, value: e.v, color: catOf(id)?.color ?? '#8E8E93', label: catOf(id)?.name ?? 'Autre' }))} onPick={open} />
-        <button type="button" onClick={() => setMore(m => !m)} className="mt-2 flex w-full items-center justify-center gap-1 text-[14px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-          {more ? 'Voir moins' : 'Voir le détail'}<ChevronDown size={14} style={{ transform: more ? 'rotate(180deg)' : 'none' }} />
-        </button>
-        {more && (
-          <div className="mt-2 space-y-1">
-            {byCat.map(([id, e]) => {
-              const c = catOf(id);
-              return (
-                <button key={id} type="button" onClick={() => open(id)} className="flex w-full items-center gap-3 rounded-xl py-2 text-left">
-                  <CatIcon category={c} size={34} />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 truncate text-[16px]" style={{ color: 'var(--text-primary)' }}>
-                        {c?.name ?? 'Autre'}
-                        <span className="rounded-full px-2 py-0.5 text-[12px]" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>{total ? Math.round((e.v / total) * 1000) / 10 : 0} %</span>
-                      </span>
-                      <span className="text-right">
-                        <span className="block text-[16px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(e.v)}</span>
-                        <span className="block text-[12px]" style={{ color: 'var(--text-secondary)' }}>{e.n} op.</span>
-                      </span>
-                    </span>
-                    <span className="mt-1 block h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                      <span className="block h-full rounded-full" style={{ width: `${total ? (e.v / total) * 100 : 0}%`, backgroundColor: c?.color ?? '#8E8E93' }} />
-                    </span>
-                  </span>
-                  <ChevronRight size={16} style={{ color: 'var(--text-secondary)' }} />
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <Donut mode={unit} slices={byCat.map(([id, e]) => ({ id, value: e.v, color: id === ADV ? '#FF9F0A' : catOf(id)?.color ?? '#8E8E93', label: id === ADV ? 'Avances' : catOf(id)?.name ?? 'Autre' }))} onPick={open} />
       </div>
+
+      {/* Fixes / variables : la part du mois déjà engagée d'office */}
+      {kind === 'expense' && split.length > 0 && (
+        <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
+          <h3 className="mb-2 text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Fixes et variables</h3>
+          <Donut mode={unit} slices={split} onPick={id => ui(id === 'fixed' ? { fixed: month } : { txList: id === 'off' ? { title: 'Hors budget du jour', month, offBudget: true } : { title: 'Variables', month, type: 'expense' } })} />
+          <p className="mt-1 text-center text-[12px]" style={{ color: 'var(--text-secondary)' }}>Dépenses réelles, fixes déjà passées seulement, sans les avances</p>
+        </div>
+      )}
 
       {/* Par compte : avec quel compte / quelle carte (utile dès 2 comptes) */}
       {byAcc.length > 1 && (

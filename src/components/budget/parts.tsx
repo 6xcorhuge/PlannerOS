@@ -61,8 +61,14 @@ export const signedAmount = (m: Movement) => (m.adjustDelta != null ? m.adjustDe
 export function TxRow({ m, category, account, onClick, first, delta, route }: { m: Movement; category?: Category | null; account?: Account | null; onClick: () => void; first?: boolean; delta?: number; /** Virement : « BNP → Livret A » */ route?: string }) {
   const adjust = m.adjustDelta != null;
   const transfer = m.type === 'transfer' && !adjust && delta == null;
-  const name = adjust ? 'Ajustement du solde' : m.type === 'transfer' ? (delta == null ? 'Virement' : delta > 0 ? 'Virement reçu' : 'Virement envoyé') : category?.name ?? 'Sans catégorie';
-  const detail = [route, m.subcategory, m.title && m.title !== name ? m.title : null].filter(Boolean).join(' · ');
+  // En gros : le nom donné à l'opération ; dessous : la sous-catégorie (l'icône dit déjà la catégorie)
+  const sub = m.subcategory && m.subcategory !== 'Sans précision' ? m.subcategory : null;
+  const title = m.title?.trim() || null;
+  const isMove = adjust || m.type === 'transfer';
+  const name = adjust ? 'Ajustement du solde' : m.type === 'transfer' ? (delta == null ? 'Virement' : delta > 0 ? 'Virement reçu' : 'Virement envoyé')
+    : title ?? sub ?? category?.name ?? 'Sans catégorie';
+  const detail = isMove ? [route, title].filter(Boolean).join(' · ')
+    : (title ? sub ?? category?.name : sub ? category?.name : null) ?? '';
   const v = delta ?? signedAmount(m);
   return (
     <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
@@ -103,11 +109,12 @@ export function DayGroup({ day, ms, totals, children }: { day: string; ms?: Move
   const out = totals?.out ?? (ms ?? []).filter(m => m.type === 'expense').reduce((a, m) => a + m.amount, 0);
   return (
     <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)' }} data-day={day}>
-      <div className="flex items-center justify-between px-3 py-2" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-        <span className="text-[14px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>{dayLabel(day)}</span>
-        <span className="flex gap-3 text-[13px] font-semibold tabular-nums">
-          {inn > 0 && <span><span style={{ color: '#30D158' }}>ENTRÉES</span> <span style={{ color: 'var(--text-primary)' }}>{euro(inn)}</span></span>}
-          {out > 0 && <span><span style={{ color: '#FF453A' }}>SORTIES</span> <span style={{ color: 'var(--text-primary)' }}>{euro(out)}</span></span>}
+      <div className="flex items-center justify-between gap-2 px-3 py-2" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+        <span className="min-w-0 truncate whitespace-nowrap text-[14px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>{dayLabel(day)}</span>
+        {/* Date sur une ligne ; entrées et sorties empilées (sorties d'abord), alignées à droite */}
+        <span className="flex flex-shrink-0 flex-col items-end text-[13px] font-semibold tabular-nums leading-snug">
+          {out > 0 && <span className="whitespace-nowrap"><span style={{ color: '#FF453A' }}>SORTIES</span> <span style={{ color: 'var(--text-primary)' }}>{euro(out)}</span></span>}
+          {inn > 0 && <span className="whitespace-nowrap"><span style={{ color: '#30D158' }}>ENTRÉES</span> <span style={{ color: 'var(--text-primary)' }}>{euro(inn)}</span></span>}
         </span>
       </div>
       {children}

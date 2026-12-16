@@ -6,11 +6,13 @@ import { euro } from '@/budget/format';
 const GREEN = '#30D158', ORANGE = '#FF9F0A', RED = '#FF453A';
 
 /** Jauge en arc (270°) : part utilisée, pastille % au bout ; rouge au-delà de 100 % */
-export function ArcGauge({ ratio, center, sub, left, right, onClick }: {
+export function ArcGauge({ ratio, center, sub, left, right, onClick, neutral }: {
   ratio: number; center: string; sub?: string; left: [string, string]; right: [string, string]; onClick?: () => void;
+  /** Jauge informative (fixes) : couleur du texte (blanc en sombre, noir en clair), jamais d'alerte */
+  neutral?: boolean;
 }) {
-  const over = ratio > 1;
-  const color = over ? RED : ratio >= 0.8 ? ORANGE : GREEN;
+  const over = !neutral && ratio > 1;
+  const color = neutral ? 'var(--text-primary)' : over ? RED : ratio >= 0.8 ? ORANGE : GREEN;
   const R = 92, C = 2 * Math.PI * R, arc = C * 0.75;
   const shown = Math.min(Math.max(ratio, 0), 1);
   const a = (135 + 270 * shown) * (Math.PI / 180);
@@ -21,7 +23,7 @@ export function ArcGauge({ ratio, center, sub, left, right, onClick }: {
   return (
     <button type="button" onClick={onClick} className="block w-full" aria-label={center}>
       <svg viewBox="-16 0 272 228" className="mx-auto block w-full max-w-[320px]">
-        <circle cx="120" cy="120" r={R} fill="none" stroke={`${color}33`} strokeWidth="14" strokeLinecap="round"
+        <circle cx="120" cy="120" r={R} fill="none" stroke={color} strokeOpacity="0.2" strokeWidth="14" strokeLinecap="round"
           strokeDasharray={`${arc} ${C}`} transform="rotate(135 120 120)" />
         <motion.circle cx="120" cy="120" r={R} fill="none" stroke={color} strokeWidth="14" strokeLinecap="round"
           initial={{ strokeDasharray: `0 ${C}` }} animate={{ strokeDasharray: `${arc * shown} ${C}` }} transition={{ duration: 0.6, ease: 'easeOut' }}
@@ -69,9 +71,21 @@ export function Donut({ slices, size = 180, thickness = 30, onPick, labels = tru
     return `M ${c + R * Math.cos(a0)} ${c + R * Math.sin(a0)} A ${R} ${R} 0 ${large} 1 ${c + R * Math.cos(a1)} ${c + R * Math.sin(a1)}`;
   };
   // Étiquettes : position voulue = au niveau du milieu de la part, puis écartées dans chaque colonne
-  const GAP = 27, outer = R + thickness / 2;
+  const GAP = 31, outer = R + thickness / 2;
+  // Côté de chaque étiquette : celui de sa part, puis on équilibre les deux colonnes en basculant les parts
+  // proches du haut ou du bas de l'anneau (|cos| petit) : le trait reste court et ne croise pas l'anneau
+  const sideOf = new Map(parts.map(p => [p.id, Math.cos((p.a0 + p.a1) / 2) >= 0 ? 'r' : 'l'] as [string, 'l' | 'r']));
+  for (let guard = 0; guard < parts.length; guard++) {
+    const nr = [...sideOf.values()].filter(x => x === 'r').length, nl = parts.length - nr;
+    if (Math.abs(nr - nl) <= 1) break;
+    const from = nr > nl ? 'r' : 'l';
+    const cand = parts.filter(p => sideOf.get(p.id) === from && Math.abs(Math.cos((p.a0 + p.a1) / 2)) < 0.6)
+      .sort((a, b) => Math.abs(Math.cos((a.a0 + a.a1) / 2)) - Math.abs(Math.cos((b.a0 + b.a1) / 2)))[0];
+    if (!cand) break;
+    sideOf.set(cand.id, from === 'r' ? 'l' : 'r');
+  }
   const placed = labels ? (['l', 'r'] as const).flatMap(side => {
-    const col = parts.map(p => ({ p, m: (p.a0 + p.a1) / 2 })).filter(o => (Math.cos(o.m) >= 0) === (side === 'r'))
+    const col = parts.map(p => ({ p, m: (p.a0 + p.a1) / 2 })).filter(o => sideOf.get(o.p.id) === side)
       .map(o => ({ ...o, side, want: c + (outer + 10) * Math.sin(o.m) - 6 })).sort((a, b) => a.want - b.want);
     // Groupes d'étiquettes qui se gêneraient : centrés sur la moyenne de leurs positions voulues (on écarte
     // vers le haut ET vers le bas, donc les traits ne repassent pas sur l'anneau)
@@ -92,9 +106,9 @@ export function Donut({ slices, size = 180, thickness = 30, onPick, labels = tru
   }) : [];
   const minY = Math.min(-8, ...placed.map(o => o.y - 12));
   const maxY = Math.max(size + 8, ...placed.map(o => o.y + 18));
-  const pad = labels ? 100 : 0;
+  const pad = labels ? 108 : 0;
   const colX = (side: 'l' | 'r') => (side === 'r' ? c + outer + 18 : c - outer - 18);
-  const short = (t: string) => (t.length > 14 ? `${t.slice(0, 13)}…` : t);
+  const short = (t: string) => (t.length > 13 ? `${t.slice(0, 12)}…` : t);
   return (
     <svg viewBox={`${-pad} ${minY} ${size + pad * 2} ${maxY - minY}`} className="mx-auto block w-full" style={{ maxWidth: size + pad * 2 }}>
       {parts.length === 0 && <circle cx={c} cy={c} r={R} fill="none" stroke="var(--bg-secondary)" strokeWidth={thickness} />}
@@ -111,17 +125,17 @@ export function Donut({ slices, size = 180, thickness = 30, onPick, labels = tru
         const right = side === 'r';
         const x0 = c + (outer + 1) * Math.cos(m), y0 = c + (outer + 1) * Math.sin(m);
         const tx = colX(side);
-        const ly = y + 6; // hauteur du trait : entre les deux lignes de texte
+        const ly = y + 7; // hauteur du trait : entre les deux lignes de texte
         // Coude : à la hauteur de l'étiquette, juste à l'extérieur de l'anneau (jamais par-dessus)
         const dy = Math.min(Math.abs(ly - c), outer + 6);
         const x1 = c + (right ? 1 : -1) * Math.max(Math.sqrt(Math.max((outer + 6) ** 2 - dy * dy, 0)), Math.abs(x0 - c) + 2);
         return (
           <g key={`l${p.id}`} onClick={() => onPick?.(p.id)} style={{ cursor: onPick ? 'pointer' : undefined }}>
             <polyline points={`${x0},${y0} ${x1},${ly} ${tx + (right ? -3 : 3)},${ly}`} fill="none" stroke={p.color} strokeWidth="1" strokeOpacity="0.9" />
-            <text x={tx} y={y + 3} textAnchor={right ? 'start' : 'end'} fontSize="11" fontWeight="700" fill="var(--text-primary)">
+            <text x={tx} y={y + 3} textAnchor={right ? 'start' : 'end'} fontSize="13" fontWeight="700" fill="var(--text-primary)">
               {mode === 'pct' ? `${(p.share >= 0.1 ? Math.round(p.share * 100) : Math.round(p.share * 1000) / 10).toLocaleString('fr-FR')} %` : euro(p.value)}
             </text>
-            <text x={tx} y={y + 16} textAnchor={right ? 'start' : 'end'} fontSize="10" fill="var(--text-secondary)">{short(p.label)}</text>
+            <text x={tx} y={y + 18} textAnchor={right ? 'start' : 'end'} fontSize="12" fill="var(--text-secondary)">{short(p.label)}</text>
           </g>
         );
       })}

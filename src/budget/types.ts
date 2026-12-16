@@ -93,6 +93,8 @@ export interface PlanLine {
   month?: number;
   /** Compte ou carte qui reçoit / paie cette ligne (absent = compte courant principal) */
   accountId?: string | null;
+  /** Sous-catégorie reprise à la saisie de la dépense fixe */
+  subcategory?: string;
   /** Dernier mois (AAAA-MM, inclus) : après, la ligne ne compte plus et n'est plus reprise. Absent = sans fin */
   until?: string;
 }

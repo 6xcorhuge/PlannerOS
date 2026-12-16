@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { ArrowLeftRight, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, List, Pencil, Plus, Scale, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Scale, Trash2, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useBudgetStore } from '@/budget/useBudgetStore';
@@ -133,6 +133,15 @@ function MonthInfoSheet({ data, onPlan }: { data: Data; onPlan: () => void }) {
   );
 }
 
+function AmountRow({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex items-baseline justify-between">
+      <span className="text-[16px]" style={{ color: 'var(--text-secondary)' }}>{label}</span>
+      <span className="text-[18px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(value)}</span>
+    </div>
+  );
+}
+
 function FixedLine({ label, category, date, amount, note, color, onClick, first }: { label: string; category?: Category; date: string; amount: number; note?: string; color?: string; onClick: () => void; first: boolean }) {
   return (
     <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-3 py-2.5 text-left" style={{ borderTop: first ? 'none' : '1px solid var(--border-subtle)' }}>
@@ -155,7 +164,7 @@ function FixedSheet({ data }: { data: Data }) {
   const [ask, setAsk] = useState<string | null>(null);
   const rows = useMemo(() => {
     const done: { key: string; label: string; date: string; amount: number; categoryId: string | null; m?: Movement; note?: string }[] = [];
-    const todo: { key: string; label: string; date: string; amount: number; categoryId: string; late: boolean; line: { title?: string; amount: number; categoryId: string; accountId?: string | null } }[] = [];
+    const todo: { key: string; label: string; date: string; amount: number; categoryId: string; late: boolean; line: { title?: string; amount: number; categoryId: string; accountId?: string | null; subcategory?: string } }[] = [];
     const used = new Set<string>();
     for (const x of res?.fixed ?? []) {
       if (x.status === 'matched' && x.movement) { used.add(x.movement.id); done.push({ key: x.line.id, label: x.line.title || x.movement.title || '', date: x.movement.date, amount: x.movement.amount, categoryId: x.line.categoryId, m: x.movement }); }
@@ -182,7 +191,7 @@ function FixedSheet({ data }: { data: Data }) {
             <h3 className="mb-2 px-1 text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>À venir</h3>
             <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
               {rows.todo.map((x, i) => {
-                const enter = () => { setAsk(null); openEditor({ prefill: { type: 'expense', amount: x.line.amount, date: x.date < today ? today : x.date, categoryId: x.line.categoryId, title: x.line.title, fixed: true, cardId: null, ...(x.line.accountId ? { accountId: x.line.accountId } : {}) } as Partial<Movement> }); };
+                const enter = () => { setAsk(null); openEditor({ prefill: { type: 'expense', amount: x.line.amount, date: x.date < today ? today : x.date, categoryId: x.line.categoryId, title: x.line.title, ...(x.line.subcategory ? { subcategory: x.line.subcategory } : {}), fixed: true, cardId: null, ...(x.line.accountId ? { accountId: x.line.accountId } : {}) } as Partial<Movement> }); };
                 return (
                   <div key={x.key}>
                     <FixedLine first={i === 0} label={x.label} category={cat(x.categoryId)} date={x.date} amount={x.amount}
@@ -223,14 +232,16 @@ function CategorySheet({ data }: { data: Data }) {
   const [unit, setUnit] = useState<'pct' | 'eur'>('pct');
   const c = categories.find(x => x.id === category?.id);
   const month = category?.month ?? '';
-  // Même périmètre que la liste et les Stats : avances comprises (signalées à part, hors budget)
-  const ms = useMemo(() => all.filter(m => m.type === 'expense' && m.categoryId === category?.id && m.date.startsWith(month)), [all, category, month]);
+  // Les avances ne comptent pas dans la catégorie (elles ont leur tuile à part)
+  const ms = useMemo(() => all.filter(m => m.type === 'expense' && !m.advance && m.categoryId === category?.id && m.date.startsWith(month)), [all, category, month]);
   const total = ms.reduce((a, m) => a + m.amount, 0);
   const subs = useMemo(() => {
     const g = new Map<string, { v: number; n: number }>();
-    for (const m of ms) { const k = m.subcategory ?? 'Sans précision'; const e = g.get(k) ?? { v: 0, n: 0 }; e.v += m.amount; e.n++; g.set(k, e); }
+    // Fixe saisie sans sous-catégorie : on reprend celle de sa ligne du plan
+    const fromPlan = (m: Movement) => (m.fixed ? plan?.fixed.find(l => l.categoryId === m.categoryId && (l.title ?? '').toLowerCase() === (m.title ?? '').toLowerCase())?.subcategory : undefined);
+    for (const m of ms) { const k = m.subcategory ?? fromPlan(m) ?? 'Sans précision'; const e = g.get(k) ?? { v: 0, n: 0 }; e.v += m.amount; e.n++; g.set(k, e); }
     return [...g.entries()].sort((a, b) => b[1].v - a[1].v);
-  }, [ms]);
+  }, [ms, plan]);
   const shade = (i: number) => (c ? `${c.color}${['', 'CC', '99', '77', '55', '44'][i % 6]}` : '#8E8E93');
   const budget = plan?.budgets[category?.id ?? ''] ?? 0;
   const parts = splitByCategory(ms)[category?.id ?? ''] ?? { variable: 0, fixed: 0, offBudget: 0, advance: 0 };
@@ -238,28 +249,25 @@ function CategorySheet({ data }: { data: Data }) {
   return (
     <BottomSheet open={!!category} onClose={() => set({ category: null })} z={catZ}
       header={<SheetTitle title={<span className="flex items-center gap-2"><CatIcon category={c} size={30} />{c?.name}</span>}
-        right={<button type="button" onClick={() => open()} className="flex h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} aria-label="Toutes les transactions"><List size={18} /></button>} />}>
+        right={<button type="button" onClick={() => open()} className="flex h-9 items-center gap-0.5 rounded-full pl-3 pr-2 text-[17px] font-bold tabular-nums" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} aria-label="Toutes les transactions">{euroShort(total)}<ChevronRight size={18} style={{ color: 'var(--text-secondary)' }} /></button>} />}>
       <div className="space-y-4 px-5 pb-10">
         <p className="text-[15px] first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>{month && monthLabel(month)}</p>
-        {(budget > 0 || parts.fixed > 0 || parts.offBudget > 0 || parts.advance > 0) && (
-          <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            {budget > 0 && (
-              <>
+        {(budget > 0 || parts.variable > 0 || parts.fixed > 0 || parts.offBudget > 0) && (
+          <div className="space-y-2.5 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            {budget > 0 ? (
+              <div>
                 <div className="flex items-baseline justify-between">
-                  <span className="text-[15px]" style={{ color: 'var(--text-secondary)' }}>Budget variable</span>
+                  <span className="text-[16px]" style={{ color: 'var(--text-secondary)' }}>Budget variable</span>
                   <span className="text-[18px] font-bold tabular-nums" style={{ color: parts.variable > budget ? '#FF453A' : 'var(--text-primary)' }}>{euroShort(parts.variable)} / {euroShort(budget)}</span>
                 </div>
                 <span className="mt-2 block h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <span className="block h-full rounded-full" style={{ width: `${Math.min(100, (parts.variable / budget) * 100)}%`, backgroundColor: parts.variable > budget ? '#FF453A' : c?.color }} />
                 </span>
-              </>
-            )}
-            {(parts.fixed > 0 || parts.offBudget > 0 || parts.advance > 0) && (
-              <p className={`text-[14px] tabular-nums ${budget > 0 ? 'mt-2' : ''}`} style={{ color: 'var(--text-secondary)' }}>
-                {[parts.fixed > 0 && `+ ${euroShort(parts.fixed)} de fixes (hors budget variable)`, parts.offBudget > 0 && `+ ${euroShort(parts.offBudget)} hors budget du jour (pris sur l'épargne)`,
-                  parts.advance > 0 && `+ ${euroShort(parts.advance)} d'avances (à te faire rembourser, hors budget)`].filter(Boolean).join(' · ')}
-              </p>
-            )}
+              </div>
+            ) : parts.variable > 0 && <AmountRow label="Variable (sans budget)" value={parts.variable} />}
+            {/* Mêmes tailles que le budget variable : titres à gauche, montants à droite */}
+            {parts.offBudget > 0 && <AmountRow label="Hors budget" value={parts.offBudget} />}
+            {parts.fixed > 0 && <AmountRow label="Dépenses fixes" value={parts.fixed} />}
           </div>
         )}
         {ms.length > 0 ? (
@@ -271,10 +279,6 @@ function CategorySheet({ data }: { data: Data }) {
               </div>
               <Donut mode={unit} slices={subs.map(([k, e], i) => ({ id: k, value: e.v, color: shade(i), label: k }))} onPick={k => open(k)} />
             </div>
-            <button type="button" onClick={() => open()} className="flex w-full items-center justify-between py-1">
-              <span className="text-[19px] font-bold" style={{ color: 'var(--text-primary)' }}>{c?.name}</span>
-              <span className="flex items-center gap-1 text-[19px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(total)}<ChevronRight size={18} style={{ color: 'var(--text-secondary)' }} /></span>
-            </button>
             {subs.map(([k, e], i) => (
               <button key={k} type="button" onClick={() => open(k)} className="flex w-full items-center gap-2 text-left">
                 <span className="min-w-0 flex-1">
@@ -310,7 +314,7 @@ export function filterTx(all: Movement[], f: TxFilter, accounts: Account[], open
     if (!m.date.startsWith(f.month)) return false;
     if (f.date && m.date !== f.date) return false;
     if (f.type && m.type !== f.type) return false;
-    if (f.categoryId && m.categoryId !== f.categoryId) return false;
+    if (f.categoryId && (m.categoryId !== f.categoryId || m.advance)) return false; // avances : tuile à part
     if (f.subcategory !== undefined && f.categoryId && (m.subcategory ?? null) !== f.subcategory && !(f.subcategory === null && !m.subcategory)) return false;
     if (f.accountId && accountOf(m, accounts) !== f.accountId && m.toAccountId !== f.accountId) return false;
     return m.adjustDelta == null;
@@ -485,6 +489,8 @@ function AccountSheet({ data }: { data: Data }) {
   const [scale, setScale] = useState<'month' | 'day'>('month');
   const a = accounts.find(x => x.id === id);
   const proj = useProjection(data, a);
+  // Fiche d'une carte : son propre prélèvement est déjà affiché sur le compte qui paie, inutile ici
+  const upLines = (proj?.lines ?? []).filter(l => !(a?.kind === 'card' && l.kind === 'debit' && l.cardId === a.id));
   const balance = a ? ledger.balance(a.id) : 0;
   const end = proj?.withBudget ? proj.end : null;
   const series = useMemo(() => {
@@ -554,8 +560,9 @@ function AccountSheet({ data }: { data: Data }) {
           </div>
           <div className="mt-3 flex items-end justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>{a.kind === 'card' && a.deferred ? 'Dû' : 'Solde'}</p>
-              <p className="truncate text-[34px] font-bold leading-tight tabular-nums" style={{ color: balance < 0 && a.kind !== 'card' ? '#FF453A' : 'var(--text-primary)' }}>{euroShort(a.kind === 'card' && a.deferred ? owed : balance)}</p>
+              <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>Solde</p>
+              {/* Même règle que les comptes : négatif = en rouge avec le signe moins */}
+              <p className="truncate text-[34px] font-bold leading-tight tabular-nums" style={{ color: balance < 0 ? '#FF453A' : 'var(--text-primary)' }}>{euroShort(balance)}</p>
             </div>
             <div className="flex flex-shrink-0 gap-2">
               <button type="button" onClick={() => openEditor({ prefill: { type: 'expense', accountId: a.id, cardId: a.kind === 'card' ? a.id : null } as Partial<Movement> })}
@@ -629,11 +636,11 @@ function AccountSheet({ data }: { data: Data }) {
           )}
         </div>
 
-        {proj && (proj.lines.length > 0 || end != null) && (
+        {proj && (upLines.length > 0 || end != null) && (
           <div>
             <h3 className="mb-2 px-1 text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>À venir</h3>
             <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              {proj.lines.map((l, i) => {
+              {upLines.map((l, i) => {
                 const card = l.kind === 'debit' ? cardOf(l.cardId) : undefined;
                 const c = l.categoryId ? categories.find(k => k.id === l.categoryId) : undefined;
                 return (
