@@ -72,7 +72,8 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
           {days.length === 0 && <p className="py-8 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Aucune transaction ce mois-ci.</p>}
           {days.map(([d, ms]) => (
             <DayGroup key={d} day={d} ms={ms}>
-              {ms.map((m, i) => <TxRow key={m.id} m={m} first={i === 0} category={cat(m)} account={accounts.length > 1 ? acc(m) : null} onClick={() => { vibrateLight(); ui({ tx: m }); }} />)}
+              {ms.map((m, i) => <TxRow key={m.id} m={m} first={i === 0} category={cat(m)} account={accounts.length > 1 ? acc(m) : null} onClick={() => { vibrateLight(); ui({ tx: m }); }}
+                route={m.type === 'transfer' && m.adjustDelta == null ? `${acc(m)?.name ?? '?'} → ${accounts.find(a => a.id === m.toAccountId)?.name ?? '?'}` : undefined} />)}
             </DayGroup>
           ))}
         </>

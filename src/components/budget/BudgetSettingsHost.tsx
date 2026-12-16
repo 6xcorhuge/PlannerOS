@@ -3,8 +3,10 @@ import { useMemo, useState } from 'react';
 import { ChevronRight, Plus } from 'lucide-react';
 import { format } from 'date-fns';
 import { useAppStore } from '@/store/useAppStore';
-import { useBudgetStore } from '@/budget/useBudgetStore';
-import { KIND_GROUP, KIND_ORDER, selectAccounts } from '@/budget/accounts';
+import { buildLedger, KIND_GROUP, KIND_ORDER, selectAccounts } from '@/budget/accounts';
+import { selectMovements, useBudgetStore } from '@/budget/useBudgetStore';
+import { euroShort } from '@/budget/format';
+import { toLocalDateStr } from '@/lib/dateUtils';
 import type { Account } from '@/budget/types';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 import { AccountEditSheet } from './AccountEditSheet';
@@ -28,6 +30,7 @@ function AccountsManager({ open, onClose }: { open: boolean; onClose: () => void
   const accent = useAppStore(s => s.settings.accentColor);
   const items = useBudgetStore(s => s.items);
   const accounts = useMemo(() => selectAccounts(items), [items]);
+  const ledger = useMemo(() => buildLedger(accounts, selectMovements(items), toLocalDateStr()), [accounts, items]);
   const [edit, setEdit] = useState<Account | undefined>();
   const [editing, setEditing] = useState(false);
   return (
@@ -52,6 +55,7 @@ function AccountsManager({ open, onClose }: { open: boolean; onClose: () => void
                         {a.kind === 'card' && <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>{a.deferred ? `Différé · le ${a.debitDay === 'last' ? 'dernier jour' : a.debitDay ?? '?'}` : 'Débit immédiat'}{a.limit ? ` · plafond ${a.limit} €` : ''}</span>}
                         {a.kind === 'checking' && a.limit ? <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Découvert autorisé {a.limit} €</span> : null}
                       </span>
+                      <span className="whitespace-nowrap text-[15px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>{a.kind === 'card' ? `Dû ${euroShort(Math.max(0, -ledger.balance(a.id)))}` : euroShort(ledger.balance(a.id))}</span>
                       {a.hidden && <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>Masqué</span>}
                       {a.isDefault && <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>Par défaut</span>}
                       <ChevronRight size={17} style={{ color: 'var(--text-secondary)' }} />

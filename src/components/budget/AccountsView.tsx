@@ -22,7 +22,7 @@ export const useHideAmounts = () => {
 };
 
 export function AccountsView({ data, accent }: { data: Data; accent: string }) {
-  const { accounts, ledger, main, mainProj } = data;
+  const { accounts, ledger, main, mainProj, today } = data;
   const ui = useBudgetUI(s => s.set);
   const { vibrateLight } = useHaptics();
   const [hide, toggleHide] = useHideAmounts();
@@ -65,6 +65,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
           </button>
         </div>
         <p className="mt-2 text-center text-[40px] font-bold leading-tight tabular-nums">{money(t.net)}</p>
+        <p className="text-center text-[12px] opacity-80">Soldes au {format(parseISO(today), 'd MMM', { locale: fr })}, quel que soit le mois affiché</p>
         <div className="mt-3 grid grid-cols-2 text-center">
           <button type="button" onClick={() => ui({ netWorth: true })}>
             <span className="block text-[14px] opacity-85">Ce que j'ai</span>
@@ -72,7 +73,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
           </button>
           <button type="button" onClick={() => ui({ netWorth: true })}>
             <span className="block text-[14px] opacity-85">Ce que je dois</span>
-            <span className="block text-[19px] font-bold tabular-nums">{money(t.owe)}</span>
+            <span className="block text-[19px] font-bold tabular-nums">{money(Math.abs(t.owe))}</span>
           </button>
         </div>
       </div>
@@ -86,8 +87,8 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
           <section key={kind}>
             <button type="button" onClick={() => fold(kind)} className="mb-2 flex w-full items-center justify-between px-1">
               <span className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>{KIND_GROUP[kind]}</span>
-              <span className="flex items-center gap-1.5 text-[16px] font-semibold tabular-nums" style={{ color: sum < 0 ? '#FF453A' : 'var(--text-secondary)' }}>
-                {money(sum)}<ChevronDown size={17} style={{ transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .2s' }} />
+              <span className="flex items-center gap-1.5 text-[16px] font-semibold tabular-nums" style={{ color: sum < 0 && kind !== 'card' ? '#FF453A' : 'var(--text-secondary)' }}>
+                {kind === 'card' ? `Dû ${money(Math.max(0, -sum))}` : money(sum)}<ChevronDown size={17} style={{ transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .2s' }} />
               </span>
             </button>
             {open && (
@@ -101,7 +102,8 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
                       <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }} className="block w-full text-left">
                         <AccountLogo account={a} size={38} />
                         <span className="mt-2 block truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{a.name}</span>
-                        <span className="block truncate whitespace-nowrap text-[22px] font-bold tabular-nums" style={{ color: b < 0 ? '#FF453A' : 'var(--text-primary)' }}>{money(b)}</span>
+                        {/* Carte : ce qui est dû, en positif et en couleur neutre (même lecture que la fiche) */}
+                        <span className="block truncate whitespace-nowrap text-[22px] font-bold tabular-nums" style={{ color: b < 0 && a.kind !== 'card' ? '#FF453A' : 'var(--text-primary)' }}>{a.kind === 'card' ? `${hide ? '' : 'Dû '}${money(Math.max(0, -b))}` : money(b)}</span>
                       </button>
                       {up && (
                         <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }}

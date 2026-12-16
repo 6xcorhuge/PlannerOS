@@ -118,7 +118,7 @@ export function computeMonth(plan: MonthPlan, movements: Movement[], today: stri
     });
   };
   const monthNum = Number(month.slice(5, 7));
-  const thisMonth = (l: PlanLine) => !l.month || l.month === monthNum; // lignes annuelles : seulement leur mois
+  const thisMonth = (l: PlanLine) => (!l.month || l.month === monthNum) && (!l.until || month <= l.until); // annuelles : leur mois ; date de fin
   const incomes = states(plan.incomes.filter(thisMonth), all.filter(m => m.type === 'income'));
   const fixed = states(plan.fixed.filter(thisMonth), all.filter(m => m.type === 'expense' && m.fixed));
   const live = (s: PlannedState[]) => s.filter(x => x.status !== 'before');

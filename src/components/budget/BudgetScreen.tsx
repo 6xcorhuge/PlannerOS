@@ -30,7 +30,7 @@ export function BudgetScreen() {
   const thisMonth = format(new Date(), 'yyyy-MM');
   const [month, setMonth] = useState(thisMonth);
   const [view, setView] = useState(() => { try { return Math.min(2, Math.max(0, Number(localStorage.getItem(VIEW_KEY) ?? 0))); } catch { return 0; } });
-  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizard, setWizard] = useState<number | null>(null);
   const data = useBudgetData(month);
 
   // Synchro automatique : à l'ouverture, puis peu après chaque modification
@@ -47,7 +47,7 @@ export function BudgetScreen() {
     const k = `planneros:budget-wizard:${thisMonth}`;
     try { if (localStorage.getItem(k)) return; } catch { return; }
     // Le repère « déjà proposé » n'est posé qu'à l'ouverture réelle (sinon un effet annulé l'empêchait de s'ouvrir)
-    const t = setTimeout(() => { try { localStorage.setItem(k, '1'); } catch { /* */ } setWizardOpen(true); }, 500);
+    const t = setTimeout(() => { try { localStorage.setItem(k, '1'); } catch { /* */ } setWizard(0); }, 500);
     return () => clearTimeout(t);
   }, [month, thisMonth, data.plan]);
 
@@ -82,13 +82,13 @@ export function BudgetScreen() {
       </div>
 
       <SwipePages index={view} onChange={go}>
-        <BudgetView data={data} month={month} accent={accent} onPlan={() => setWizardOpen(true)} />
+        <BudgetView data={data} month={month} accent={accent} onPlan={(step = 0) => setWizard(step)} />
         <AccountsView data={data} accent={accent} />
         <TransactionsView data={data} month={month} accent={accent} />
       </SwipePages>
 
-      <BudgetSheets data={data} onPlan={() => setWizardOpen(true)} />
-      <PlanWizard month={month} open={wizardOpen} onClose={() => setWizardOpen(false)} />
+      <BudgetSheets data={data} onPlan={() => setWizard(0)} />
+      <PlanWizard month={month} open={wizard != null} initialStep={wizard ?? 0} onClose={() => setWizard(null)} />
     </div>
   );
 }

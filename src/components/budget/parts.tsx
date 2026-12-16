@@ -58,11 +58,11 @@ export const signedAmount = (m: Movement) => (m.adjustDelta != null ? m.adjustDe
  * Ligne d'une transaction : icône de catégorie, catégorie + précision, montant, logo du compte.
  * `delta` : effet sur le compte affiché (historique d'un compte) — un virement y est signé (+ reçu, − envoyé).
  */
-export function TxRow({ m, category, account, onClick, first, delta }: { m: Movement; category?: Category | null; account?: Account | null; onClick: () => void; first?: boolean; delta?: number }) {
+export function TxRow({ m, category, account, onClick, first, delta, route }: { m: Movement; category?: Category | null; account?: Account | null; onClick: () => void; first?: boolean; delta?: number; /** Virement : « BNP → Livret A » */ route?: string }) {
   const adjust = m.adjustDelta != null;
   const transfer = m.type === 'transfer' && !adjust && delta == null;
   const name = adjust ? 'Ajustement du solde' : m.type === 'transfer' ? (delta == null ? 'Virement' : delta > 0 ? 'Virement reçu' : 'Virement envoyé') : category?.name ?? 'Sans catégorie';
-  const detail = [m.subcategory, m.title && m.title !== name ? m.title : null].filter(Boolean).join(' · ');
+  const detail = [route, m.subcategory, m.title && m.title !== name ? m.title : null].filter(Boolean).join(' · ');
   const v = delta ?? signedAmount(m);
   return (
     <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-3 py-2.5 text-left"

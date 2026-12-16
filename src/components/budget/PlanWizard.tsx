@@ -26,7 +26,7 @@ const num = (s: string) => parseAmount(s) ?? 0;
 const e0 = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} €`;
 const toLine = (l: PlanLine, on = true): Line => ({ ...l, on, amountText: txt(l.amount) });
 
-export function PlanWizard({ month, open, onClose }: { month: string; open: boolean; onClose: () => void }) {
+export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: string; open: boolean; onClose: () => void; initialStep?: number }) {
   const accent = useAppStore(s => s.settings.accentColor);
   const { items, savePlan, saveAccounts } = useBudgetStore(useShallow(s => ({ items: s.items, savePlan: s.savePlan, saveAccounts: s.saveAccounts })));
   const { vibrateLight, vibrateSuccess } = useHaptics();
@@ -52,17 +52,19 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
   // Ouverture : on repart du plan de ce mois, sinon du dernier plan, sinon du mois dernier
   useEffect(() => {
     if (!open) return;
-    setStep(0);
+    setStep(initialStep);
     const current = selectPlan(items, month);
     const prev = selectPreviousPlan(items, month);
     const base = current ?? prev;
-    const fixed: Line[] = (base?.fixed ?? []).map(l => toLine({ ...l, id: current ? l.id : generateId() }));
+    // Lignes terminées (date de fin passée) : plus reprises
+    const alive = (l: PlanLine) => !l.until || l.until >= month;
+    const fixed: Line[] = (base?.fixed ?? []).filter(alive).map(l => toLine({ ...l, id: current ? l.id : generateId() }));
     for (const m of last.fixedMs) {
       if (fixed.some(f => f.categoryId === m.categoryId && (f.title?.toLowerCase() === m.title?.toLowerCase() || Math.abs(f.amount - m.amount) < 1))) continue;
       fixed.push(toLine({ id: generateId(), categoryId: m.categoryId!, title: m.title, amount: m.amount, day: Number(m.date.slice(8, 10)) }, !base));
     }
     const incomes: Line[] = base
-      ? base.incomes.map(l => toLine({ ...l, id: current ? l.id : generateId() }))
+      ? base.incomes.filter(alive).map(l => toLine({ ...l, id: current ? l.id : generateId() }))
       : categories.filter(c => c.kind === 'income' && last.byCat[c.id]).map(c => toLine({ id: generateId(), categoryId: c.id, amount: Math.round(last.byCat[c.id]) }));
     setD({
       // Début du budget : celui déjà choisi pour ce mois, sinon le 1er
@@ -79,7 +81,7 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
   const startDay = Number(d.start.slice(8, 10));
   const periodDays = dim - startDay + 1;
   const monthNum = Number(month.slice(5, 7));
-  const inThisMonth = (l: Line) => l.on && (!l.month || l.month === monthNum);
+  const inThisMonth = (l: Line) => l.on && (!l.month || l.month === monthNum) && (!l.until || l.until >= month);
   const incomeTotal = d.incomes.filter(inThisMonth).reduce((a, l) => a + num(l.amountText), 0);
   const fixedTotal = d.fixed.filter(inThisMonth).reduce((a, l) => a + num(l.amountText), 0);
   // Une catégorie masquée ne compte pas : son budget est affiché en grisé et retiré à la validation
@@ -177,11 +179,11 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
         )}
         {step === 1 && (
           <Lines lines={d.incomes} onChange={incomes => set({ incomes })} categories={categories.filter(c => c.kind === 'income')} accounts={accounts.filter(a => a.kind !== 'card')} defaultAccount={main?.id ?? null}
-            last={last.byCat} accent={accent} addLabel="Ajouter une recette" dayLabel="Arrive" />
+            last={last.byCat} accent={accent} addLabel="Ajouter une recette" dayLabel="Arrive" month={month} />
         )}
         {step === 2 && (
           <Lines lines={d.fixed} onChange={fixed => set({ fixed })} categories={categories.filter(c => c.kind === 'expense')} accounts={accounts} defaultAccount={main?.id ?? null}
-            accent={accent} addLabel="Ajouter une dépense fixe" dayLabel="Prélevée" checkable annual />
+            accent={accent} addLabel="Ajouter une dépense fixe" dayLabel="Prélevée" checkable annual month={month} />
         )}
         {step === 3 && (
           <div className="space-y-3">
@@ -236,6 +238,7 @@ export function PlanWizard({ month, open, onClose }: { month: string; open: bool
               <p className="text-[40px] font-bold tabular-nums" style={{ color: accent }}>{euro(variableTotal / periodDays)}</p>
               <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>{euro(variableTotal)} du {startDay} au {dim} ({periodDays} jours)</p>
             </div>
+            {main && <p className="px-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Solde actuel de {main.name} : <b className="tabular-nums" style={{ color: 'var(--text-primary)' }}>{euro(ledger.balance(main.id))}</b> (il vient de tes comptes, pas du plan).</p>}
             <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
               <Recap label="Recettes prévues" value={incomeTotal} color="#30D158" first />
               <Recap label="− Dépenses fixes" value={-fixedTotal} />
@@ -273,8 +276,8 @@ function Recap({ label, value, color, bold, first }: { label: string; value: num
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
-function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, checkable, annual, accounts = [], defaultAccount = null }: {
-  lines: Line[]; onChange: (l: Line[]) => void; categories: Category[]; last?: Record<string, number>; accent: string; addLabel: string; dayLabel: string; checkable?: boolean; annual?: boolean;
+function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, checkable, annual, accounts = [], defaultAccount = null, month }: {
+  month: string; lines: Line[]; onChange: (l: Line[]) => void; categories: Category[]; last?: Record<string, number>; accent: string; addLabel: string; dayLabel: string; checkable?: boolean; annual?: boolean;
   /** Comptes proposés (« sur … ») ; le choix n'apparaît que s'il y en a plusieurs */
   accounts?: Account[]; defaultAccount?: string | null;
 }) {
@@ -329,6 +332,16 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
                 </select>
               </label>
             )}
+            <label className="mt-1.5 flex items-center gap-1.5 pl-[46px] text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+              <span className="whitespace-nowrap">Jusqu'à</span>
+              <select value={l.until ?? ''} onChange={e => upd(l.id, { until: e.target.value || undefined })} aria-label="Date de fin"
+                className="min-w-0 flex-1 truncate bg-transparent font-semibold outline-none" style={{ color: l.until ? '#FF9F0A' : 'var(--text-primary)', fontSize: 13 }}>
+                <option value="">sans date de fin</option>
+                {Array.from({ length: 24 }, (_, i) => format(addMonths(parseISO(`${month}-01`), i), 'yyyy-MM')).map(m => (
+                  <option key={m} value={m}>{format(parseISO(`${m}-01`), 'MMMM yyyy', { locale: fr })}{m === month ? ' (ce mois-ci)' : ''}</option>
+                ))}
+              </select>
+            </label>
             {openPicker?.id === l.id && openPicker.what === 'day' && (
               <div className="mt-2 grid grid-cols-7 gap-1">
                 {Array.from({ length: 31 }, (_, i) => i + 1).map(n => (

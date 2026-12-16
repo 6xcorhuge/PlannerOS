@@ -34,10 +34,11 @@ export function ArcGauge({ ratio, center, sub, left, right, onClick }: {
         )}
         <text x="120" y="118" textAnchor="middle" fontSize="30" fontWeight="700" fill={over ? RED : color}>{center}</text>
         {(sub || !pill) && <text x="120" y="142" textAnchor="middle" fontSize="13" fill="var(--text-secondary)">{[sub, pill ? null : pct].filter(Boolean).join(' · ')}</text>}
-        <text x="30" y="208" textAnchor="middle" fontSize="15" fontWeight="700" fill="var(--text-primary)">{left[0]}</text>
-        <text x="30" y="223" textAnchor="middle" fontSize="11" fill="var(--text-secondary)">{left[1]}</text>
-        <text x="210" y="208" textAnchor="middle" fontSize="15" fontWeight="700" fill="var(--text-primary)">{right[0]}</text>
-        <text x="210" y="223" textAnchor="middle" fontSize="11" fill="var(--text-secondary)">{right[1]}</text>
+        {/* Libellés calés sur les bords (centrés, « Dépensé aujourd'hui » sortait du cadre) */}
+        <text x="-12" y="208" textAnchor="start" fontSize="15" fontWeight="700" fill="var(--text-primary)">{left[0]}</text>
+        <text x="-12" y="223" textAnchor="start" fontSize="11" fill="var(--text-secondary)">{left[1]}</text>
+        <text x="252" y="208" textAnchor="end" fontSize="15" fontWeight="700" fill="var(--text-primary)">{right[0]}</text>
+        <text x="252" y="223" textAnchor="end" fontSize="11" fill="var(--text-secondary)">{right[1]}</text>
       </svg>
     </button>
   );
@@ -45,7 +46,12 @@ export function ArcGauge({ ratio, center, sub, left, right, onClick }: {
 
 export interface Slice { id: string; value: number; color: string; label: string }
 
-/** Anneau : une couleur par part ; toucher une couleur = ouvrir son détail */
+/**
+ * Anneau : une couleur par part ; toucher une couleur ou son étiquette = ouvrir son détail.
+ * Chaque part a son étiquette (valeur + nom) reliée par un trait coudé. Les étiquettes sont rangées en
+ * deux colonnes (gauche / droite) et espacées d'au moins une hauteur d'étiquette : jamais de chevauchement ;
+ * le cadre s'agrandit en hauteur si besoin.
+ */
 export function Donut({ slices, size = 180, thickness = 30, onPick, labels = true, mode = 'pct', center }: {
   slices: Slice[]; size?: number; thickness?: number; onPick?: (id: string) => void; labels?: boolean; mode?: 'pct' | 'eur'; center?: React.ReactNode;
 }) {
@@ -62,9 +68,35 @@ export function Donut({ slices, size = 180, thickness = 30, onPick, labels = tru
     const large = a1 - a0 > Math.PI ? 1 : 0;
     return `M ${c + R * Math.cos(a0)} ${c + R * Math.sin(a0)} A ${R} ${R} 0 ${large} 1 ${c + R * Math.cos(a1)} ${c + R * Math.sin(a1)}`;
   };
-  const pad = labels ? 84 : 0;
+  // Étiquettes : position voulue = au niveau du milieu de la part, puis écartées dans chaque colonne
+  const GAP = 27, outer = R + thickness / 2;
+  const placed = labels ? (['l', 'r'] as const).flatMap(side => {
+    const col = parts.map(p => ({ p, m: (p.a0 + p.a1) / 2 })).filter(o => (Math.cos(o.m) >= 0) === (side === 'r'))
+      .map(o => ({ ...o, side, want: c + (outer + 10) * Math.sin(o.m) - 6 })).sort((a, b) => a.want - b.want);
+    // Groupes d'étiquettes qui se gêneraient : centrés sur la moyenne de leurs positions voulues (on écarte
+    // vers le haut ET vers le bas, donc les traits ne repassent pas sur l'anneau)
+    const groups: { idx: number[]; top: number }[] = [];
+    col.forEach((o, i) => {
+      groups.push({ idx: [i], top: o.want });
+      while (groups.length > 1) {
+        const b = groups[groups.length - 1], a = groups[groups.length - 2];
+        if (a.top + a.idx.length * GAP <= b.top) break;
+        const idx = [...a.idx, ...b.idx];
+        const mean = idx.reduce((t, k) => t + col[k].want, 0) / idx.length;
+        groups.splice(-2, 2, { idx, top: mean - ((idx.length - 1) * GAP) / 2 });
+      }
+    });
+    const ys: number[] = [];
+    for (const g of groups) g.idx.forEach((k, n) => { ys[k] = g.top + n * GAP; });
+    return col.map((o, i) => ({ ...o, y: ys[i] }));
+  }) : [];
+  const minY = Math.min(-8, ...placed.map(o => o.y - 12));
+  const maxY = Math.max(size + 8, ...placed.map(o => o.y + 18));
+  const pad = labels ? 100 : 0;
+  const colX = (side: 'l' | 'r') => (side === 'r' ? c + outer + 18 : c - outer - 18);
+  const short = (t: string) => (t.length > 14 ? `${t.slice(0, 13)}…` : t);
   return (
-    <svg viewBox={`${-pad} ${labels ? -24 : -8} ${size + pad * 2} ${size + (labels ? 56 : 16)}`} className="mx-auto block w-full" style={{ maxWidth: size + pad * 2 }}>
+    <svg viewBox={`${-pad} ${minY} ${size + pad * 2} ${maxY - minY}`} className="mx-auto block w-full" style={{ maxWidth: size + pad * 2 }}>
       {parts.length === 0 && <circle cx={c} cy={c} r={R} fill="none" stroke="var(--bg-secondary)" strokeWidth={thickness} />}
       {parts.map(p => (
         <path key={p.id} d={arcPath(p.a0, p.a1)} fill="none" stroke={p.color} strokeWidth={thickness}
@@ -74,20 +106,64 @@ export function Donut({ slices, size = 180, thickness = 30, onPick, labels = tru
         <line key={`s${p.id}`} x1={c + (R - thickness / 2) * Math.cos(p.a0)} y1={c + (R - thickness / 2) * Math.sin(p.a0)}
           x2={c + (R + thickness / 2) * Math.cos(p.a0)} y2={c + (R + thickness / 2) * Math.sin(p.a0)} stroke="var(--bg-card)" strokeWidth="2" />
       ))}
-      {labels && parts.filter(p => p.share >= 0.08).map(p => {
-        const m = (p.a0 + p.a1) / 2, x1 = c + (R + thickness / 2 + 2) * Math.cos(m), y1 = c + (R + thickness / 2 + 2) * Math.sin(m);
-        const right = Math.cos(m) >= 0, x2 = x1 + (right ? 14 : -14);
+      {placed.map(o => {
+        const { p, m, side, y } = o;
+        const right = side === 'r';
+        const x0 = c + (outer + 1) * Math.cos(m), y0 = c + (outer + 1) * Math.sin(m);
+        const tx = colX(side);
+        const ly = y + 6; // hauteur du trait : entre les deux lignes de texte
+        // Coude : à la hauteur de l'étiquette, juste à l'extérieur de l'anneau (jamais par-dessus)
+        const dy = Math.min(Math.abs(ly - c), outer + 6);
+        const x1 = c + (right ? 1 : -1) * Math.max(Math.sqrt(Math.max((outer + 6) ** 2 - dy * dy, 0)), Math.abs(x0 - c) + 2);
         return (
           <g key={`l${p.id}`} onClick={() => onPick?.(p.id)} style={{ cursor: onPick ? 'pointer' : undefined }}>
-            <polyline points={`${x1},${y1} ${x2},${y1}`} fill="none" stroke="var(--text-secondary)" strokeWidth="1" />
-            <text x={x2 + (right ? 3 : -3)} y={y1 + 4} textAnchor={right ? 'start' : 'end'} fontSize="11" fontWeight="600" fill="var(--text-primary)">
-              {mode === 'pct' ? `${Math.round(p.share * 100)} %` : euro(p.value)}
+            <polyline points={`${x0},${y0} ${x1},${ly} ${tx + (right ? -3 : 3)},${ly}`} fill="none" stroke={p.color} strokeWidth="1" strokeOpacity="0.9" />
+            <text x={tx} y={y + 3} textAnchor={right ? 'start' : 'end'} fontSize="11" fontWeight="700" fill="var(--text-primary)">
+              {mode === 'pct' ? `${(p.share >= 0.1 ? Math.round(p.share * 100) : Math.round(p.share * 1000) / 10).toLocaleString('fr-FR')} %` : euro(p.value)}
             </text>
-            <text x={x2 + (right ? 3 : -3)} y={y1 + 17} textAnchor={right ? 'start' : 'end'} fontSize="10" fill="var(--text-secondary)">{p.label.length > 14 ? `${p.label.slice(0, 13)}…` : p.label}</text>
+            <text x={tx} y={y + 16} textAnchor={right ? 'start' : 'end'} fontSize="10" fill="var(--text-secondary)">{short(p.label)}</text>
           </g>
         );
       })}
       {center && <foreignObject x={c - R + thickness / 2} y={c - 30} width={(R - thickness / 2) * 2} height="60">{center}</foreignObject>}
+    </svg>
+  );
+}
+
+/**
+ * Mini-jauge en demi-cercle d'une catégorie. L'arc représente tout ce qui est prévu (budget variable + fixes) :
+ * la part du variable en trait plein (remplie selon le variable dépensé), la part des fixes en pointillés
+ * (remplie au fil des fixes passées). Sans rien de prévu : arc gris.
+ */
+export function SemiGauge({ budget, variable, fixedPlanned, fixedSpent, color, children }: {
+  budget: number; variable: number; fixedPlanned: number; fixedSpent: number; color: string; children?: React.ReactNode;
+}) {
+  const target = budget + fixedPlanned;
+  const r = 40, cx = 50, cy = 50, sw = 9;
+  const pt = (f: number) => { const a = Math.PI + f * Math.PI; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+  const arc = (f0: number, f1: number) => {
+    if (f1 - f0 <= 0.0005) return '';
+    const [x0, y0] = pt(f0), [x1, y1] = pt(f1);
+    return `M ${x0} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y1}`;
+  };
+  const fv = target > 0 ? budget / target : 0;
+  const ratio = budget > 0 ? variable / budget : 0;
+  const vColor = ratio > 1 ? RED : ratio >= 0.8 ? ORANGE : color;
+  const vFill = budget > 0 ? Math.min(ratio, 1) * fv : 0;
+  const fFill = fixedPlanned > 0 ? Math.min(fixedSpent / fixedPlanned, 1) * (1 - fv) : 0;
+  return (
+    <svg viewBox="0 0 100 60" className="block w-full" aria-hidden>
+      {target <= 0 ? (
+        <path d={arc(0, 1)} fill="none" stroke="var(--bg-secondary)" strokeWidth={sw} strokeLinecap="round" />
+      ) : (
+        <>
+          {fv > 0 && <path d={arc(0, fv)} fill="none" stroke={vColor} strokeOpacity="0.22" strokeWidth={sw} strokeLinecap="butt" />}
+          {fv < 1 && <path d={arc(fv + (fv > 0 ? 0.012 : 0), 1)} fill="none" stroke={color} strokeOpacity="0.35" strokeWidth={sw} strokeDasharray="2.5 2.5" />}
+          {vFill > 0 && <path d={arc(0, vFill)} fill="none" stroke={vColor} strokeWidth={sw} />}
+          {fFill > 0 && <path d={arc(fv + (fv > 0 ? 0.012 : 0), fv + (fv > 0 ? 0.012 : 0) + fFill)} fill="none" stroke={color} strokeWidth={sw} strokeDasharray="2.5 2.5" />}
+        </>
+      )}
+      {children}
     </svg>
   );
 }

@@ -1,5 +1,5 @@
 // Les feuilles de l'onglet Budget (« poupées russes ») : catégorie → transactions → détail ; compte → historique, à venir.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { ArrowLeftRight, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, List, Pencil, Plus, Scale, Trash2, X } from 'lucide-react';
@@ -17,6 +17,7 @@ import { Donut, LineChart, Seg } from './charts';
 import { splitByCategory } from '@/budget/compute';
 import { AccountLogo, CatIcon, DayGroup, DebitRow, SheetTitle, SignToggle, TxRow, groupByDay, signedAmount } from './parts';
 import { AccountEditSheet } from './AccountEditSheet';
+import { useUndo } from '@/budget/useUndo';
 
 type Data = ReturnType<typeof useBudgetData>;
 const monthLabel = (m: string) => format(parseISO(`${m}-01`), 'MMMM yyyy', { locale: fr });
@@ -64,7 +65,7 @@ function TodaySheet({ data }: { data: Data }) {
         {res && (
           <p className="text-[14px] leading-snug" style={{ color: res.reduced ? '#FF9F0A' : 'var(--text-secondary)' }}>
             {res.reduced
-              ? `Budget du jour réduit : ${euroShort(res.dailyBudget)} au lieu de ${euroShort(res.baseDaily)}, car les jours passés ont dépassé le rythme.`
+              ? (() => { const days = Math.max(1, res.daysInMonth - res.todayIndex + 1); return `Budget du jour réduit : ${euroShort(res.dailyBudget)} au lieu de ${euroShort(res.baseDaily)}. Les jours passés ont dépassé le rythme : il reste ${euroShort(res.dailyBudget * days)} d'enveloppe pour ${days} jour${days > 1 ? 's' : ''} (aujourd'hui compris), soit ${euroShort(res.dailyBudget * days)} ÷ ${days} = ${euroShort(res.dailyBudget)}.`; })()
               : res.bonus > 0.5
                 ? `Les jours passés sont restés sous le rythme (${euroShort(res.baseDaily)}/jour) : ${euroShort(res.bonus)} non dépensés sont répartis sur les jours restants.`
                 : `Budget du jour = reste de l'enveloppe ÷ jours restants (aujourd'hui compris).`}
@@ -151,6 +152,7 @@ function FixedSheet({ data }: { data: Data }) {
   const z = useSheetZ('fixed');
   const openEditor = useBudgetStore(s => s.openEditor);
   const { res, list, categories, today } = data;
+  const [ask, setAsk] = useState<string | null>(null);
   const rows = useMemo(() => {
     const done: { key: string; label: string; date: string; amount: number; categoryId: string | null; m?: Movement; note?: string }[] = [];
     const todo: { key: string; label: string; date: string; amount: number; categoryId: string; late: boolean; line: { title?: string; amount: number; categoryId: string; accountId?: string | null } }[] = [];
@@ -179,11 +181,24 @@ function FixedSheet({ data }: { data: Data }) {
           <div>
             <h3 className="mb-2 px-1 text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>À venir</h3>
             <div className="overflow-hidden rounded-2xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-              {rows.todo.map((x, i) => (
-                <FixedLine key={x.key} first={i === 0} label={x.label} category={cat(x.categoryId)} date={x.date} amount={x.amount}
-                  note={x.late ? "en retard · c'est passé ? Touche pour le saisir" : x.date === today ? "aujourd'hui" : undefined} color={x.late ? '#FF9F0A' : undefined}
-                  onClick={() => openEditor({ prefill: { type: 'expense', amount: x.line.amount, date: x.date < today ? today : x.date, categoryId: x.line.categoryId, title: x.line.title, fixed: true, cardId: null, ...(x.line.accountId ? { accountId: x.line.accountId } : {}) } as Partial<Movement> })} />
-              ))}
+              {rows.todo.map((x, i) => {
+                const enter = () => { setAsk(null); openEditor({ prefill: { type: 'expense', amount: x.line.amount, date: x.date < today ? today : x.date, categoryId: x.line.categoryId, title: x.line.title, fixed: true, cardId: null, ...(x.line.accountId ? { accountId: x.line.accountId } : {}) } as Partial<Movement> }); };
+                return (
+                  <div key={x.key}>
+                    <FixedLine first={i === 0} label={x.label} category={cat(x.categoryId)} date={x.date} amount={x.amount}
+                      note={x.late ? "en retard · c'est passé ? Touche pour le saisir" : x.date === today ? "aujourd'hui" : undefined} color={x.late ? '#FF9F0A' : undefined}
+                      // Une fixe pas encore passée : on demande avant d'ouvrir la saisie (évite un doublon)
+                      onClick={() => (x.late ? enter() : setAsk(ask === x.key ? null : x.key))} />
+                    {ask === x.key && (
+                      <div className="flex items-center gap-2 px-3 pb-3">
+                        <span className="flex-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Déjà prélevée ?</span>
+                        <button type="button" onClick={() => setAsk(null)} className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>Pas encore</button>
+                        <button type="button" onClick={enter} className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: '#FF9F0A26', color: '#FF9F0A' }}>Oui, la saisir</button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -308,7 +323,22 @@ function TxListSheet({ data }: { data: Data }) {
   const { all, categories, accounts } = data;
   const [byAmount, setByAmount] = useState(false);
   const openIds = useMemo(() => new Set(data.openAdvances.map(m => m.id)), [data.openAdvances]);
-  const ms = txList ? filterTx(all, txList, accounts, openIds) : [];
+  // Avances : deux vues qu'on fait glisser — à récupérer / déjà remboursées
+  const [adv, setAdv] = useState<'open' | 'done'>('open');
+  const isAdv = !!txList?.advance;
+  const ms = !txList ? [] : isAdv && adv === 'done'
+    ? all.filter(m => m.type === 'expense' && m.advance && !openIds.has(m.id))
+    : filterTx(all, txList, accounts, openIds);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const swipe = {
+    onTouchStart: (e: React.TouchEvent) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const t = touch.current; touch.current = null;
+      if (!t || !isAdv) return;
+      const dx = e.changedTouches[0].clientX - t.x, dy = e.changedTouches[0].clientY - t.y;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) setAdv(dx < 0 ? 'done' : 'open');
+    },
+  };
   const out = ms.filter(m => m.type === 'expense').reduce((a, m) => a + m.amount, 0);
   const inn = ms.filter(m => m.type === 'income').reduce((a, m) => a + m.amount, 0);
   const groups = byAmount ? [['', [...ms].sort((a, b) => b.amount - a.amount)] as [string, Movement[]]] : groupByDay(ms);
@@ -319,7 +349,7 @@ function TxListSheet({ data }: { data: Data }) {
     set({ txList: { ...txList, month, date: undefined }, ...(category && category.id === txList.categoryId ? { category: { ...category, month } } : {}) });
   };
   return (
-    <BottomSheet open={!!txList} onClose={() => set({ txList: null })} z={txZ}
+    <BottomSheet open={!!txList} onClose={() => { setAdv('open'); set({ txList: null }); }} z={txZ}
       header={
         <div className="px-5 pb-2">
           <div className="flex items-center justify-between gap-3">
@@ -328,6 +358,11 @@ function TxListSheet({ data }: { data: Data }) {
               {byAmount ? 'Par date' : 'Par montant'}
             </button>
           </div>
+          {isAdv && (
+            <div className="mt-2 flex justify-center">
+              <Seg value={adv} onChange={setAdv} options={[['open', 'À récupérer'], ['done', 'Remboursées']]} />
+            </div>
+          )}
           {!txList?.advance && (
             <div className="mt-1 flex items-center justify-center gap-3">
               <button type="button" onClick={() => nav(-1)} aria-label="Mois précédent" className="p-1" style={{ color: 'var(--text-secondary)' }}><ChevronLeft size={20} /></button>
@@ -337,15 +372,23 @@ function TxListSheet({ data }: { data: Data }) {
           )}
         </div>
       }>
-      <div className="space-y-3 px-5 pb-10">
-        <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-          <span className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Total</span>
-          <span className="flex gap-3 text-[16px] font-semibold tabular-nums">
-            {inn > 0 && <span><span style={{ color: '#30D158' }}>ENTRÉES </span>{euroShort(inn)}</span>}
-            {out > 0 && <span><span style={{ color: '#FF453A' }}>SORTIES </span>{euroShort(out)}</span>}
-          </span>
-        </div>
-        {ms.length === 0 && <p className="py-8 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Rien sur cette période.</p>}
+      <div className="min-h-[60vh] space-y-3 px-5 pb-10" {...swipe}>
+        {isAdv ? (
+          <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <span className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>{adv === 'open' ? 'À récupérer' : 'Remboursé'}</span>
+            <span className="text-[18px] font-bold tabular-nums" style={{ color: adv === 'open' ? '#FF9F0A' : '#30D158' }}>{euroShort(out)}</span>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <span className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Total</span>
+            <span className="flex gap-3 text-[16px] font-semibold tabular-nums">
+              {inn > 0 && <span><span style={{ color: '#30D158' }}>ENTRÉES </span>{euroShort(inn)}</span>}
+              {out > 0 && <span><span style={{ color: '#FF453A' }}>SORTIES </span>{euroShort(out)}</span>}
+            </span>
+          </div>
+        )}
+        {ms.length === 0 && <p className="py-8 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>
+          {isAdv ? (adv === 'open' ? 'Rien à te faire rembourser.' : 'Aucune avance remboursée pour l’instant.') : 'Rien sur cette période.'}</p>}
         {groups.map(([d, list]) => d ? (
           <DayGroup key={d} day={d} ms={list}>
             {list.map((m, i) => <TxRow key={m.id} m={m} first={i === 0} category={categories.find(c => c.id === m.categoryId)} account={accounts.find(a => a.id === accountOf(m, accounts))} onClick={() => set({ tx: m })} />)}
@@ -363,7 +406,7 @@ function TxListSheet({ data }: { data: Data }) {
 function TxDetailSheet({ data }: { data: Data }) {
   const { tx, set } = useBudgetUI(useShallow(s => ({ tx: s.tx, set: s.set })));
   const detailZ = useSheetZ('tx');
-  const { openEditor, deleteMovement } = useBudgetStore(useShallow(s => ({ openEditor: s.openEditor, deleteMovement: s.deleteMovement })));
+  const { openEditor, deleteMovement, saveMovement } = useBudgetStore(useShallow(s => ({ openEditor: s.openEditor, deleteMovement: s.deleteMovement, saveMovement: s.saveMovement })));
   const { categories, accounts, all } = data;
   const [confirm, setConfirm] = useState(false);
   const m = tx ? all.find(x => x.id === tx.id) ?? tx : null;
@@ -405,7 +448,7 @@ function TxDetailSheet({ data }: { data: Data }) {
             <button type="button" onClick={() => { close(); openEditor({ prefill: { ...m, id: undefined as unknown as string, createdAt: undefined as unknown as number, reimburses: undefined, date: format(new Date(), 'yyyy-MM-dd') } }); }} className="flex items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}><Copy size={17} /> Dupliquer</button>
           </div>
         )}
-        <button type="button" onClick={() => { if (!confirm) { setConfirm(true); return; } deleteMovement(m.id); close(); }}
+        <button type="button" onClick={() => { if (!confirm) { setConfirm(true); return; } deleteMovement(m.id); const gone = m; useUndo.getState().show(`Supprimé · ${gone.title || c?.name || 'opération'} · ${euro(gone.amount)}`, () => saveMovement(gone)); close(); }}
           className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: confirm ? '#FF453A' : 'var(--bg-secondary)', color: confirm ? '#fff' : '#FF453A' }}>
           <Trash2 size={17} /> {confirm ? 'Confirmer la suppression' : 'Supprimer'}
         </button>
@@ -537,6 +580,14 @@ function AccountSheet({ data }: { data: Data }) {
               <span style={{ color: 'var(--text-secondary)' }}>{a.deferred ? `Prélevée${a.debitDay ? ` le ${a.debitDay === 'last' ? 'dernier jour' : a.debitDay}` : ''} sur` : 'Débite'}</span>
               <AccountLogo account={pay} size={22} /><span className="truncate font-semibold">{pay.name}</span><ChevronRight size={16} className="ml-auto flex-shrink-0" style={{ color: 'var(--text-secondary)' }} />
             </button>
+          )}
+          {a.kind === 'card' && a.deferred && a.debitDay != null && (
+            <p className="mt-1.5 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+              {/* Même règle que le calcul : jour ≤ 15 → achats du mois précédent ; sinon du jour J du mois d'avant à J−1 */}
+              {a.debitDay === 'last' ? 'Achats du mois en cours, prélevés le dernier jour'
+                : a.debitDay <= 15 ? `Achats du mois précédent, prélevés le ${a.debitDay}`
+                : `Achats du ${a.debitDay} du mois d'avant au ${a.debitDay - 1}, prélevés le ${a.debitDay}`}
+            </p>
           )}
           {adjusting == null ? (
             <button type="button" onClick={() => setAdjusting(String(a.kind === 'card' ? owed : balance).replace('.', ','))}

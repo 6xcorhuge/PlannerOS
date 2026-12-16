@@ -15,6 +15,8 @@ import { toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 import { SwipePages } from './SwipePages';
+import { UndoToast } from './UndoToast';
+import { useUndo } from '@/budget/useUndo';
 
 const TYPES: { id: MovementType; label: string }[] = [
   { id: 'expense', label: 'Dépense' },
@@ -106,7 +108,8 @@ export function MovementSheet() {
   const submit = () => {
     if (!canSave || !value) return;
     vibrateSuccess();
-    saveMovement({
+    const before = editing;
+    const saved = saveMovement({
       id: editing?.id, createdAt: editing?.createdAt, type, amount: value, date,
       categoryId: type === 'transfer' ? null : category!.id, subcategory: type === 'transfer' ? null : sub,
       title: title.trim() || undefined, accountId, toAccountId: type === 'transfer' ? toAccountId : null,
@@ -117,10 +120,14 @@ export function MovementSheet() {
       source: editing?.source ?? 'manual',
     });
     if (title.trim() && category) rememberMerchant(title, category.id, sub);
+    useUndo.getState().show(`${before ? 'Modifié' : 'Ajouté'} · ${title.trim() || (type === 'transfer' ? 'Virement' : category?.name ?? '')} · ${euro(value)}`,
+      () => (before ? saveMovement(before) : deleteMovement(saved.id)));
     close();
   };
 
   return (
+    <>
+    <UndoToast accent={accent} />
     <BottomSheet open={!!editor} onClose={close} z={95} scroll={false}
       header={
         <div className="px-5 pb-2">
@@ -263,7 +270,7 @@ export function MovementSheet() {
             <Check size={20} strokeWidth={3} /> {editing ? 'Enregistrer' : 'Ajouter'}
           </button>
           {editing && (
-            <button type="button" onClick={() => { if (!confirmDel) { setConfirmDel(true); return; } deleteMovement(editing.id); close(); }}
+            <button type="button" onClick={() => { if (!confirmDel) { setConfirmDel(true); return; } deleteMovement(editing.id); const gone = editing; useUndo.getState().show(`Supprimé · ${gone.title || 'opération'} · ${euro(gone.amount)}`, () => saveMovement(gone)); close(); }}
               className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
               style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : '#FF453A' }}>
               <Trash2 size={18} /> {confirmDel ? 'Confirmer la suppression' : 'Supprimer'}
@@ -273,6 +280,7 @@ export function MovementSheet() {
         ))}
       </SwipePages>
     </BottomSheet>
+    </>
   );
 }
 
@@ -301,12 +309,12 @@ function AccountPicker({ accounts, value, onChange, accent }: { accounts: Return
     : edges.right ? 'linear-gradient(90deg, #000 calc(100% - 32px), transparent 100%)'
     : edges.left ? 'linear-gradient(90deg, transparent 0, #000 24px)' : undefined;
   return (
-    <div ref={box} onScroll={measure} className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 pb-1"
+    <div ref={box} onScroll={measure} className="no-scrollbar -mx-1 -my-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 py-1"
       style={{ maskImage: mask, WebkitMaskImage: mask, touchAction: 'pan-x pan-y' }}>
       {accounts.map(a => (
         <button key={a.id} type="button" onClick={() => onChange(a.id)} aria-pressed={value === a.id}
           className="flex max-w-[230px] flex-shrink-0 items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3.5 text-[14px] font-semibold"
-          style={{ backgroundColor: value === a.id ? `${accent}26` : 'var(--bg-card)', color: 'var(--text-primary)', outline: value === a.id ? `2px solid ${accent}` : 'none' }}>
+          style={{ backgroundColor: value === a.id ? `${accent}26` : 'var(--bg-card)', color: 'var(--text-primary)', boxShadow: value === a.id ? `inset 0 0 0 2px ${accent}` : 'none' }}>
           <AccountLogo account={a} size={26} /><span className="truncate">{a.name}</span>
         </button>
       ))}

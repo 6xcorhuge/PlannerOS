@@ -288,7 +288,7 @@ export function monthlyForecast(a: Account, accounts: Account[], ledger: Ledger,
       const id = lineAccount(l, accounts);
       return id === a.id || accounts.some(c => c.id === id && c.kind === 'card' && c.payFrom === a.id);
     };
-    const on = (l: { month?: number; accountId?: string | null }) => (!l.month || l.month === mn) && here(l);
+    const on = (l: { month?: number; until?: string; accountId?: string | null }) => (!l.month || l.month === mn) && (!l.until || month <= l.until) && here(l);
     const income = plan.incomes.filter(on).reduce((s, l) => s + l.amount, 0);
     const fixed = plan.fixed.filter(on).reduce((s, l) => s + l.amount, 0);
     const known = ledger.nextDebits.filter(d => d.payFrom === a.id && d.date.slice(0, 7) === month).reduce((s, d) => s + d.amount, 0);

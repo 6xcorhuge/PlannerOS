@@ -186,6 +186,7 @@ function CategoryEditor({ cat, accent, onSave }: { cat: Category; accent: string
         style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
         {hidden ? <EyeOff size={18} /> : <Eye size={18} />} {hidden ? 'Masquée (touche pour l’afficher)' : 'Visible dans la saisie'}
       </button>
+      {hidden && <p className="px-1 text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>Masquée : elle ne s'affiche plus à la saisie ni dans l'assistant, et son budget ne compte plus. Ses dépenses passées restent dans Budget et Stats.</p>}
       <button type="button" disabled={!name.trim()} onClick={() => onSave({ ...cat, name: name.trim(), icon, color, subcategories: subs, hidden })}
         className="w-full rounded-2xl py-3.5 text-[16px] font-bold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>Enregistrer</button>
     </div>
