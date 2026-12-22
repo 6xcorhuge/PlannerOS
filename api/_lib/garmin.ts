@@ -6,7 +6,7 @@ import type { HevyWorkout } from './hevy.js';
 const BASE = process.env.GARMIN_API_BASE ?? 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 
-interface GarminAccount { apiKey: string; token: string | null; tokenExp: number; since: string; connectedAt: number; healthAt?: number; schema?: number; /** Jour le plus ancien déjà lu pour la santé (remontée progressive) */ healthBack?: string; /** Nom Garmin (pour le détail des nuits) */ displayName?: string; /** Chemin du détail des nuits qui a marché */ sleepPath?: number }
+interface GarminAccount { apiKey: string; token: string | null; tokenExp: number; since: string; connectedAt: number; healthAt?: number; schema?: number; /** Jour le plus ancien déjà lu pour la santé (remontée progressive) */ healthBack?: string; /** Nom Garmin (pour le détail des nuits) */ displayName?: string; /** Chemin du détail des nuits qui a marché */ sleepRoute?: number }
 /** Version du format des activités : une version plus récente relit toute l'année */
 const SCHEMA = 2;
 
@@ -154,6 +154,11 @@ function findNum(obj: unknown, names: string[], depth = 0): number | null {
     let cur: unknown = rec;
     for (const k of path) cur = cur && typeof cur === 'object' ? (cur as Record<string, unknown>)[k] : undefined;
     if (typeof cur === 'number' && Number.isFinite(cur)) return cur;
+    // Heures (API personnelle officielle) : texte « 2026-12-21T22:41:00.0 » en GMT, sans fuseau → ms
+    if (typeof cur === 'string' && /Timestamp/.test(n)) {
+      const t = Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(cur) ? cur : `${cur}Z`);
+      if (Number.isFinite(t)) return t;
+    }
   }
   for (const v of Object.values(rec)) {
     if (v && typeof v === 'object') {
@@ -199,15 +204,17 @@ const HEALTH_SOURCES: { path: (a: string, b: string) => string; fields: Partial<
 
 /** Sources « un jour à la fois », utilisées quand la plage n'a rien donné pour ce jour */
 const DAY_SOURCES: { path: (d: string, who?: string) => string; alt?: ((d: string, who?: string) => string | null)[]; fields: Partial<Record<NumKey, string[]>>; stages?: boolean }[] = [
-  // Détail d'une nuit : plusieurs routes selon les comptes / versions de Garmin ; on garde la première qui répond
-  { path: d => `/sleep-service/sleep/dailySleepData?date=${d}&nonSleepBufferMinutes=60`,
+  // Détail d'une nuit : route officielle de l'API personnelle (GET /sleep-service/sleep/dailySleep?date=…).
+  // Réponse « à plat » (sans dailySleepDTO), heures en texte date-heure GMT : sleepStartTimestampGMT / sleepEndTimestampGMT.
+  // Les autres routes (celles de l'appli web) servent de secours si un jour la réponse change.
+  { path: d => `/sleep-service/sleep/dailySleep?date=${d}`,
     alt: [
+      d => `/sleep-service/sleep/dailySleepData?date=${d}&nonSleepBufferMinutes=60`,
       (d, who) => (who ? `/wellness-service/wellness/dailySleepData/${encodeURIComponent(who)}?date=${d}&nonSleepBufferMinutes=60` : null),
-      d => `/sleep-service/sleep/dailySleep?date=${d}`,
     ],
     fields: { sleepSec: ['dailySleepDTO.sleepTimeSeconds', 'sleepTimeSeconds'], sleepScore: ['dailySleepDTO.sleepScores.overall.value', 'sleepScores.overall.value'],
       deepSec: ['dailySleepDTO.deepSleepSeconds'], lightSec: ['dailySleepDTO.lightSleepSeconds'], remSec: ['dailySleepDTO.remSleepSeconds'],
-      awakeSec: ['dailySleepDTO.awakeSleepSeconds'], sleepStart: ['dailySleepDTO.sleepStartTimestampGMT'], sleepEnd: ['dailySleepDTO.sleepEndTimestampGMT'],
+      awakeSec: ['dailySleepDTO.awakeSleepSeconds'], sleepStart: ['sleepStartTimestampGMT', 'dailySleepDTO.sleepStartTimestampGMT'], sleepEnd: ['sleepEndTimestampGMT', 'dailySleepDTO.sleepEndTimestampGMT'],
       respiration: ['dailySleepDTO.averageRespirationValue'], spo2: ['dailySleepDTO.averageSpO2Value'],
       sleepStress: ['dailySleepDTO.avgSleepStress'], awakeCount: ['dailySleepDTO.awakeCount'], hrv: ['avgOvernightHrv'], restingHr: ['restingHeartRate'] },
     stages: true },
@@ -269,13 +276,14 @@ async function fetchHealth(acct: GarminAccount, known: Record<string, HealthDay>
   }));
   // Nom Garmin (route « wellness » du détail des nuits), lu une fois
   let who = acct.displayName;
-  if (!who) {
+  const needWho = async () => {
+    if (who) return;
     try {
       const prof = await garmin<{ displayName?: string; userName?: string } | null>(acct, '/userprofile-service/socialProfile');
       who = prof?.displayName || prof?.userName || undefined;
-    } catch { /* route absente : on essaiera les autres */ }
-  }
-  let sleepPath = acct.sleepPath;
+    } catch { /* route absente */ }
+  };
+  let sleepPath = acct.sleepRoute;
   // Détail jour par jour (7 derniers jours) : nuits sans phases, FC repos manquante ; aujourd'hui toujours relu
   for (const src of DAY_SOURCES) {
     let name = src.path('').split('?')[0].split('/').slice(1, 4).join('/');
@@ -288,7 +296,7 @@ async function fetchHealth(acct: GarminAccount, known: Record<string, HealthDay>
     const sleptAt = (d: string) => has(d, 'sleepSec') || has(d, 'deepSec');
     const missing = src.stages
       ? Array.from({ length: 30 }, (_, i) => day(new Date(Date.now() - i * DAY_MS)))
-        .filter(d => d === today || (sleptAt(d) && (!has(d, 'sleepStart') || !has(d, 'stages'))) || (!sleptAt(d) && !has(d, 'stages') && Date.now() - Date.parse(d) < 7 * DAY_MS))
+        .filter(d => d === today || (sleptAt(d) && !has(d, 'sleepStart')) || (!sleptAt(d) && !has(d, 'sleepStart') && Date.now() - Date.parse(d) < 3 * DAY_MS))
         .slice(0, 10)
       : Array.from({ length: 7 }, (_, i) => day(new Date(Date.now() - i * DAY_MS)))
         .filter(d => d === today || (['restingHr'] as const).some(f => !has(d, f)));
@@ -298,6 +306,7 @@ async function fetchHealth(acct: GarminAccount, known: Record<string, HealthDay>
     if (pick < 0 && missing.length) {
       const errs: string[] = [];
       for (let i = 0; i < candidates.length && pick < 0; i++) {
+        if (i === 2) await needWho();
         const path = candidates[i](missing[0], who);
         if (!path) continue;
         try { const j = await garmin<unknown>(acct, path); if (j && typeof j === 'object') pick = i; else errs.push(`${path.split('?')[0]} : vide`); }
@@ -353,7 +362,7 @@ async function refreshHealth(space: string, acct: GarminAccount, force = false) 
   for (const [d, v] of Object.entries(days)) merged[d] = { ...known[d], ...v };
   if (Object.keys(merged).length) await store.hashSet(k.health(space), merged);
   await store.kvSet(k.report(space), report);
-  return { ...acct, healthAt: Date.now(), healthBack: oldest, displayName: who, sleepPath };
+  return { ...acct, healthAt: Date.now(), healthBack: oldest, displayName: who, sleepRoute: sleepPath };
 }
 
 export async function garminConnect(space: string, apiKey: string) {
