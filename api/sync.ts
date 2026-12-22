@@ -5,6 +5,7 @@
 // Corps : { code, since, changes: [{ id, updatedAt, task | null }] }
 // Réponse : { serverTime, records: [{ id, updatedAt, task | null }] } = tout ce
 // que le serveur a reçu depuis `since` (heure serveur du dernier échange).
+// Calendriers partagés : { spaces: [{ code, since, changes }] } → { spaces: [{ serverTime, records } | { error }] }.
 import { handle, json, readJson } from './_lib/push.js';
 import { getStore, type SyncRecord } from './_lib/store.js';
 import { spaceId } from './_lib/space.js';
@@ -42,14 +43,29 @@ function parseChanges(value: unknown): Change[] | null {
   return result;
 }
 
+const MAX_SPACES = 20;
+
+interface SpaceRequest { code?: unknown; since?: unknown; changes?: unknown }
+type SpaceResult = { serverTime: number; records: { id: string; updatedAt: number; task: unknown }[] } | { error: string; status: number };
+
+/** Corps { code, since, changes } : l'espace personnel. Corps { spaces: [...] } : les calendriers
+ *  partagés, tous dans le même appel ; une erreur sur l'un n'empêche pas les autres. */
 export const POST = handle(async (req) => {
-  const data = (await readJson(req, 4_000_000)) as { code?: unknown; since?: unknown; changes?: unknown } | null;
+  const data = (await readJson(req, 4_000_000)) as (SpaceRequest & { spaces?: unknown }) | null;
+  if (Array.isArray(data?.spaces)) {
+    if (data.spaces.length > MAX_SPACES) return json({ error: 'Trop de calendriers partagés' }, 400);
+    return json({ spaces: await Promise.all(data.spaces.map(s => syncSpace(s as SpaceRequest | null))) });
+  }
+  const result = await syncSpace(data);
+  return 'error' in result ? json({ error: result.error }, result.status) : json(result);
+});
+
+async function syncSpace(data: SpaceRequest | null): Promise<SpaceResult> {
   const code = typeof data?.code === 'string' ? data.code.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
-  if (code.length < 16 || code.length > 64) return json({ error: 'Code de synchro invalide' }, 400);
+  if (code.length < 16 || code.length > 64) return { error: 'Code de synchro invalide', status: 400 };
   const since = typeof data?.since === 'number' && Number.isFinite(data.since) ? data.since : 0;
   const changes = parseChanges(data?.changes);
-  if (!changes) return json({ error: 'Requête invalide' }, 400);
-
+  if (!changes) return { error: 'Requête invalide', status: 400 };
   const store = getStore();
   const space = spaceId(code);
   const serverTime = Date.now();
@@ -74,7 +90,7 @@ export const POST = handle(async (req) => {
   const hasNew = Object.keys(accepted).length > 0;
   const count = !upToDate ? Object.keys(existing).length : hasNew ? await store.syncCount(space) : 0;
   if (count + Object.keys(accepted).length > MAX_RECORDS) {
-    return json({ error: 'Trop de tâches dans cet espace de synchro' }, 413);
+    return { error: 'Trop de tâches dans cet espace de synchro', status: 413 };
   }
   if (hasNew || !upToDate) await store.syncPut(space, accepted);
   // Espace créé avant les versions : on note la sienne une fois pour toutes
@@ -88,5 +104,5 @@ export const POST = handle(async (req) => {
     .map(([id, r]) => ({ id, updatedAt: r.updatedAt, task: r.task }));
 
   // Sans relecture complète, le repère de l'appareil n'avance pas : la prochaine relecture reprendra d'ici
-  return json({ serverTime: upToDate ? since : serverTime, records });
-});
+  return { serverTime: upToDate ? since : serverTime, records };
+}

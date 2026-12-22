@@ -94,13 +94,15 @@ async function runSync(code: string): Promise<SyncResult> {
   const state = loadState();
   const mark = Date.now();
 
-  const [localTasks, deletions] = await Promise.all([db.tasks.toArray(), db.deletions.toArray()]);
+  const [localTasks, deletions, sharedRows] = await Promise.all([db.tasks.toArray(), db.deletions.toArray(), db.shared.toArray()]);
+  // Les tâches des calendriers partagés ont leur propre synchro (lib/shared.ts)
+  const sharedIds = new Set(sharedRows.filter(r => r.id.startsWith('t:')).map(r => r.id.slice(2)));
   const changes = [
     ...localTasks
-      .filter(t => t.source !== 'calendar_ics' && versionOf(t) > state.lastMark)
+      .filter(t => t.source !== 'calendar_ics' && !t.sharedCal && versionOf(t) > state.lastMark)
       .map(t => ({ id: t.id, updatedAt: versionOf(t), task: t })),
     ...deletions
-      .filter(d => d.deletedAt > state.lastMark)
+      .filter(d => d.deletedAt > state.lastMark && !sharedIds.has(d.id))
       .map(d => ({ id: d.id, updatedAt: d.deletedAt, task: null })),
   ];
 

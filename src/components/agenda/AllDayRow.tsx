@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { SharedByBadge } from '@/components/common/SharedByBadge';
+import { SharedCalBadge, TaskNewsDot } from '@/components/common/SharedCalBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { setOverride } from '@/lib/prefs';
 
@@ -27,9 +28,11 @@ export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string
       }}>
       <DynamicIcon name={task.icon} size={16} color={task.color} />
       <span className="min-w-0 flex-1 truncate text-[15px] font-semibold"
-        style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done ? 'line-through' : 'none' }}>
+        style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done || task.sharedDeleted ? 'line-through' : 'none' }}>
         {task.title}
       </span>
+      {task.sharedCal && <TaskNewsDot task={task} />}
+      {task.sharedCal && <SharedCalBadge task={task} date={date} done={done} />}
       {task.sharedBy && <SharedByBadge name={task.sharedBy} />}
       <button type="button" aria-label={done ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
         onClick={e => {

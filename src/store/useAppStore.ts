@@ -413,6 +413,7 @@ export const useAppStore = create<AppState>()(
         energyLevel: original.energyLevel,
         subtasks: original.subtasks.filter(s => !s.solo),
         categoryId: original.categoryId,
+        sharedCal: original.sharedCal,
         templateId: original.templateId,
         fixedTime: original.fixedTime,
         queued: original.queued ?? isQueued(original, toLocalDateStr()),
@@ -464,6 +465,8 @@ export const useAppStore = create<AppState>()(
 
       // Tâche seule dans la file, toujours sans étapes : elle garde son étape « solo » (renommée avec elle)
       const orig = taskDraft.id ? get().tasks.find(t => t.id === taskDraft.id) : undefined;
+      // Calendrier partagé : la tâche garde toujours une date (la boîte est personnelle)
+      if (taskDraft.sharedCal && !taskDraft.date) taskDraft.date = orig?.date ?? toLocalDateStr();
       const keepSolo = orig && isSolo(orig) && taskDraft.subtasks.length === 0 && !taskDraft.date;
 
       if (taskDraft.id) {
@@ -484,9 +487,15 @@ export const useAppStore = create<AppState>()(
           categoryId: taskDraft.categoryId,
           templateId: taskDraft.templateId,
           fixedTime: taskDraft.fixedTime || undefined,
-          ...(taskDraft.queued !== undefined ? { queued: taskDraft.queued } : {}),
+          ...(taskDraft.queued !== undefined && !taskDraft.sharedCal ? { queued: taskDraft.queued } : {}),
           ...(taskDraft.sportFor ? { sportFor: taskDraft.sportFor } : {}),
         });
+        // Tâche perso mise dans un calendrier partagé : nouvel identifiant, l'ancienne est retirée de l'espace perso
+        const saved = get().tasks.find(t => t.id === taskDraft.id);
+        if (saved && taskDraft.sharedCal && !saved.sharedCal) {
+          await get().addTask({ ...saved, sharedCal: taskDraft.sharedCal, queued: undefined, updatedAt: undefined });
+          await get().deleteTask(saved.id);
+        }
       } else {
         await get().addTask({
           title: taskDraft.title,
@@ -505,6 +514,7 @@ export const useAppStore = create<AppState>()(
           energyLevel: taskDraft.energyLevel,
           subtasks: taskDraft.subtasks,
           sportFor: taskDraft.sportFor,
+          sharedCal: taskDraft.sharedCal,
           categoryId: taskDraft.categoryId,
           templateId: taskDraft.templateId,
           fixedTime: taskDraft.fixedTime || undefined,
@@ -556,7 +566,7 @@ export const useAppStore = create<AppState>()(
       const { tasks, settings } = get();
       const focusLogs = await db.focusLogs.toArray();
       // La clé API n'est pas exportée : le fichier peut être partagé sans risque
-      const data = { tasks, settings: { ...settings, apiKey: '', syncCode: null }, focusLogs, exportedAt: new Date().toISOString() };
+      const data = { tasks: tasks.filter(t => !t.sharedCal), settings: { ...settings, apiKey: '', syncCode: null, sharedCalendars: [] }, focusLogs, exportedAt: new Date().toISOString() };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -587,6 +597,7 @@ export const useAppStore = create<AppState>()(
           apiKey: data.settings.apiKey || current.apiKey,
           pushEnabled: current.pushEnabled,
           syncCode: current.syncCode,
+          sharedCalendars: current.sharedCalendars,
         };
         await saveSettings(merged);
         set({ settings: merged });
@@ -597,6 +608,7 @@ export const useAppStore = create<AppState>()(
     resetData: async () => {
       await db.tasks.clear();
       await db.deletions.clear();
+      await db.shared.clear();
       await db.focusLogs.clear();
       await republishFocusLogs();
       await useFocusTotals.getState().refresh();

@@ -11,6 +11,7 @@ import { playCompletionSound } from '@/lib/audio';
 import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
 import { setOverride } from '@/lib/prefs';
 import { SharedByBadge } from '@/components/common/SharedByBadge';
+import { SharedCalBadge, TaskNewsDot } from '@/components/common/SharedCalBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { cardHeight } from './timeline';
 
@@ -101,16 +102,19 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
                 {/* Événement d'un calendrier partagé : liseré en pointillés autour de sa ligne */}
                 {isICS && <span aria-hidden className="pointer-events-none absolute inset-1 rounded-xl" style={{ border: `1.5px dashed ${task.color}70` }} />}
                 {(!minimal || cur) && <DynamicIcon name={task.icon} size={cur ? 19 : 15} color={task.color} />}
+                {minimal && task.sharedCal && <TaskNewsDot task={task} />}
                 <div className="min-w-0 flex-1" style={{ opacity: done ? 0.58 : 1 }}>
                   {!minimal && (
                     <span className="flex items-center gap-1.5 text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                      {task.startTime}–{tEnd}
+                      <span className="flex-shrink-0 whitespace-nowrap">{task.startTime}–{tEnd}</span>
+                      {task.sharedCal && <TaskNewsDot task={task} />}
+                      {task.sharedCal && <SharedCalBadge task={task} date={date} done={done} />}
                       {task.sharedBy && <SharedByBadge name={task.sharedBy} />}
                     </span>
                   )}
                   <span
                     className={`block truncate font-semibold leading-snug ${cur ? 'text-[16px]' : 'text-[14px]'}`}
-                    style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done ? 'line-through' : 'none' }}
+                    style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done || task.sharedDeleted ? 'line-through' : 'none' }}
                   >
                     {minimal && !cur && <span className="mr-1.5 text-xs font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{task.startTime}</span>}
                     {task.title}

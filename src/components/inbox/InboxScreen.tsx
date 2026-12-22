@@ -21,6 +21,7 @@ import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { formatDuration, generateId, minutesToTime, toLocalDateStr } from '@/lib/dateUtils';
 import { fmtMs, isList, isSolo, listsOf, progressOf, queueOf, soloStep } from '@/lib/queue';
 import { hasShareLink, useShare } from '@/lib/share';
+import { hasInvite, openInvite } from '@/lib/shared';
 import { QueuePanel } from '@/components/queue/QueuePanel';
 
 const nowMs = () => Date.now();
@@ -314,6 +315,7 @@ export function InboxScreen() {
                 // Lien de partage collé ici : on ouvre l'aperçu de la tâche reçue
                 const v = e.target.value;
                 if (hasShareLink(v)) { setDraft(''); e.target.blur(); void useShare.getState().open(v); }
+                else if (hasInvite(v)) { setDraft(''); e.target.blur(); openInvite(v); }
                 else setDraft(v);
               }} enterKeyHint="next" placeholder="Ajouter une tâche…" aria-label="Ajouter une tâche"
                 className="min-w-0 flex-1 bg-transparent py-1 text-[16px] outline-none" style={{ color: 'var(--text-primary)' }} />

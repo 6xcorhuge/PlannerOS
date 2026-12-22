@@ -101,6 +101,10 @@ export interface TaskItem {
   sharedKey?: string;
   /** Nom donné par la personne qui l'a partagée */
   sharedBy?: string;
+  /** Calendrier partagé (id dans settings.sharedCalendars) : synchronisée à part, coches personnelles */
+  sharedCal?: string;
+  /** Supprimée par un autre membre : nom affiché, barrée jusqu'à « OK » ou « Remettre » */
+  sharedDeleted?: string;
   /** Horaire fixe : ne se décale jamais quand une autre tâche déborde */
   fixedTime?: boolean;
   /** Heure de se lever / de se coucher, gérées par l'app (couleur réservée, jamais dans les points) */
@@ -117,7 +121,16 @@ export interface CalendarFeed {
   lastSynced?: number;
 }
 
+/** Calendrier partagé entre amis ; le code est le secret qui y donne accès */
+export interface SharedCalendar {
+  id: string;
+  code: string;
+  name: string;
+  color: string;
+}
+
 export interface AppSettings {
+  sharedCalendars: SharedCalendar[];
   /** Nom montré quand on partage une tâche (null : jamais demandé, '' : sans nom) */
   displayName: string | null;
   accentColor: string;
@@ -211,6 +224,7 @@ export interface TaskDraft {
   sportFor?: string;
   categoryId?: string;
   templateId?: string;
+  sharedCal?: string;
   fixedTime?: boolean;
   /** Boîte : tâche à étapes mise dans la file */
   queued?: boolean;

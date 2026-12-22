@@ -15,6 +15,7 @@ import { parseTaskTitle } from '@/lib/nlp';
 import { getEstimationStats, isSignificant, formatRatio, suggestDuration } from '@/lib/estimation';
 import { IconPicker } from './IconPicker';
 import { CategoryPicker } from './CategoryPicker';
+import { CalendarPicker } from './CalendarPicker';
 import { ExactDuration } from '@/components/common/ExactDuration';
 import { SHEET_LARGE } from '@/components/sport/BottomSheet';
 import { sportCategory } from '@/lib/categories';
@@ -462,6 +463,16 @@ export function TaskModal() {
                       </div>
                     )}
 
+                    {/* Calendrier : le mien, ou un calendrier partagé (prend sa couleur) */}
+                    {!isAnchor && <CalendarPicker
+                      selected={taskDraft.sharedCal}
+                      locked={!!taskDraft.id && !!tasks.find(t => t.id === taskDraft.id)?.sharedCal}
+                      onSelect={(cal, color) => {
+                        if (color) colorTouchedRef.current = true;
+                        setTaskDraft({ sharedCal: cal, ...(color ? { color } : {}), ...(cal && !taskDraft.date ? { date: toLocalDateStr() } : {}) });
+                      }}
+                    />}
+
                     {/* Catégorie : donne la couleur et l'icône (modifiables ensuite) */}
                     <CategoryPicker
                       categories={settings.categories ?? []}
@@ -645,7 +656,8 @@ export function TaskModal() {
                         {[
                           { label: "Aujourd'hui", value: todayStr },
                           { label: 'Demain', value: tomorrowStr },
-                          { label: 'Boîte de réception', value: null },
+                          // La boîte est personnelle : pas pour une tâche partagée
+                          ...(taskDraft.sharedCal ? [] : [{ label: 'Boîte de réception', value: null }]),
                         ].map(({ label, value }) => (
                           <motion.button
                             key={label}

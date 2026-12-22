@@ -7,6 +7,7 @@ import { toLocalDateStr } from './dateUtils';
 
 const DEFAULT_SETTINGS: AppSettings = {
   displayName: null,
+  sharedCalendars: [],
   accentColor: '#3B82F6',
   customPalette: ['#F27979', '#F59E0B', '#EAB308', '#65A30D', '#3B82F6', '#10B981', '#991B1B'],
   themeMode: 'dark',
@@ -61,6 +62,8 @@ class RoutineDB extends Dexie {
   workouts!: Table<import('@/sport/hevy').StoredWorkout, string>;
   /** Journal du temps réellement travaillé en mode Focus */
   focusLogs!: Table<import('./focusLogs').FocusLog, string>;
+  /** Calendriers partagés : dernière version connue de chaque élément */
+  shared!: Table<import('./shared').SharedRow, string>;
 
   constructor() {
     super('RoutineDB');
@@ -88,6 +91,15 @@ class RoutineDB extends Dexie {
       deletions: 'id',
       workouts: 'id, start_time',
       focusLogs: 'id, taskId, occurrenceDate, endedAt',
+    });
+
+    this.version(5).stores({
+      tasks: 'id, date, startTime, recurrence, completed, source',
+      settings: 'id',
+      deletions: 'id',
+      workouts: 'id, start_time',
+      focusLogs: 'id, taskId, occurrenceDate, endedAt',
+      shared: 'key, cal',
     });
 
     // Horodatage de chaque modification (synchro entre appareils : la plus

@@ -18,6 +18,9 @@ import { useOverflow } from '@/lib/overflow';
 import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
 import { SharedByBadge } from '@/components/common/SharedByBadge';
+import { PeopleCount, SharedTaskPanel } from './SharedTaskPanel';
+import { useShared } from '@/lib/shared';
+import { NewsDot } from '@/components/common/SharedCalBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ImportedEventPanel } from './ImportedEventPanel';
 import { BottomSheet, SHEET_LARGE } from '@/components/sport/BottomSheet';
@@ -89,6 +92,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const [askName, setAskName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
 
+  const openedNews = useShared(s => s.opened);
+
   // Réinitialiser les confirmations quand on ouvre une autre tâche
   useEffect(() => {
     setConfirmDelete(false);
@@ -105,6 +110,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const liveTask = tasks.find(t => t.id === baseId) ?? task;
 
   const isRecurring = liveTask.recurrence !== 'none';
+  const taskDone = isRecurring ? (liveTask.completedDates ?? []).includes(task.id.includes('__') ? task.id.split('__')[1] : date) : liveTask.completed;
   const isICS = liveTask.source === 'calendar_ics';
   const tplOf = (settings.templates ?? []).find(t => t.id === liveTask.templateId);
   // Date de l'occurrence affichée (l'id d'une occurrence est « série__date »)
@@ -416,6 +422,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 </div>
               )}
 
+              {liveTask.sharedCal && <SharedTaskPanel key={liveTask.id} task={liveTask} date={occurrenceDate} done={taskDone} onClose={onClose} />}
+              {!liveTask.sharedDeleted && (<>
               {/* Séance de sport : performances (passée) ou Hevy (à venir) */}
               {isSportTask(liveTask) && (() => {
                 const done = isRecurring ? (liveTask.completedDates ?? []).includes(occurrenceDate) : liveTask.completed;
@@ -451,7 +459,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   const now = Date.now();
                   await useAppStore.getState().importTasksBulk([{
                     ...liveTask, id: generateId(), date: null, startTime: null, isAllDay: false, recurrence: 'none', recurrenceDays: undefined,
-                    alerts: [], completed: false, completedDates: [], completionTimes: undefined, fixedTime: undefined, anchor: undefined,
+                    alerts: [], completed: false, completedDates: [], completionTimes: undefined, fixedTime: undefined, anchor: undefined, sharedCal: undefined, sharedDeleted: undefined,
                     externalId: undefined, feedId: undefined, focusMode: undefined, queued: true, fromTaskId: liveTask.id, source: 'user',
                     // Avec étapes : leurs noms ; sans étapes : une seule étape au nom de la tâche
                     subtasks: liveTask.subtasks.length ? liveTask.subtasks.map(x => ({ id: generateId(), title: x.title, completed: false })) : [{ id: generateId(), title: liveTask.title, completed: false, solo: true }],
@@ -567,7 +575,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     {liveTask.subtasks.map(subtask => {
                       const done = isSubtaskDone(liveTask, subtask.id, occurrenceDate);
                       return (
-                        <div key={subtask.id} className="flex w-full items-center gap-1 rounded-xl pr-3 min-h-[44px]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                        <div key={subtask.id} className="flex w-full flex-wrap items-center gap-x-1 rounded-xl pr-2 min-h-[44px]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                           {/* La case coche, le texte se modifie */}
                           <motion.button type="button" whileTap={{ scale: 0.9 }} onClick={() => void handleSubtaskToggle(subtask)}
                             className="flex h-11 w-11 flex-shrink-0 items-center justify-center" aria-label={done ? 'Décocher' : 'Cocher'}>
@@ -590,6 +598,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                               {subtask.title}
                             </button>
                           )}
+                          {liveTask.sharedCal && openedNews?.taskId === liveTask.id && openedNews.news.some(n => n.k === 'step' && n.sub === subtask.id) && <NewsDot className="mr-1" />}
+                          {liveTask.sharedCal && <PeopleCount task={liveTask} date={occurrenceDate} mine={done} sub={subtask.id} />}
                         </div>
                       );
                     })}
@@ -666,7 +676,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   </span>
                 </motion.button>
 
-                <motion.button
+                {!liveTask.sharedCal && <motion.button
                   type="button"
                   whileTap={{ scale: 0.98 }}
                   onClick={handleMoveToInbox}
@@ -677,7 +687,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   <span className="text-sm flex-1 text-left" style={{ color: 'var(--text-primary)' }}>
                     Déplacer dans la Boîte
                   </span>
-                </motion.button>
+                </motion.button>}
 
                 {/* Partage par lien : la personne reçoit une copie, sans compte ni serveur */}
                 {!liveTask.anchor && (
@@ -724,10 +734,11 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     className="text-sm flex-1 text-left font-medium"
                     style={{ color: confirmDelete ? '#fff' : '#F27979' }}
                   >
-                    {confirmDelete ? 'Confirmer la suppression' : 'Supprimer'}
+                    {confirmDelete ? (liveTask.sharedCal ? 'Supprimer pour tout le monde ?' : 'Confirmer la suppression') : 'Supprimer'}
                   </span>
                 </motion.button>
               </div>
+              </>)}
               </>)}
             </div>
           </motion.div>

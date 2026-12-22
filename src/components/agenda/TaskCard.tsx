@@ -16,6 +16,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, subtaskDoneCount } from '@/lib/dateUtils';
+import { SharedCalBadge, TaskNewsDot } from '@/components/common/SharedCalBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { cardHeight as heightFor, tintedBg } from './timeline';
 import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
@@ -132,6 +133,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
           style={{ backgroundColor: `${task.color}18`, border: `1px solid ${task.color}40` }}
         >
           <div className="flex-1 min-w-0">
+            {task.sharedCal && <TaskNewsDot task={task} className="float-right mt-1" />}
             <p className="text-sm font-semibold truncate line-through" style={{ color: 'var(--text-secondary)' }}>
               {task.title}
             </p>
@@ -183,6 +185,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
           }}
         >
           <DynamicIcon name={task.icon} size={isCurrent ? 19 : 15} color={task.color} />
+          {task.sharedCal && <TaskNewsDot task={task} />}
           <span className="min-w-0 flex-1">
             <span
               className={`block truncate font-semibold ${isCurrent ? 'text-[16px]' : 'text-sm'}`}
@@ -264,6 +267,8 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
               )}
               {task.fixedTime && <Lock size={11} style={{ color: 'var(--text-secondary)' }} aria-label="Horaire fixe" />}
               {isICS && <SourceBadge task={task} />}
+              {task.sharedCal && <TaskNewsDot task={task} />}
+              {task.sharedCal && <SharedCalBadge task={task} date={date} done={isCompleted} />}
               {task.sharedBy && <SharedByBadge name={task.sharedBy} />}
               {trainToConfirm && (
                 <span className="rounded-full px-1.5 py-px text-[11px] font-bold" style={{ backgroundColor: '#FF9F0A26', color: 'var(--warning-ink)' }}>TGV Max à confirmer</span>
@@ -295,7 +300,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
             className="text-[15px] font-semibold leading-snug line-clamp-2"
             style={{
               color: isCompleted ? 'var(--text-secondary)' : 'var(--text-primary)',
-              textDecoration: isCompleted ? 'line-through' : 'none',
+              textDecoration: isCompleted || task.sharedDeleted ? 'line-through' : 'none',
             }}
           >
             {task.title}

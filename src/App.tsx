@@ -40,6 +40,8 @@ import { QueueScreen } from '@/components/queue/QueueScreen';
 import { TaskModal } from '@/components/task/TaskModal';
 import { SharedTaskSheet } from '@/components/task/SharedTaskSheet';
 import { readShareHash } from '@/lib/share';
+import { readInviteHash, startShared } from '@/lib/shared';
+import { SharedCalendarSheet } from '@/components/agenda/SharedCalendarSheet';
 import { FocusTimer } from '@/components/focus/FocusTimer';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { SyncManager } from '@/components/layout/SyncManager';
@@ -136,6 +138,10 @@ export function App() {
       // Tâche reçue par lien (#tache=…) : aperçu avant d'ajouter
       readShareHash();
       window.addEventListener('hashchange', readShareHash);
+      // Calendriers partagés : synchro, et invitation reçue par lien (#calendrier=…)
+      startShared();
+      readInviteHash();
+      window.addEventListener('hashchange', readInviteHash);
 
       // Lien d'une notification « Fais le point » : ouvrir directement Replanifier
       if (params.get('replanifier')) {
@@ -227,6 +233,7 @@ export function App() {
       {/* Modale de création / édition */}
       <TaskModal />
       <SharedTaskSheet />
+      <SharedCalendarSheet />
 
       {/* Replanification par swipe cards */}
       <AnimatePresence>

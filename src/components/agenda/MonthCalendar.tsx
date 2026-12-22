@@ -11,6 +11,8 @@ import { useAppStore } from '@/store/useAppStore';
 import { getTasksForDate, toLocalDateStr } from '@/lib/dateUtils';
 import { passesFilter } from '@/lib/categories';
 import type { TaskItem } from '@/types';
+import { useUnreadDates } from '@/hooks/useUnreadDates';
+import { NewsDot } from '@/components/common/SharedCalBadge';
 
 /** Mois rendus autour du jour choisi au départ, puis ajoutés par paquets */
 const BEFORE = 3, AFTER = 9, STEP = 6, EDGE = 700;
@@ -21,6 +23,7 @@ const key = (m: Date) => format(m, 'yyyy-MM');
 export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '', open = true }: { onPick: (date: string) => void; className?: string; open?: boolean }) {
   const { tasks, settings, selectedDate } = useAppStore(useShallow(s => ({ tasks: s.tasks, settings: s.settings, selectedDate: s.selectedDate })));
   const accent = settings.accentColor;
+  const unread = useUnreadDates();
   const filter = settings.agendaFilter;
   const today = toLocalDateStr();
   const weekStartsOn: 0 | 1 = settings.firstDayOfWeek === 'monday' ? 1 : 0;
@@ -93,7 +96,7 @@ export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '
         {heads.map((h, i) => <span key={i}>{h}</span>)}
       </div>
       {months.map(m => (
-        <Month key={key(m)} month={m} weekStartsOn={weekStartsOn} tasks={tasks} filter={filter} routines={settings.dotsRoutines}
+        <Month key={key(m)} month={m} weekStartsOn={weekStartsOn} tasks={tasks} filter={filter} unread={unread} routines={settings.dotsRoutines}
           selectedDate={selectedDate.slice(0, 7) === key(m) ? selectedDate : ''} today={today.slice(0, 7) === key(m) ? today : ''} accent={accent} onPick={pick} />
       ))}
     </div>
@@ -101,8 +104,8 @@ export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '
 });
 
 /** Un mois, mémorisé : ses points ne sont calculés qu'une fois (les mois ajoutés ne recalculent pas les autres) */
-const Month = memo(function Month({ month, weekStartsOn, tasks, filter, routines, selectedDate, today, accent, onPick }: {
-  month: Date; weekStartsOn: 0 | 1; tasks: TaskItem[]; filter: string[] | undefined; routines?: boolean;
+const Month = memo(function Month({ month, weekStartsOn, tasks, filter, unread, routines, selectedDate, today, accent, onPick }: {
+  month: Date; weekStartsOn: 0 | 1; tasks: TaskItem[]; filter: string[] | undefined; unread: Set<string>; routines?: boolean;
   /** Jour choisi / aujourd'hui, seulement s'ils sont dans ce mois (sinon '') : les autres mois ne se redessinent pas */
   selectedDate: string; today: string; accent: string; onPick: (d: string) => void;
 }) {
@@ -131,9 +134,10 @@ const Month = memo(function Month({ month, weekStartsOn, tasks, filter, routines
           return (
             <button key={ds} type="button" onClick={() => onPick(ds)} aria-label={format(d, 'EEEE d MMMM', { locale: fr })} aria-pressed={sel}
               className="flex flex-col items-center gap-0.5 py-0.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full text-[15px] font-semibold tabular-nums"
+              <span className="relative flex h-9 w-9 items-center justify-center rounded-full text-[15px] font-semibold tabular-nums"
                 style={{ backgroundColor: sel ? accent : 'transparent', color: sel ? 'var(--on-accent)' : isToday ? accent : ds < realToday ? 'var(--text-secondary)' : 'var(--text-primary)', boxShadow: isToday && !sel ? `inset 0 0 0 1.5px ${accent}` : undefined }}>
                 {format(d, 'd')}
+                {unread.has(ds) && <NewsDot ring="var(--bg-app)" className="absolute right-0 top-0" />}
               </span>
               <span className="flex h-1.5 gap-0.5">
                 {cols.map(c => <span key={c} className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: c }} />)}

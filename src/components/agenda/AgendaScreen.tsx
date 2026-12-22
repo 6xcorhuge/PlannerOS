@@ -488,7 +488,7 @@ export function AgendaScreen() {
     try { asked = JSON.parse(localStorage.getItem(ASKED_KEY) ?? '[]') as string[]; } catch { /* rien */ }
     const isDone = (t: TaskItem) => (t.recurrence !== 'none' ? t.completedDates?.includes(selectedDate) : t.completed);
     const cands = scheduledTasks.filter(t => {
-      if (isDone(t) || t.source === 'calendar_ics' || asked.includes(`${t.id}|${selectedDate}`)) return false;
+      if (isDone(t) || t.source === 'calendar_ics' || t.sharedCal || asked.includes(`${t.id}|${selectedDate}`)) return false;
       const end = timeToMinutes(t.startTime!) + t.durationMinutes;
       return end <= nowMinutes && nowMinutes - end <= 60;
     });

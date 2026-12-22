@@ -5,10 +5,11 @@ import { useEffect, useState } from 'react';
 import type { TaskCategory } from '@/types';
 import { IconPicker } from '@/components/task/IconPicker';
 import { PALETTE } from '@/lib/palette';
-import { Check, Pencil, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { NO_CATEGORY } from '@/lib/categories';
+import { calFilterId, NO_CATEGORY } from '@/lib/categories';
+import { membersOf, metaOf, openSharedSheet, useShared } from '@/lib/shared';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 
@@ -62,7 +63,7 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
     if (!patch) return;
     void updateSettings({ categories: categories.map(c => (c.id === id ? { ...c, ...patch } : c)) });
   };
-  const count = (id: string) => tasks.filter(t => (t.categoryId ?? NO_CATEGORY) === id && t.date !== null).length;
+  const count = (id: string) => tasks.filter(t => !t.sharedCal && (t.categoryId ?? NO_CATEGORY) === id && t.date !== null).length;
 
   const rows = [...categories.map(c => ({ ...c, custom: true })), { id: NO_CATEGORY, name: 'Sans catégorie', color: '#8E8E93', icon: 'Circle', custom: false }];
 
@@ -72,7 +73,7 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
         <div className="min-w-0">
           <h2 className="whitespace-nowrap text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>Filtrer l'agenda</h2>
           <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-            {filter.length ? `${filter.length} catégorie${filter.length > 1 ? 's' : ''} affichée${filter.length > 1 ? 's' : ''}` : 'Tout est affiché'}
+            {filter.length ? `${filter.length} filtre${filter.length > 1 ? 's' : ''} actif${filter.length > 1 ? 's' : ''}` : 'Tout est affiché'}
           </p>
         </div>
         <div className="flex flex-shrink-0 gap-2">
@@ -91,6 +92,8 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
       </div>
     }>
       <div className="space-y-1.5 px-5 pb-10 pt-1">
+        <SharedList filter={filter} toggle={toggle} />
+        <h3 className="px-1 pb-0.5 pt-3 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>Catégories</h3>
         {rows.map(c => {
           const on = filter.includes(c.id);
           return (
@@ -167,6 +170,44 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
   );
 }
 
+
+/** Calendriers partagés : afficher / masquer, ouvrir (membres, invitation), créer */
+function SharedList({ filter, toggle }: { filter: string[]; toggle: (id: string) => void }) {
+  const cals = useAppStore(s => s.settings.sharedCalendars);
+  const rows = useShared(s => s.rows);
+  const me = useShared(s => s.me);
+  return (
+    <>
+      <h3 className="px-1 pb-0.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>Calendriers partagés</h3>
+      {cals.map(c => {
+        const { name, color } = metaOf(c, rows[c.id]);
+        const on = filter.includes(calFilterId(c.id));
+        const n = membersOf(rows[c.id], me[c.id]).length;
+        return (
+          <div key={c.id} className="flex items-center gap-2">
+            <button type="button" onClick={() => toggle(calFilterId(c.id))} aria-pressed={on}
+              className="flex min-h-[50px] min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 text-left"
+              style={{ backgroundColor: on ? `${color}26` : 'var(--bg-secondary)', boxShadow: on ? `inset 0 0 0 1.5px ${color}` : 'none' }}>
+              <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}2E` }}><Users size={16} color={color} /></span>
+              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{name}</span>
+              <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: on ? color : 'transparent', boxShadow: on ? 'none' : 'inset 0 0 0 2px var(--border-subtle)' }}>
+                {on && <Check size={14} strokeWidth={3} color={onColor(color)} />}
+              </span>
+            </button>
+            <button type="button" onClick={() => openSharedSheet({ mode: 'manage', cal: c.id })} aria-label={`Membres et invitation de ${name}`}
+              className="flex h-[50px] items-center gap-1 rounded-2xl px-3 text-sm font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
+              {n || ''} <ChevronRight size={16} />
+            </button>
+          </div>
+        );
+      })}
+      <button type="button" onClick={() => openSharedSheet({ mode: 'create' })}
+        className="flex min-h-[50px] w-full items-center gap-3 rounded-2xl px-3 text-left text-[15px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--accent-ink)' }}>
+        <span className="flex h-8 w-8 items-center justify-center"><Plus size={18} /></span> Nouveau calendrier partagé
+      </button>
+    </>
+  );
+}
 
 /** Modifier une catégorie : nom, couleur et icône. Les tâches existantes gardent leur couleur. */
 function CategoryEditor({ cat, onDone }: { cat: TaskCategory; onDone: (patch: Partial<TaskCategory> | null) => void }) {
