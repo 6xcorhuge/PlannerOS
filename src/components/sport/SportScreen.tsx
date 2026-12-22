@@ -385,7 +385,7 @@ export function SportScreen() {
     <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
       {/* En-tête : même place et même taille que la date de l'Agenda */}
       <div className="flex-shrink-0 px-4 pt-safe pb-1">
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between gap-2 mb-2">
           {header}
           <div className="flex flex-shrink-0 items-center gap-1.5">
             {/* Puzzle → flamme : les pièces de la semaine font monter la flamme */}
