@@ -148,7 +148,7 @@ export function SideRail() {
       {TABS.map(tab => {
         const isActive = activeTab === tab.id;
         const Icon = tab.icon;
-        const color = isActive ? settings.accentColor : 'var(--text-primary)';
+        const color = isActive ? 'var(--accent-ink)' : 'var(--text-primary)';
         return (
           <motion.button key={tab.id} type="button" onClick={() => handleTabPress(tab.id)} whileTap={{ scale: 0.92 }}
             aria-current={isActive ? 'page' : undefined}

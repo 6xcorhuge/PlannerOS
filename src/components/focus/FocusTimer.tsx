@@ -2,7 +2,7 @@
 // respiration de 5 s, décompte, puis dépassement.
 // Le temps est calculé à partir de l'heure réelle (pas d'un compteur) : il reste
 // exact même si le téléphone se verrouille ou si l'app passe en arrière-plan.
-import { onColor } from '@/lib/contrast';
+import { onColor, ink } from '@/lib/contrast';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { X, Play, Pause, Check, ListOrdered, PartyPopper } from 'lucide-react';
@@ -288,7 +288,7 @@ export function FocusTimer() {
           style={{ backgroundColor: `${task.color}25` }}
         >
           <DynamicIcon name={task.icon} size={16} color={task.color} />
-          <span className="text-xs font-semibold" style={{ color: task.color }}>
+          <span className="text-xs font-semibold" style={{ color: ink(task.color) }}>
             Mode Focus · {phase === 'choose' ? `${task.durationMinutes} min prévues` : `${plannedMinutes} min${mode === 'remaining' ? ` · fin ${minutesToTime(timeToMinutes(task.startTime!) + task.durationMinutes)}` : ''}`}
           </span>
         </div>
@@ -414,7 +414,7 @@ export function FocusTimer() {
                   <span className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-white">{opt.title}</span>
                     {usual && (
-                      <span className="text-[11px] font-semibold uppercase" style={{ color: task.color }}>Habituel</span>
+                      <span className="text-[11px] font-semibold uppercase" style={{ color: ink(task.color) }}>Habituel</span>
                     )}
                   </span>
                   <span className="mt-0.5 block text-xs" style={{ color: '#8E8E93' }}>{opt.sub}</span>

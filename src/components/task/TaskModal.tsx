@@ -1,6 +1,6 @@
 // Modale de création/édition de tâches (bottom sheet 2 étapes, fidèle aux captures Structured)
 import { EnergyIcon } from '@/components/common/EnergyIcon';
-import { onColor } from '@/lib/contrast';
+import { onColor, ink } from '@/lib/contrast';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -778,7 +778,7 @@ export function TaskModal() {
                             <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
                               Durée
                             </h4>
-                            <span className="text-xs font-semibold" style={{ color: taskDraft.color }}>
+                            <span className="text-xs font-semibold" style={{ color: ink(taskDraft.color) }}>
                               {formatDuration(taskDraft.durationMinutes)}
                             </span>
                           </div>
@@ -818,7 +818,7 @@ export function TaskModal() {
                               style={{ backgroundColor: `${taskDraft.color}18`, color: 'var(--text-primary)' }}
                             >
                               ⏱️ En mode Focus, tes tâches prennent en moyenne <strong>{formatRatio(estimation.ratio)}</strong> du
-                              temps prévu. Prévoir plutôt <strong style={{ color: taskDraft.color }}>{formatDuration(suggestedDuration)}</strong> ?
+                              temps prévu. Prévoir plutôt <strong style={{ color: ink(taskDraft.color) }}>{formatDuration(suggestedDuration)}</strong> ?
                             </button>
                           )}
                         </div>
@@ -966,7 +966,7 @@ export function TaskModal() {
                                 color: taskDraft.energyLevel === opt.value ? onColor(taskDraft.color) : 'var(--text-primary)',
                               }}
                             >
-                              <EnergyIcon level={opt.value} size={13} />
+                              <EnergyIcon level={opt.value} size={13} mono={taskDraft.energyLevel === opt.value} />
                               <span className="text-sm font-medium">
                                 {opt.label}
                               </span>
@@ -1050,6 +1050,7 @@ export function TaskModal() {
                         <button
                           type="button"
                           onClick={handleAddSubtask}
+                          aria-label="Ajouter l’étape"
                           className="flex h-11 w-11 items-center justify-center rounded-xl"
                           style={{ backgroundColor: 'var(--bg-secondary)' }}
                         >

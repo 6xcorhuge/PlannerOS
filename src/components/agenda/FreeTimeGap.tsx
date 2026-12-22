@@ -52,7 +52,7 @@ export function FreeTimeGap({ slot, density, current = false }: FreeTimeGapProps
         <button
           type="button"
           onClick={handleAddTask}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg py-1.5 pl-1 text-xs"
+          className="tap44 flex min-w-0 flex-1 items-center gap-1.5 rounded-lg py-1.5 pl-1 text-xs"
           aria-label={`Ajouter une tâche dans ce créneau de ${durationLabel}`}
         >
           <Clock size={12} style={{ color: 'var(--text-secondary)' }} />

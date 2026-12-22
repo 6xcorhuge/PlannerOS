@@ -91,7 +91,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
         <div className="flex justify-center pb-3">
           {pages.map((_, i) => (
             // Zone tactile 44 px autour du point (le point garde sa taille)
-            <button key={i} type="button" aria-label={`Page ${i + 1}`} aria-current={page === i || undefined} onClick={() => setPage(i)} className="-my-3 flex h-11 w-7 items-center justify-center">
+            <button key={i} type="button" aria-label={`Page ${i + 1}`} aria-current={page === i || undefined} onClick={() => setPage(i)} className="-my-[18px] flex h-11 w-7 items-center justify-center">
               <span className="h-2 rounded-full transition-all" style={{ width: page === i ? 18 : 8, backgroundColor: page === i ? accent : 'var(--text-secondary)', opacity: page === i ? 1 : 0.35 }} />
             </button>
           ))}

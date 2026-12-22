@@ -37,7 +37,7 @@ html[data-theme="light"] {
   --text-primary: #000000;
   --text-secondary: #636366;
   --nav-pill-bg: rgba(255, 255, 255, 0.88);
-  --success-ink: #248A3D; --warning-ink: #B25000; --danger-ink: #D70015;
+  --success-ink: #1F7A35; --warning-ink: #8F4000; --danger-ink: #C00012;
 }
 
 html[data-font="opendyslexic"] {

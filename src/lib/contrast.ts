@@ -25,3 +25,10 @@ export function inkOn(color: string, bg: string, min = 4.5): string {
   for (let t = 0.05; t <= 1; t += 0.05) { const c = mix(color, toward, t); if (contrast(c, bg) >= min) return c; }
   return luminance(bg) > 0.5 ? '#000000' : '#FFFFFF';
 }
+
+/** Couleur d'une tâche ou catégorie écrite en texte sur le fond de l'app (thème courant) */
+export function ink(color: string): string {
+  if (!/^#[0-9a-f]{6}/i.test(color)) return color;
+  const light = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light';
+  return inkOn(color, light ? '#D8D8DC' : '#3A3A3C');
+}

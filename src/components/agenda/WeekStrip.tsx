@@ -113,7 +113,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
               type="button"
               whileTap={{ scale: 0.9 }}
               onClick={() => handleDayPress(day)}
-              className="flex flex-col items-center gap-1 py-1 min-w-[40px] min-h-[44px]"
+              className="tap44 flex flex-col items-center gap-1 py-1 min-w-[40px] min-h-[44px]"
             >
               {/* Jour abrégé (lun., mar., etc.) */}
               <span
@@ -134,9 +134,9 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
                   className="text-[15px] font-bold leading-none"
                   style={{
                     color: filled
-                      ? (sport?.extra[dateStr] && state === 'done' ? '#1C1C1E' : '#FFFFFF')
+                      ? (sport?.extra[dateStr] && state === 'done' ? '#1C1C1E' : 'var(--on-accent)')
                       : isTodayDay
-                      ? settings.accentColor
+                      ? 'var(--accent-ink)'
                       : 'var(--text-primary)',
                   }}
                 >

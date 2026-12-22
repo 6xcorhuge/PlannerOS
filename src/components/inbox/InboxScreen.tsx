@@ -494,7 +494,7 @@ function ListCard({ task, today, accent, onOpen, onPlay, onSchedule, onComplete 
           <Check size={20} color={onColor(task.color)} strokeWidth={3} />
         </button>
       )}
-      <button type="button" onClick={e => { e.stopPropagation(); onOpen(); }} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Ouvrir ${task.title}`}>
+      <button type="button" onClick={e => { e.stopPropagation(); onOpen(); }} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Ouvrir ${task.title}`}>
         {!full && <span className="relative flex h-11 w-11 flex-shrink-0 items-center justify-center">
           <svg viewBox="0 0 44 44" className="absolute inset-0 h-11 w-11 -rotate-90" aria-hidden>
             <circle cx="22" cy="22" r={r} fill="none" stroke="var(--bg-secondary)" strokeWidth="4" />

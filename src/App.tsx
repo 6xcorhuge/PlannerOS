@@ -174,7 +174,7 @@ export function App() {
       document.documentElement.style.setProperty('--accent-color', settings.accentColor);
       // Lisibilité de l'accent (audit) : texte posé dessus (blanc ou noir) et version « encre » pour écrire avec
       document.documentElement.style.setProperty('--on-accent', onColor(settings.accentColor));
-      document.documentElement.style.setProperty('--accent-ink', inkOn(settings.accentColor, resolved === 'light' ? '#F2F2F7' : '#2C2C2E'));
+      document.documentElement.style.setProperty('--accent-ink', inkOn(settings.accentColor, resolved === 'light' ? '#D8D8DC' : '#3A3A3C'));
     };
 
     applyTheme();
