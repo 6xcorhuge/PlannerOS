@@ -369,7 +369,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
 
       {/* Deux volets : gestion à gauche, minuteur à droite (iPhone : minuteur d'abord) */}
       {current && (
-        <div className="grid gap-3 @[40rem]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @[40rem]:items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 @[40rem]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @[40rem]:items-start">
           {/* Minuteur */}
           <div className={`${card} @[40rem]:order-2`} style={{ backgroundColor: 'var(--bg-card)' }} aria-label="Minuteur">
             <div className="flex items-center justify-between gap-2">
