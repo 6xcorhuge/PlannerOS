@@ -1,7 +1,6 @@
 // Niveau d'énergie en icônes (remplace les emoji 🔥 / ⚡ — audit ui-ux-pro-max : pas d'emoji comme icône)
 import { Flame, Minus, Zap } from 'lucide-react';
 
-export const ENERGY_NAMES: Record<number, string> = { [-1]: 'Recharge', 0: 'Neutre', 1: 'Faible', 2: 'Modéré', 3: 'Élevé' };
 
 /** mono : couleur du texte (ex. sur un bouton sélectionné coloré) */
 export function EnergyIcon({ level, size = 12, mono = false }: { level: number; size?: number; mono?: boolean }) {

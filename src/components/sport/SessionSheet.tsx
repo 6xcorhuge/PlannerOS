@@ -260,7 +260,7 @@ function paceOf(sec: number, meters: number) {
 }
 
 /** Activité Garmin (course, vélo…) : résumé, cardio, effort, foulée, énergie */
-function GarminDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
+function GarminDetail({ w, accent: _accent }: { w: HevyWorkout; accent: string }) {
   const g = w.garmin!;
   const km = (g.distance ?? 0) / 1000;
   const isRun = /run|walk|hik|trail/.test(g.type);
@@ -312,7 +312,7 @@ function SessionPhoto({ url }: { url: string }) {
 }
 
 /** Activité ajoutée à la main : résumé, note, et bouton pour la modifier */
-function ManualDetail({ w, accent, onClose }: { w: HevyWorkout; accent: string; onClose: () => void }) {
+function ManualDetail({ w, accent: _accent, onClose }: { w: HevyWorkout; accent: string; onClose: () => void }) {
   const openForm = useSportStore(s => s.openActivityForm);
   const g = w.garmin;
   const km = (g?.distance ?? 0) / 1000;

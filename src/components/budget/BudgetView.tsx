@@ -195,7 +195,7 @@ function Carousel({ index, onChange, children }: { index: number; onChange: (i: 
 }
 
 /** Mois passé sans budget : le réel du mois, et un lien pour créer un budget */
-function PastMonth({ list, month, onPlan, accent }: { list: Data['list']; month: string; onPlan: () => void; accent: string }) {
+function PastMonth({ list, month, onPlan, accent: _accent }: { list: Data['list']; month: string; onPlan: () => void; accent: string }) {
   const out = list.filter(m => m.type === 'expense').reduce((a, m) => a + m.amount, 0);
   const inn = list.filter(m => m.type === 'income').reduce((a, m) => a + m.amount, 0);
   return (

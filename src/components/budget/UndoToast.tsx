@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useUndo } from '@/budget/useUndo';
 import { useHaptics } from '@/hooks/useHaptics';
 
-export function UndoToast({ accent }: { accent: string }) {
+export function UndoToast({ accent: _accent }: { accent: string }) {
   const { item, clear } = useUndo();
   const { vibrateLight } = useHaptics();
   useEffect(() => {

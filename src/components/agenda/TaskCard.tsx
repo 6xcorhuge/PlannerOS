@@ -1,5 +1,6 @@
 // Carte de tâche interactive dans la timeline (drag vertical + complétion + détail)
-import { EnergyIcon, ENERGY_NAMES } from '@/components/common/EnergyIcon';
+import { EnergyIcon } from '@/components/common/EnergyIcon';
+import { ENERGY_NAMES } from '@/lib/energy';
 import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useCallback, useMemo, useContext, memo } from 'react';
@@ -155,7 +156,6 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
   // Minimaliste : une ligne par tâche (heure · titre · case).
   // Tâche en cours : la ligne grandit, l'heure de début passe à la couleur de l'app (pas de barre d'heure)
   if (density === 'minimal') {
-    const accent = settings.accentColor;
     const endLabel = task.startTime ? minutesToTime(timeToMinutes(task.startTime) + task.durationMinutes) : '';
     return (
       <motion.div

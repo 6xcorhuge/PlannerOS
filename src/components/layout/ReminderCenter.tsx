@@ -208,7 +208,7 @@ export function ReminderCenter() {
 }
 
 function ToastButton({
-  children, onClick, accent, primary = false,
+  children, onClick, accent: _accent, primary = false,
 }: { children: React.ReactNode; onClick: () => void; accent: string; primary?: boolean }) {
   return (
     <button

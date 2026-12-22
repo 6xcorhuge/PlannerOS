@@ -1,7 +1,6 @@
 // Liste des tutos vidéo, groupés par thème ; un tap ouvre la vidéo dans une feuille.
 import { useState } from 'react';
 import { CirclePlay, Clock } from 'lucide-react';
-import { useAppStore } from '@/store/useAppStore';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 import { TUTOS, tutoVideo, type Tuto } from '@/lib/tutos';
 
@@ -10,7 +9,6 @@ export { TUTOS };
 const GROUPS: Tuto['group'][] = ['Agenda', 'Boîte', 'Sport', 'Budget', 'Connexions'];
 
 export function TutoLibrary() {
-  const accent = useAppStore(s => s.settings.accentColor);
   const [open, setOpen] = useState<Tuto | null>(null);
   const video = open ? tutoVideo(open.slug) : null;
 
