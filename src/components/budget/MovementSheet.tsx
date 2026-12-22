@@ -169,9 +169,9 @@ export function MovementSheet() {
 
           {/* Catégorie */}
           {t !== 'transfer' ? (
-            <div>
+            <div className="@container">
               <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>Catégorie</p>
-              <div className="grid grid-cols-4 gap-x-2 gap-y-3 min-[700px]:grid-cols-6">
+              <div className="grid grid-cols-4 gap-x-2 gap-y-3 @[34rem]:grid-cols-6">
                 {categories.filter(c => c.kind === (t === 'income' ? 'income' : 'expense')).map(c => {
                   const Icon = iconFor(c.icon);
                   const active = c.id === categoryId;

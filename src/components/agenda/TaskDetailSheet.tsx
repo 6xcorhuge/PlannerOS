@@ -292,7 +292,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.7 }}
             onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) onClose(); }}
-            className="fixed bottom-0 left-0 right-0 z-50 flex flex-col overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-md"
+            className="fixed bottom-0 left-0 right-0 z-50 flex flex-col overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-[var(--sheet-w)]"
             style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE }}
           >
             {/* En-tête coloré : on le tire vers le bas pour fermer */}

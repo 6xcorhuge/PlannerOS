@@ -51,7 +51,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
   };
 
   return (
-    <div className="space-y-5 px-4 pb-32 pt-2">
+    <div className="space-y-5 px-4 pb-32 pt-2 rail:pb-8">
       <div className="relative overflow-hidden rounded-3xl p-5 text-white" style={{ background: `linear-gradient(135deg, ${accent}, ${accent}B3)` }}>
         <div className="flex items-center justify-between">
           <button type="button" onClick={() => { vibrateLight(); toggleHide(); }} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20" aria-label={hide ? 'Afficher les montants' : 'Masquer les montants'}>
@@ -75,13 +75,15 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
         </div>
       </div>
 
+      {/* iPad en paysage : les groupes de comptes deux par ligne */}
+      <div className="space-y-5 wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-4 wide:gap-y-5 wide:space-y-0">
       {KIND_ORDER.map(kind => {
         const list = visible.filter(a => a.kind === kind);
         if (!list.length) return null;
         const sum = list.reduce((s, a) => s + ledger.balance(a.id), 0);
         const open = !folded.includes(kind);
         return (
-          <section key={kind}>
+          <section key={kind} className="@container">
             <button type="button" onClick={() => fold(kind)} className="mb-2 flex w-full items-center justify-between px-1">
               <span className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>{KIND_GROUP[kind]}</span>
               <span className="flex items-center gap-1.5 text-[16px] font-semibold tabular-nums" style={{ color: sum < 0 ? '#FF453A' : 'var(--text-secondary)' }}>
@@ -89,7 +91,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
               </span>
             </button>
             {open && (
-              <div className="grid grid-cols-2 gap-3 min-[700px]:grid-cols-3 min-[1100px]:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 @[30rem]:grid-cols-3 @[44rem]:grid-cols-4">
                 {list.map(a => {
                   const b = ledger.balance(a.id);
                   const up = upcomingOf(a);
@@ -117,6 +119,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
           </section>
         );
       })}
+      </div>
 
       {accounts.some(a => a.hidden) && (
         <section>

@@ -35,7 +35,7 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
   const acc = (m: Movement) => accounts.find(a => a.id === accountOf(m, accounts));
 
   return (
-    <div className="space-y-4 px-4 pb-32 pt-2">
+    <div className="space-y-4 px-4 pb-32 pt-2 rail:pb-8">
       <div className="flex items-center justify-between gap-2">
         <Seg value={mode} options={[['list', 'Liste'], ['stats', 'Stats']]} onChange={v => { vibrateLight(); setMode(v); }} />
         {mode === 'list' && (
@@ -47,8 +47,9 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
       </div>
 
       {mode === 'list' ? (
-        <>
-          <div className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-card)' }}>
+        // iPad en paysage : calendrier et totaux à gauche (restent visibles), opérations à droite
+        <div className="space-y-4 wide:grid wide:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] wide:items-start wide:gap-4 wide:space-y-0">
+          <div className="rounded-2xl p-3 wide:sticky wide:top-2" style={{ backgroundColor: 'var(--bg-card)' }}>
             {calOpen && <MonthCalendar month={month} list={list} focus={focusDay} onPick={d => {
               vibrateLight(); setFocusDay(d);
               document.querySelector(`[data-day="${d}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -69,6 +70,7 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
               </div>
             </div>
           </div>
+          <div className="space-y-4">
           {days.length === 0 && <p className="py-8 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Aucune transaction ce mois-ci.</p>}
           {days.map(([d, ms]) => (
             <DayGroup key={d} day={d} ms={ms}>
@@ -76,7 +78,8 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
                 route={m.type === 'transfer' && m.adjustDelta == null ? `${acc(m)?.name ?? '?'} → ${accounts.find(a => a.id === m.toAccountId)?.name ?? '?'}` : undefined} />)}
             </DayGroup>
           ))}
-        </>
+          </div>
+        </div>
       ) : (
         <Stats data={data} month={month} accent={accent} />
       )}
@@ -168,11 +171,12 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
   }, [list, today]);
 
   return (
-    <div className="space-y-4">
-      <Seg value={kind} options={[['expense', 'Sorties'], ['income', 'Recettes']]} onChange={v => { setKind(v); setTrendCat('all'); }} />
+    // iPad en paysage : tendance sur toute la largeur, puis les anneaux deux par ligne
+    <div className="space-y-4 wide:grid wide:grid-cols-2 wide:items-start wide:gap-4 wide:space-y-0">
+      <div className="wide:col-span-2"><Seg value={kind} options={[['expense', 'Sorties'], ['income', 'Recettes']]} onChange={v => { setKind(v); setTrendCat('all'); }} /></div>
 
       {/* Tendance : combien, quel jour */}
-      <div className="rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-card)' }}>
+      <div className="rounded-2xl p-4 wide:col-span-2" style={{ backgroundColor: 'var(--bg-card)' }}>
         <div className="relative mb-2 flex items-center justify-between">
           <h3 className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Tendance</h3>
           <button type="button" onClick={() => setPickOpen(o => !o)} className="flex items-center gap-1 rounded-full px-3 py-1 text-[14px] font-semibold"

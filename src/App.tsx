@@ -34,7 +34,7 @@ const MovementSheet = lazyWithReload(() => import('@/components/budget/MovementS
 const AIScreen = lazyWithReload(() => import('@/components/ai/AIScreen'), m => m.AIScreen);
 const SettingsScreen = lazyWithReload(() => import('@/components/settings/SettingsScreen'), m => m.SettingsScreen);
 const RescheduleScreen = lazyWithReload(() => import('@/components/reschedule/RescheduleScreen'), m => m.RescheduleScreen);
-import { BottomNav } from '@/components/layout/BottomNav';
+import { BottomNav, SideRail } from '@/components/layout/BottomNav';
 import { TaskModal } from '@/components/task/TaskModal';
 import { FocusTimer } from '@/components/focus/FocusTimer';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
@@ -191,7 +191,7 @@ export function App() {
 
   return (
     <div
-      className="fixed top-0 left-0 right-0 w-full mx-auto max-w-md overflow-hidden flex flex-col"
+      className="fixed top-0 left-0 right-0 w-full mx-auto max-w-md overflow-hidden flex flex-col rail:left-[88px] rail:w-auto"
       style={{ backgroundColor: 'var(--bg-app)', height: '100%' }}
     >
       <main className="flex-1 h-full overflow-hidden">
@@ -207,6 +207,7 @@ export function App() {
 
       {/* Barre de navigation flottante + FAB */}
       <BottomNav />
+      <SideRail />
       <AIBubble />
       <Suspense fallback={null}>{activeTab === 'budget' && <MovementSheet />}</Suspense>
 

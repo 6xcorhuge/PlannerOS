@@ -82,7 +82,9 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
   ];
 
   return (
-    <div className="space-y-4 px-4 pb-32 pt-2">
+    // iPad en paysage : deux volets (jauges et budget à gauche, catégories à droite)
+    <div className="space-y-4 px-4 pb-32 pt-2 rail:pb-8 wide:grid wide:grid-cols-2 wide:items-start wide:gap-4 wide:space-y-0">
+      <div className="space-y-4">
       <div className="rounded-2xl pt-2" style={{ backgroundColor: 'var(--bg-card)' }}>
         <Carousel index={page} onChange={i => { vibrateLight(); setPage(i); }}>{pages}</Carousel>
         <div className="flex justify-center gap-2 pb-3">
@@ -145,6 +147,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
         </div>
       )}
 
+      </div>
       <CategoryBoard data={data} month={month} accent={accent} />
       {!res && list.length === 0 && (
         <p className="py-6 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>Touche + pour noter une dépense.</p>
@@ -277,7 +280,7 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
 
   if (!tiles.some(t => t.active) && !editing) return null;
   return (
-    <div className="rounded-2xl p-2" style={{ backgroundColor: 'var(--bg-card)' }}>
+    <div className="@container rounded-2xl p-2" style={{ backgroundColor: 'var(--bg-card)' }}>
       <div className="flex items-center justify-between px-1.5 pb-1.5 pt-0.5">
         <span className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{editing ? 'Réorganiser' : 'Catégories'}</span>
         {editing ? (
@@ -289,7 +292,7 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
           </span>
         )}
       </div>
-      <div className="grid grid-cols-3 gap-1.5 min-[700px]:grid-cols-4 min-[1100px]:grid-cols-5">
+      <div className="grid grid-cols-3 gap-1.5 @[34rem]:grid-cols-4 @[44rem]:grid-cols-5">
         {visible.map((t, i) => (
           <Tile key={t.c.id} t={t} editing={!!editing} first={i === 0} last={i === visible.length - 1}
             onMove={d => move(t.c.id, d)}
