@@ -751,9 +751,10 @@ export function AgendaScreen() {
       )}
       {/* Feuille des tâches : sa poignée se glisse (bas = calendrier, haut = vue classique) */}
       <div ref={sheetRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-[28px] will-change-transform" style={{ backgroundColor: 'var(--bg-card)' }}>
+      {/* Poignée par-dessus la liste, en fondu : les tâches défilent derrière */}
       <div
-        className="flex flex-shrink-0 flex-col items-center gap-1.5 pt-2.5 pb-1"
-        style={{ touchAction: 'none', cursor: rail ? undefined : 'grab' }}
+        className="absolute inset-x-0 top-0 z-10 flex flex-col items-center gap-1.5 pt-2.5 pb-4"
+        style={{ touchAction: 'none', cursor: rail ? undefined : 'grab', background: 'linear-gradient(var(--bg-card) 0%, var(--bg-card) 45%, transparent)' }}
         onPointerDown={onHandleDown}
         onPointerMove={onHandleMove}
         onPointerUp={onHandleUp}
@@ -763,8 +764,8 @@ export function AgendaScreen() {
       >
         <div className="h-1 w-10 rounded-full opacity-30" style={{ backgroundColor: 'var(--text-secondary)' }} />
         {calView && (
-          <span className="pb-1 text-[14px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>
-            {format(parseISO(selectedDate), 'EEEE d MMMM', { locale })} · {dayTasks.length} tâche{dayTasks.length > 1 ? 's' : ''}
+          <span className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+            {dayTasks.length ? `${dayTasks.length} tâche${dayTasks.length > 1 ? 's' : ''}` : 'Aucune tâche'}
           </span>
         )}
       </div>
@@ -772,7 +773,7 @@ export function AgendaScreen() {
       <div
         ref={timelineRef}
         className="min-h-0 flex-1 overflow-y-auto scroll-touch pb-32 relative"
-        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none', paddingBottom: phoneOpen ? calTarget + 128 : undefined }}
+        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none', paddingBottom: phoneOpen ? calTarget + 128 : undefined, paddingTop: calView ? 44 : 20 }}
       >
         <FreezeLayout.Provider value={freeze}>
 
