@@ -292,7 +292,7 @@ async function fetchHealth(acct: GarminAccount, known: Record<string, HealthDay>
         .slice(0, 10)
       : Array.from({ length: 7 }, (_, i) => day(new Date(Date.now() - i * DAY_MS)))
         .filter(d => d === today || (['restingHr'] as const).some(f => !has(d, f)));
-    let found = 0; let error = '';
+    let found = 0; let error = ''; let times = 0; let staged = 0; let keys = '';
     // Plusieurs routes possibles : on teste sur le premier jour, puis on garde celle qui a répondu
     let pick = src.alt ? (sleepPath ?? -1) : 0;
     if (pick < 0 && missing.length) {
@@ -313,21 +313,30 @@ async function fetchHealth(acct: GarminAccount, known: Record<string, HealthDay>
         const json = await garmin<unknown>(acct, pathOf(d));
         for (const [field, names] of Object.entries(src.fields) as [NumKey, string[]][]) {
           const v = findNum(json, names);
-          if (v !== null && v > 0) { (days[d] ??= {})[field] = v; found++; }
+          if (v !== null && v > 0) { (days[d] ??= {})[field] = v; found++; if (field === 'sleepStart') times++; }
+        }
+        // Diagnostic : noms des champs de la nuit (jamais les valeurs)
+        if (src.alt && !keys && json && typeof json === 'object') {
+          const o = json as Record<string, unknown>;
+          const dto = o.dailySleepDTO && typeof o.dailySleepDTO === 'object' ? o.dailySleepDTO as Record<string, unknown> : null;
+          keys = `${Object.keys(o).slice(0, 12).join(', ')}${dto ? ` · DTO : ${Object.keys(dto).filter(x => /time|start|end|stamp/i.test(x)).slice(0, 10).join(', ') || 'aucun champ d\'heure'}` : ''}`;
         }
         if (src.stages) {
           const st = parseStages(json);
           if (st) {
             const rec = (days[d] ??= {});
-            rec.stages = st;
+            rec.stages = st; staged++;
             // Pas d'heure de coucher / lever dans la réponse : début et fin des phases
-            if (rec.sleepStart === undefined && known[d]?.sleepStart === undefined) rec.sleepStart = st[0][0];
+            if (rec.sleepStart === undefined && known[d]?.sleepStart === undefined) { rec.sleepStart = st[0][0]; times++; }
             if (rec.sleepEnd === undefined && known[d]?.sleepEnd === undefined) rec.sleepEnd = st[st.length - 1][1];
           }
         }
       } catch (e) { error = e instanceof Error ? e.message : 'erreur'; }
     }));
-    if (missing.length) report[name] = found ? `ok (${found})` : error || 'aucune donnée reconnue';
+    if (missing.length) {
+      report[name] = found ? `ok (${found})` : error || 'aucune donnée reconnue';
+      if (src.alt) report[name] += ` · horaires ${times}/${missing.length} nuits · phases ${staged}/${missing.length}${times ? '' : ` · reçu : ${keys || 'rien'}`}`;
+    }
     // La route retenue ne marche plus : on en cherchera une autre à la prochaine actualisation
     if (src.alt && !found && error) sleepPath = undefined;
   }
@@ -368,7 +377,8 @@ export async function garminDisconnect(space: string) {
 }
 
 /** Nouvelles activités depuis la dernière fois (on relit 3 jours pour attraper les modifications) */
-export async function garminPull(space: string) {
+/** force : Actualiser à la main relit aussi la santé (au plus une fois par minute) */
+export async function garminPull(space: string, force = false) {
   const store = getStore();
   let acct = await store.kvGet<GarminAccount>(k.account(space));
   if (!acct) return { connected: false, changed: 0, healthAt: null };
@@ -379,7 +389,8 @@ export async function garminPull(space: string) {
   const { out, watch } = await fetchActivities(acct, from);
   await store.hashSet(k.workouts(space), out);
   await store.hashSet(k.watch(space), watch);
-  acct = await refreshHealth(space, acct, full).catch(() => acct!);
+  const now = force && (!acct.healthAt || Date.now() - acct.healthAt > 60_000);
+  acct = await refreshHealth(space, acct, full || now).catch(() => acct!);
   await store.kvSet(k.account(space), { ...acct, since: startedAt, schema: SCHEMA });
   return { connected: true, changed: Object.keys(out).length, healthAt: acct.healthAt ?? null };
 }

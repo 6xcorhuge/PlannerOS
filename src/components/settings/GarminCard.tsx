@@ -60,7 +60,7 @@ export function GarminCard({ onStatus }: { onStatus: (msg: string) => void }) {
             {count} activité{count > 1 ? 's' : ''} · {watchCount} séance{watchCount > 1 ? 's' : ''} de renfo enregistrée{watchCount > 1 ? 's' : ''} par la montre
           </p>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={busy || syncing} onClick={() => void pull(code).then(() => onStatus('Garmin est à jour.'))}
+            <button type="button" disabled={busy || syncing} onClick={() => void pull(code, true).then(() => onStatus('Garmin est à jour.'))}
               className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-60"
               style={{ backgroundColor: settings.accentColor }}>
               <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} /> Actualiser
