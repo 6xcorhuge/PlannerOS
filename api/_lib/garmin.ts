@@ -6,7 +6,7 @@ import type { HevyWorkout } from './hevy.js';
 const BASE = process.env.GARMIN_API_BASE ?? 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 
-interface GarminAccount { apiKey: string; token: string | null; tokenExp: number; since: string; connectedAt: number; healthAt?: number; schema?: number; /** Jour le plus ancien déjà lu pour la santé (remontée progressive) */ healthBack?: string; /** Nom Garmin (pour le détail des nuits) */ displayName?: string; /** Chemin du détail des nuits qui a marché */ sleepRoute?: number }
+interface GarminAccount { apiKey: string; token: string | null; tokenExp: number; since: string; connectedAt: number; healthAt?: number; schema?: number; /** Jour le plus ancien déjà lu pour la santé (remontée progressive) */ healthBack?: string; /** Nom Garmin (pour le détail des nuits) */ displayName?: string; /** Chemin du détail des nuits qui a marché */ sleepRoute?: number; /** Version de la lecture santé : une version plus récente relit tout de suite */ healthSchema?: number }
 /** Version du format des activités : une version plus récente relit toute l'année */
 const SCHEMA = 2;
 
@@ -18,6 +18,8 @@ const k = {
   report: (space: string) => `planneros:garmin:r:${space}`,
 };
 const HEALTH_EVERY_MS = 60 * 60_000;
+/** 2 : heures de coucher / lever au format de l'API personnelle (texte GMT) */
+const HEALTH_SCHEMA = 2;
 
 export class GarminError extends Error {
   constructor(message: string, public status = 502) { super(message); }
@@ -270,6 +272,12 @@ async function fetchHealth(acct: GarminAccount, known: Record<string, HealthDay>
       // Pour le diagnostic : noms des champs reçus (jamais les valeurs)
       const sample = Object.values(grouped)[0]?.[0];
       report[name] = found ? `ok (${found})` : `aucune donnée reconnue${sample ? ` · champs : ${Object.keys(sample).slice(0, 25).join(', ')}` : ''}`;
+      // Sommeil : combien de nuits ont leurs heures (sinon, le format reçu pour l'heure de coucher)
+      if ('sleepStart' in src.fields) {
+        const n = Object.keys(grouped).filter(d => days[d]?.sleepStart !== undefined).length;
+        const raw = sample ? (sample as Record<string, unknown>).sleepStartTimestampGMT : undefined;
+        report[name] += ` · horaires ${n}/${Object.keys(grouped).length} nuits${n ? '' : ` · heure reçue : ${raw === undefined ? 'absente' : typeof raw}`}`;
+      }
     } catch (e) {
       report[name] = e instanceof Error ? e.message : 'erreur';
     }
@@ -362,7 +370,7 @@ async function refreshHealth(space: string, acct: GarminAccount, force = false) 
   for (const [d, v] of Object.entries(days)) merged[d] = { ...known[d], ...v };
   if (Object.keys(merged).length) await store.hashSet(k.health(space), merged);
   await store.kvSet(k.report(space), report);
-  return { ...acct, healthAt: Date.now(), healthBack: oldest, displayName: who, sleepRoute: sleepPath };
+  return { ...acct, healthAt: Date.now(), healthBack: oldest, displayName: who, sleepRoute: sleepPath, healthSchema: HEALTH_SCHEMA };
 }
 
 export async function garminConnect(space: string, apiKey: string) {
@@ -399,7 +407,9 @@ export async function garminPull(space: string, force = false) {
   await store.hashSet(k.workouts(space), out);
   await store.hashSet(k.watch(space), watch);
   const now = force && (!acct.healthAt || Date.now() - acct.healthAt > 60_000);
-  acct = await refreshHealth(space, acct, full || now).catch(() => acct!);
+  // Nouvelle façon de lire la santé : relecture immédiate, sans attendre l'heure ni le bouton (l'appli peut être en cache)
+  const upgrade = (acct.healthSchema ?? 1) < HEALTH_SCHEMA;
+  acct = await refreshHealth(space, acct, full || now || upgrade).catch(() => acct!);
   await store.kvSet(k.account(space), { ...acct, since: startedAt, schema: SCHEMA });
   return { connected: true, changed: Object.keys(out).length, healthAt: acct.healthAt ?? null };
 }
