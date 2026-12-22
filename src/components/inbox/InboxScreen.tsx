@@ -284,8 +284,9 @@ export function InboxScreen() {
         {selecting && <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>{selected.size} sélectionnée{selected.size > 1 ? 's' : ''}</p>}
       </div>
 
-      <div className="min-h-0 flex-1 px-4 wide:grid wide:grid-cols-2 wide:gap-6">
-        <div className="h-full overflow-y-auto scroll-touch pb-32 rail:pb-10">
+      <div className="min-h-0 flex-1 wide:grid wide:grid-cols-2 wide:gap-2 wide:px-2">
+        {/* Chaque colonne défile seule, jamais sur le côté (les pastilles débordent exprès jusqu'au bord) */}
+        <div className="h-full overflow-y-auto overflow-x-hidden overscroll-x-none scroll-touch px-4 pb-32 rail:pb-10">
           {/* Champ de saisie : Entrée ouvre le formulaire, comme dans l'Agenda */}
           {!selecting && (
             <form onSubmit={e => { e.preventDefault(); handleAddTask(); }} className="mt-1 flex items-center gap-3 rounded-2xl px-3.5 py-2.5"
@@ -373,7 +374,7 @@ export function InboxScreen() {
 
         {/* iPad en paysage : la file toujours visible à droite */}
         {wide && (
-          <div className="h-full overflow-y-auto scroll-touch pb-10">
+          <div className="h-full overflow-y-auto overflow-x-hidden scroll-touch px-4 pb-10">
             <p className="mb-2 mt-1 px-1 text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>File</p>
             <QueuePanel />
           </div>

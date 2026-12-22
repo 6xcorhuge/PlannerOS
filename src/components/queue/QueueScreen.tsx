@@ -17,7 +17,7 @@ export function QueueScreen() {
             <button type="button" onClick={closeQueue} aria-label="Fermer la file" className="flex h-10 w-10 items-center justify-center rounded-full"
               style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}><X size={20} /></button>
           </div>
-          <div className="mx-auto w-full max-w-[var(--sheet-w)] flex-1 overflow-y-auto px-4 pb-32">
+          <div className="mx-auto w-full max-w-[var(--sheet-w)] flex-1 overflow-y-auto overflow-x-hidden px-4 pb-32">
             <QueuePanel onlyTaskId={onlyTaskId} />
           </div>
         </motion.div>
