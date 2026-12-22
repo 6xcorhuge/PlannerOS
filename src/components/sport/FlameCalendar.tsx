@@ -111,7 +111,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
         ].map(x => (
           <div key={x.l} className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <p className="text-[20px] font-bold tabular-nums" style={{ color: x.c }}>{x.v}</p>
-            <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{x.l}</p>
+            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{x.l}</p>
           </div>
         ))}
       </div>
@@ -232,7 +232,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
                 <p className="pb-1 pt-2 text-[17px] font-bold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>
                   {format(mo, 'MMMM yyyy', { locale: fr })}
                 </p>
-                <div className="mt-1 grid grid-cols-7 text-center text-[11px] font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
+                <div className="mt-1 grid grid-cols-7 text-center text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
           {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => <span key={i}>{d}</span>)}
         </div>
                 {renderWeeks(weeksOf(mo), mo)}
@@ -257,7 +257,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
           </button>
         </div>
 
-        <div className="mt-1 grid grid-cols-7 text-center text-[11px] font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
+        <div className="mt-1 grid grid-cols-7 text-center text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
           {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => <span key={i}>{d}</span>)}
         </div>
         {renderWeeks(weeks, month)}

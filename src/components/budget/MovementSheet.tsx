@@ -183,7 +183,7 @@ export function MovementSheet() {
                         style={{ backgroundColor: active ? c.color : `${c.color}26`, transform: active ? 'scale(1.08)' : 'none' }}>
                         <Icon size={22} color={active ? '#FFFFFF' : c.color} strokeWidth={2.2} />
                       </span>
-                      <span className="line-clamp-2 text-center text-[11px] leading-tight"
+                      <span className="line-clamp-2 text-center text-xs leading-tight"
                         style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: active ? 600 : 400 }}>{c.name}</span>
                     </button>
                   );

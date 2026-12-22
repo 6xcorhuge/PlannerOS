@@ -1,4 +1,5 @@
 // Carte de tâche interactive dans la timeline (drag vertical + complétion + détail)
+import { EnergyIcon, ENERGY_NAMES } from '@/components/common/EnergyIcon';
 import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useCallback, useMemo, useContext, memo } from 'react';
@@ -78,7 +79,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
   const cardHeight = heightFor(task.isAllDay || task.startTime === null ? 0 : task.durationMinutes, density);
   const startMin = task.startTime ? timeToMinutes(task.startTime) : null;
   // Passée ou faite : en retrait (mais la bulle reste opaque, pour cacher le rail)
-  const fade = isCompleted ? 0.58 : isPast ? 0.5 : 1;
+  const fade = isCompleted ? 0.58 : isPast ? 0.65 : 1;
   // Repères pour le rail de la timeline (heure actuelle)
   const tl = startMin === null || task.isAllDay ? {} : { 'data-tl-start': startMin, 'data-tl-end': startMin + task.durationMinutes };
   const showDuration = density !== 'minimal' && !task.isAllDay;
@@ -113,7 +114,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
         {...(startMin !== null ? { 'data-tl-start': startMin, 'data-tl-end': startMin, 'data-tl-kind': 'line' } : {})}
       >
         <div className="w-[38px] flex-shrink-0 text-right">
-          <span data-tl-label className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+          <span data-tl-label className="text-xs font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
             {task.startTime}
           </span>
         </div>
@@ -132,7 +133,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
             <p className="text-sm font-semibold truncate line-through" style={{ color: 'var(--text-secondary)' }}>
               {task.title}
             </p>
-            <p className="text-[11px] font-medium" style={{ color: '#10B981' }}>
+            <p className="text-xs font-medium" style={{ color: '#10B981' }}>
               {collapsedLabel ?? `Finie en avance · fin prévue ${doneEarlyPlannedEnd}`}
             </p>
           </div>
@@ -161,12 +162,12 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
         key="minimal" // élément distinct de la vue complète : sinon son décalage d'entrée (x) restait figé
         layout={!freeze}
         className={`flex items-center gap-3 px-3 select-none ${isCurrent ? 'py-1.5' : 'py-0.5'}`}
-        style={{ opacity: isCompleted ? 0.58 : isPast ? 0.5 : 1 }}
+        style={{ opacity: isCompleted ? 0.58 : isPast ? 0.65 : 1 }}
         onClick={() => onDetailOpen(task)}
         data-current={isCurrent ? '1' : undefined}
       >
         <div className="w-11 flex-shrink-0 text-right">
-          <span className={`tabular-nums ${isCurrent ? 'text-[13px] font-bold' : 'text-[11px] font-medium'}`}
+          <span className={`tabular-nums ${isCurrent ? 'text-[13px] font-bold' : 'text-xs font-medium'}`}
             style={{ color: isCurrent ? 'var(--accent-ink)' : 'var(--text-secondary)' }}>
             {task.startTime ?? (task.isAllDay ? 'Jour' : '')}
           </span>
@@ -192,7 +193,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
               {task.title}
             </span>
             {isCurrent && (
-              <span className="block text-[11px] font-semibold" style={{ color: 'var(--accent-ink)' }}>En cours · jusqu'à {endLabel}</span>
+              <span className="block text-xs font-semibold" style={{ color: 'var(--accent-ink)' }}>En cours · jusqu'à {endLabel}</span>
             )}
           </span>
           <button
@@ -228,7 +229,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
     >
       {/* Colonne horaire à gauche, alignée sur le centre de la bulle */}
       <div className="flex h-9 w-[38px] flex-shrink-0 items-center justify-end">
-        <span data-tl-label className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)', opacity: fade }}>
+        <span data-tl-label className="text-xs font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
           {task.startTime ?? (task.isAllDay ? 'Jour' : '')}
         </span>
       </div>
@@ -263,10 +264,10 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
               {task.fixedTime && <Lock size={11} style={{ color: 'var(--text-secondary)' }} aria-label="Horaire fixe" />}
               {isICS && <SourceBadge task={task} />}
               {trainToConfirm && (
-                <span className="rounded-full px-1.5 py-px text-[10px] font-bold" style={{ backgroundColor: '#FF9F0A26', color: '#FF9F0A' }}>TGV Max à confirmer</span>
+                <span className="rounded-full px-1.5 py-px text-[11px] font-bold" style={{ backgroundColor: '#FF9F0A26', color: '#FF9F0A' }}>TGV Max à confirmer</span>
               )}
               {showDuration && (
-                <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                   {/* Vue complète, tâche passée : « prévu — réel » (temps travaillé en mode Focus) */}
                   {realMinutes > 0 ? (
                     <>{formatDuration(task.durationMinutes)} — <span className="font-semibold" style={{ color: realColor }}>{formatDuration(realMinutes)}</span></>
@@ -274,15 +275,13 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
                 </span>
               )}
               {settings.energyMonitorEnabled && task.energyLevel > 0 && density === 'complete' && (
-                <span className="text-[10px]">
-                  {'🔥'.repeat(task.energyLevel)}
-                </span>
+                <span className="inline-flex" aria-label={`Énergie : ${ENERGY_NAMES[task.energyLevel]}`}><EnergyIcon level={task.energyLevel} size={11} /></span>
               )}
               {settings.energyMonitorEnabled && task.energyLevel === -1 && density === 'complete' && (
-                <span className="text-[10px]">⚡</span>
+                <span className="inline-flex" aria-label="Énergie : recharge"><EnergyIcon level={-1} size={11} /></span>
               )}
               {!!overlapMinutes && (
-                <span className="rounded-full px-1.5 py-px text-[10px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+                <span className="rounded-full px-1.5 py-px text-[11px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
                   chevauche {formatDuration(overlapMinutes)}
                 </span>
               )}
@@ -319,7 +318,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
                   }}
                 />
               </div>
-              <span className="text-[10px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+              <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                 {subtaskDoneCount(task, date)}/{task.subtasks.length}
               </span>
             </div>

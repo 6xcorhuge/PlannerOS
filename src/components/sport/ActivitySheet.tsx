@@ -230,7 +230,7 @@ export function ActivitySheet() {
               </div>
             ))}
             {[['Photothèque', ImagePlus, false], ['Prendre', Camera, true]].map(([l, Icon, cam]) => (
-              <label key={String(l)} className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold"
+              <label key={String(l)} className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold"
                 style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)', opacity: adding ? 0.5 : 1 }}>
                 {(() => { const I = Icon as typeof Camera; return <I size={20} color={accent} />; })()}
                 {String(l)}

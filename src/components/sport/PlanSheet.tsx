@@ -75,7 +75,7 @@ export function PlanSheet({ open, onClose }: { open: boolean; onClose: () => voi
                           className="flex flex-col items-center gap-1 rounded-xl py-2"
                           style={{ backgroundColor: plan.days[d] === t.id ? `${accent}33` : 'var(--bg-card)' }}>
                           <t.Icon size={20} color={plan.days[d] === t.id ? accent : 'var(--text-primary)'} />
-                          <span className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>{t.label}</span>
+                          <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{t.label}</span>
                         </button>
                       ))}
                     </div>

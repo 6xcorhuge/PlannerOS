@@ -151,7 +151,7 @@ export function TouchChart({ data, color, fmt, tickFmt, selected, onSelect, avg,
           const hidden = (n - 1 - i) % every !== 0 || (pillW > 0 && x > pillLeft - 10 && x < pillLeft + pillW + 10);
           if (hidden) return null;
           return (
-            <span key={d.key} className="absolute top-1.5 -translate-x-1/2 text-[10px] tabular-nums" style={{ left: x, color: 'var(--text-secondary)' }}>
+            <span key={d.key} className="absolute top-1.5 -translate-x-1/2 text-[11px] tabular-nums" style={{ left: x, color: 'var(--text-secondary)' }}>
               {d.axis}
             </span>
           );

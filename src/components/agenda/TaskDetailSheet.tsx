@@ -1,4 +1,5 @@
 // Fiche détaillée d'une tâche (bottom sheet avec ajustement rapide -15/+15m, Focus, sous-tâches)
+import { EnergyIcon } from '@/components/common/EnergyIcon';
 import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect } from 'react';
@@ -42,11 +43,11 @@ interface PendingAction {
 }
 
 const ENERGY_LABELS: Record<number, string> = {
-  [-1]: '⚡ Recharge (-1)',
-  0: '— Neutre (0)',
-  1: '🔥 Faible (1)',
-  2: '🔥🔥 Modéré (2)',
-  3: '🔥🔥🔥 Élevé (3)',
+  [-1]: 'Recharge (-1)',
+  0: 'Neutre (0)',
+  1: 'Faible (1)',
+  2: 'Modéré (2)',
+  3: 'Élevé (3)',
 };
 
 export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSheetProps) {
@@ -483,7 +484,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   <div className="flex items-center gap-3">
                     <Zap size={16} style={{ color: 'var(--text-secondary)' }} />
                     <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                      {ENERGY_LABELS[liveTask.energyLevel] ?? '—'}
+                      <span className="inline-flex items-center gap-1.5"><EnergyIcon level={liveTask.energyLevel} size={13} />{ENERGY_LABELS[liveTask.energyLevel] ?? '—'}</span>
                     </span>
                   </div>
                 )}

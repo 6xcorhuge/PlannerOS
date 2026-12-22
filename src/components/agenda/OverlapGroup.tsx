@@ -54,7 +54,7 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
     <div className={`relative z-[1] flex ${minimal ? 'gap-3 px-3 py-0.5' : 'gap-2 px-2 py-1'}`} data-tl-start={start0} data-tl-end={end}>
       {/* Heure de début du groupe, alignée sur la bulle (vue minimaliste : comme les autres lignes, sans bulle) */}
       <div className={`flex flex-shrink-0 justify-end ${minimal ? 'h-[22px] w-11 items-center' : 'h-9 w-[38px] items-center'}`}>
-        <span data-tl-label className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+        <span data-tl-label className="text-xs font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
           {minutesToTime(start0)}
         </span>
       </div>
@@ -67,7 +67,7 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
       </div>}
 
       <div className="min-w-0 flex-1">
-        <p className="flex items-center justify-center gap-1 text-[11px] font-semibold" style={{ height: LABEL_H, color: 'var(--text-secondary)' }}>
+        <p className="flex items-center justify-center gap-1 text-xs font-semibold" style={{ height: LABEL_H, color: 'var(--text-secondary)' }}>
           {tasks.length} tâches en même temps{compact && allDone ? ' · toutes faites ✓' : ''}
         </p>
         <div
@@ -102,7 +102,7 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
                 {(!minimal || cur) && <DynamicIcon name={task.icon} size={cur ? 19 : 15} color={task.color} />}
                 <div className="min-w-0 flex-1" style={{ opacity: done ? 0.58 : 1 }}>
                   {!minimal && (
-                    <span className="block text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                    <span className="block text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                       {task.startTime}–{tEnd}
                     </span>
                   )}
@@ -110,10 +110,10 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
                     className={`block truncate font-semibold leading-snug ${cur ? 'text-[16px]' : 'text-[14px]'}`}
                     style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done ? 'line-through' : 'none' }}
                   >
-                    {minimal && !cur && <span className="mr-1.5 text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{task.startTime}</span>}
+                    {minimal && !cur && <span className="mr-1.5 text-xs font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{task.startTime}</span>}
                     {task.title}
                   </span>
-                  {cur && <span className="block text-[11px] font-semibold" style={{ color: 'var(--accent-ink)' }}>En cours · jusqu'à {tEnd}</span>}
+                  {cur && <span className="block text-xs font-semibold" style={{ color: 'var(--accent-ink)' }}>En cours · jusqu'à {tEnd}</span>}
                 </div>
                 <button
                   type="button"

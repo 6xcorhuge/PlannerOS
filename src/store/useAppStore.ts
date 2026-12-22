@@ -7,6 +7,7 @@ import { subscribeWithSelector } from 'zustand/middleware';
 import type { TaskItem, AppSettings, TabId, TaskDraft } from '@/types';
 import { db, initDemoData, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
 import { generateId, toLocalDateStr, isSubtaskDone } from '@/lib/dateUtils';
+import { isQueued } from '@/lib/queue';
 import { guessIcon, guessColor } from '@/lib/nlp';
 
 interface AppState {
@@ -407,6 +408,7 @@ export const useAppStore = create<AppState>()(
         categoryId: original.categoryId,
         templateId: original.templateId,
         fixedTime: original.fixedTime,
+        queued: original.queued ?? isQueued(original, toLocalDateStr()),
         ...prefill,
       };
       // Avec un pré-remplissage (ex. « Planifier » depuis la Boîte), on ouvre
@@ -467,6 +469,7 @@ export const useAppStore = create<AppState>()(
           categoryId: taskDraft.categoryId,
           templateId: taskDraft.templateId,
           fixedTime: taskDraft.fixedTime || undefined,
+          ...(taskDraft.queued !== undefined ? { queued: taskDraft.queued } : {}),
           ...(taskDraft.sportFor ? { sportFor: taskDraft.sportFor } : {}),
         });
       } else {
@@ -490,6 +493,7 @@ export const useAppStore = create<AppState>()(
           categoryId: taskDraft.categoryId,
           templateId: taskDraft.templateId,
           fixedTime: taskDraft.fixedTime || undefined,
+          ...(taskDraft.queued ? { queued: true } : {}),
           source: 'user',
         });
       }

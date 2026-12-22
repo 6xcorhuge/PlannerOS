@@ -90,7 +90,7 @@ export function NotificationsSheet({ open, onClose, suggestions, defaultTitle, o
             className="flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold"
             style={{ backgroundColor: tab === id ? 'var(--bg-card)' : 'transparent', color: tab === id ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
             {label}
-            {n > 0 && <span className="rounded-full px-1.5 text-[11px] text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>{n}</span>}
+            {n > 0 && <span className="rounded-full px-1.5 text-xs text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>{n}</span>}
           </button>
         ))}
       </div>

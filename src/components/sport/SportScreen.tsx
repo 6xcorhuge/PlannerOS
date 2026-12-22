@@ -403,7 +403,7 @@ export function SportScreen() {
                 className="relative flex h-9 w-9 items-center justify-center rounded-full">
                 <Bell size={16} style={{ color: 'var(--text-primary)' }} />
                 {badge > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold text-white"
+                  <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-bold text-white"
                     style={{ backgroundColor: RED }}>{badge}</span>
                 )}
               </button>
@@ -437,7 +437,7 @@ export function SportScreen() {
             <div className="mt-3 space-y-3">
               {more.map(({ g, ids }) => (
                 <div key={g.id}>
-                  <p className="flex items-center gap-1.5 px-1 pb-1.5 text-[11px] font-semibold uppercase" style={{ color: g.color }}>
+                  <p className="flex items-center gap-1.5 px-1 pb-1.5 text-xs font-semibold uppercase" style={{ color: g.color }}>
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: g.color }} />{g.label}
                   </p>
                   <div className="grid grid-cols-3 gap-2">

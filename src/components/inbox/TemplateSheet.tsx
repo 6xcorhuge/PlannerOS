@@ -96,7 +96,7 @@ export function TemplateSheet({ template, onClose, onPlan }: {
             ].map(([v, l]) => (
               <div key={l}>
                 <div className="text-[20px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{v}</div>
-                <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{l}</div>
+                <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{l}</div>
               </div>
             ))}
           </div>
@@ -104,7 +104,7 @@ export function TemplateSheet({ template, onClose, onPlan }: {
             {stats.perWeek.map((n, i) => (
               <div key={i} className="flex flex-1 flex-col items-center gap-1">
                 <div className="w-full rounded-md" style={{ height: `${Math.max(4, (n / max) * 40)}px`, backgroundColor: n ? accent : 'var(--border-subtle)' }} />
-                <span className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>{i === 3 ? 'cette sem.' : `S-${3 - i}`}</span>
+                <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{i === 3 ? 'cette sem.' : `S-${3 - i}`}</span>
               </div>
             ))}
           </div>

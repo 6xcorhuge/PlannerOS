@@ -499,7 +499,7 @@ function ListCard({ task, today, accent, onOpen, onPlay, onSchedule, onComplete 
             <circle cx="22" cy="22" r={r} fill="none" stroke="var(--bg-secondary)" strokeWidth="4" />
             <circle cx="22" cy="22" r={r} fill="none" stroke={task.color} strokeWidth="4" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - p.pct / 100)} />
           </svg>
-          <span className="text-[11px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{p.pct}%</span>
+          <span className="text-xs font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{p.pct}%</span>
         </span>}
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">

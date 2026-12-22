@@ -10,7 +10,7 @@ import {
 import { fr, enUS } from 'date-fns/locale';
 import {
   AlignJustify, ListFilter, Minus, ChevronRight, ChevronLeft, Hourglass,
-  ArrowUpRight, X, CalendarDays
+  ArrowUpRight, X, CalendarDays, Snowflake, Flower2, Sun, Leaf, Sparkles
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -67,7 +67,7 @@ const CurrentTimeIndicator = forwardRef<HTMLDivElement, { accentColor: string; n
 
   return (
     <div ref={ref} className="flex items-center gap-2 px-3 py-1 pointer-events-none opacity-80">
-      <span className="w-11 text-right text-[10px] font-bold tabular-nums" style={{ color: 'var(--accent-ink)' }}>
+      <span className="w-11 text-right text-[11px] font-bold tabular-nums" style={{ color: 'var(--accent-ink)' }}>
         {currentStr}
       </span>
       <div className="w-11 flex justify-center">
@@ -79,10 +79,10 @@ const CurrentTimeIndicator = forwardRef<HTMLDivElement, { accentColor: string; n
 });
 
 const CYCLE_PHASE_CONFIG = {
-  menstrual: { emoji: '❄️', label: 'Phase menstruelle', color: '#60A5FA' },
-  follicular: { emoji: '🌸', label: 'Phase folliculaire', color: '#34D399' },
-  ovulatory: { emoji: '☀️', label: 'Phase ovulatoire', color: '#F5B731' },
-  luteal: { emoji: '🍂', label: 'Phase lutéale', color: '#FB923C' },
+  menstrual: { Icon: Snowflake, label: 'Phase menstruelle', color: '#60A5FA' },
+  follicular: { Icon: Flower2, label: 'Phase folliculaire', color: '#34D399' },
+  ovulatory: { Icon: Sun, label: 'Phase ovulatoire', color: '#F5B731' },
+  luteal: { Icon: Leaf, label: 'Phase lutéale', color: '#FB923C' },
 };
 
 function DensitySelector({
@@ -164,7 +164,7 @@ function DensitySelector({
       >
         <ListFilter size={16} color={filterCount ? 'var(--on-accent)' : 'var(--text-secondary)'} />
         {filterCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold"
+          <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-bold"
             style={{ backgroundColor: '#FFFFFF', color: 'var(--accent-ink)' }}>
             {filterCount}
           </span>
@@ -660,7 +660,7 @@ export function AgendaScreen() {
         {/* Indicateur Cycle des saisons */}
         {cyclePhase && (
           <div className="flex items-center gap-1.5 mb-2">
-            <span className="text-sm">{CYCLE_PHASE_CONFIG[cyclePhase].emoji}</span>
+            {(() => { const P = CYCLE_PHASE_CONFIG[cyclePhase].Icon; return <P size={14} color={CYCLE_PHASE_CONFIG[cyclePhase].color} aria-hidden />; })()}
             <span className="text-xs font-medium" style={{ color: CYCLE_PHASE_CONFIG[cyclePhase].color }}>
               {CYCLE_PHASE_CONFIG[cyclePhase].label}
             </span>
@@ -781,7 +781,7 @@ export function AgendaScreen() {
           {/* Tâches toute la journée / sans horaire */}
           {allDayOrUnscheduled.length > 0 && (
             <div className="px-2 pb-2">
-              <div className="px-4 py-1 text-[11px] font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
+              <div className="px-4 py-1 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
                 Toute la journée
               </div>
               <div className="space-y-1.5 px-2">
@@ -799,7 +799,7 @@ export function AgendaScreen() {
                 className="mb-4 h-20 w-20 rounded-full flex items-center justify-center"
                 style={{ backgroundColor: `${settings.accentColor}20` }}
               >
-                <span className="text-4xl">✨</span>
+                <Sparkles size={36} style={{ color: 'var(--accent-ink)' }} aria-hidden />
               </div>
               <h3 className="text-lg font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
                 Journée libre !

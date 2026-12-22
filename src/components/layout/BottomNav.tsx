@@ -97,7 +97,7 @@ export function BottomNav() {
                   }}
                 />
                 <span
-                  className="text-[10px] font-medium leading-tight"
+                  className="text-[11px] font-medium leading-tight"
                   style={{
                     color: isActive ? 'var(--accent-ink)' : 'var(--text-primary)',
                     opacity: isActive ? 1 : 0.78,
@@ -155,7 +155,7 @@ export function SideRail() {
             className="flex w-[72px] flex-col items-center gap-1 rounded-2xl py-2.5"
             style={{ backgroundColor: isActive ? `${settings.accentColor}22` : 'transparent' }}>
             <Icon size={24} strokeWidth={isActive ? 2.3 : 1.8} style={{ color, opacity: isActive ? 1 : 0.78 }} />
-            <span className="text-[11px] font-medium leading-tight" style={{ color, opacity: isActive ? 1 : 0.78 }}>
+            <span className="text-xs font-medium leading-tight" style={{ color, opacity: isActive ? 1 : 0.78 }}>
               {settings.language === 'en' ? tab.labelEn : tab.labelFr}
             </span>
           </motion.button>

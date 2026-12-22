@@ -93,7 +93,7 @@ export function ImportedEventPanel({ task, date, onClose }: { task: TaskItem; da
         </button>
       </div>
       {picking && <IconPicker selectedIcon={task.icon} accentColor={accent} onSelect={setIcon} />}
-      <p className="text-center text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+      <p className="text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
         Un événement masqué se retrouve dans Paramètres › Calendriers.
       </p>
     </div>

@@ -79,7 +79,7 @@ export function GarminCard({ onStatus }: { onStatus: (msg: string) => void }) {
               {showReport && (
                 <div className="mt-2 space-y-1 rounded-xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                   {Object.entries(report).map(([k, v]) => (
-                    <p key={k} className="break-words text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                    <p key={k} className="break-words text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
                       <b style={{ color: 'var(--text-primary)' }}>{k}</b> : {v}
                     </p>
                   ))}

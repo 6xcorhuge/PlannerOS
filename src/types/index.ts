@@ -198,4 +198,6 @@ export interface TaskDraft {
   categoryId?: string;
   templateId?: string;
   fixedTime?: boolean;
+  /** Boîte : tâche à étapes mise dans la file */
+  queued?: boolean;
 }

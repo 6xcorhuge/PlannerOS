@@ -1,7 +1,7 @@
 // Onglet IA – assistant planification multimodal (texte, voix, scanner image) + API cloud optionnelle
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Mic, Send, Plus, Image as ImageIcon } from 'lucide-react';
+import { Sparkles, Mic, Send, Plus, Image as ImageIcon, UserRound } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { parseNLPMessage } from '@/lib/nlp';
@@ -423,7 +423,7 @@ export function AIScreen() {
             <h1 className="text-[26px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
               Assistant IA
             </h1>
-            <span className="text-[11px] font-semibold" style={{ color: 'var(--accent-ink)' }}>
+            <span className="text-xs font-semibold" style={{ color: 'var(--accent-ink)' }}>
               {settings.apiKey ? `IA en ligne (${settings.apiProvider === 'openai' ? 'OpenAI' : 'Gemini'})` : 'Analyse locale, sans clé API'}
             </span>
           </div>
@@ -435,12 +435,13 @@ export function AIScreen() {
           <button
             type="button"
             onClick={() => setShowProfile(v => !v)}
-            className="mt-2 rounded-full px-3 py-1.5 text-xs font-semibold"
+            className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
             style={{ backgroundColor: `${settings.accentColor}22`, color: 'var(--accent-ink)' }}
           >
+            {!(settings.aiProfile.trim() && showProfile) && <UserRound size={14} aria-hidden />}
             {settings.aiProfile.trim()
-              ? (showProfile ? 'Fermer mon profil' : '👤 Mon profil IA')
-              : '👤 Décris ton niveau et tes objectifs pour des plans sur mesure'}
+              ? (showProfile ? 'Fermer mon profil' : 'Mon profil IA')
+              : 'Décris ton niveau et tes objectifs pour des plans sur mesure'}
           </button>
         )}
         {showProfile && (
@@ -579,7 +580,7 @@ export function AIScreen() {
                       {task.recurrence && task.recurrence !== 'none' ? ' · ↻' : ''}
                     </span>
                     {task.subtasks && task.subtasks.length > 0 && (
-                      <span className="mt-0.5 block text-[11px] leading-snug line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
+                      <span className="mt-0.5 block text-xs leading-snug line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
                         {task.subtasks.join(' · ')}
                       </span>
                     )}

@@ -1,4 +1,5 @@
 // Modale de création/édition de tâches (bottom sheet 2 étapes, fidèle aux captures Structured)
+import { EnergyIcon } from '@/components/common/EnergyIcon';
 import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
@@ -63,11 +64,11 @@ const ALERT_PRESETS = [
 ];
 
 const ENERGY_OPTIONS: { label: string; value: EnergyLevel }[] = [
-  { label: '⚡ Recharge', value: -1 },
-  { label: '— Neutre', value: 0 },
-  { label: '🔥 Faible', value: 1 },
-  { label: '🔥🔥 Modéré', value: 2 },
-  { label: '🔥🔥🔥 Élevé', value: 3 },
+  { label: 'Recharge', value: -1 },
+  { label: 'Neutre', value: 0 },
+  { label: 'Faible', value: 1 },
+  { label: 'Modéré', value: 2 },
+  { label: 'Élevé', value: 3 },
 ];
 
 
@@ -451,7 +452,7 @@ export function TaskModal() {
                               </span>
                               <span>
                                 <span className="block text-sm font-semibold leading-tight" style={{ color: 'var(--text-primary)' }}>{tpl.title}</span>
-                                <span className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>{formatDuration(tpl.durationMinutes)}</span>
+                                <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>{formatDuration(tpl.durationMinutes)}</span>
                               </span>
                             </motion.button>
                           ))}
@@ -656,7 +657,7 @@ export function TaskModal() {
                           >
                             <span
                               className="text-sm font-medium"
-                              style={{ color: taskDraft.date === value ? '#FFFFFF' : 'var(--text-primary)' }}
+                              style={{ color: taskDraft.date === value ? onColor(taskDraft.color) : 'var(--text-primary)' }}
                             >
                               {label}
                             </span>
@@ -797,7 +798,7 @@ export function TaskModal() {
                                 <span
                                   className="text-xs font-semibold"
                                   style={{
-                                    color: taskDraft.durationMinutes === preset.value ? '#FFFFFF' : 'var(--text-primary)',
+                                    color: taskDraft.durationMinutes === preset.value ? onColor(taskDraft.color) : 'var(--text-primary)',
                                   }}
                                 >
                                   {preset.label}
@@ -869,7 +870,7 @@ export function TaskModal() {
                                   >
                                     <span
                                       className="text-sm font-medium"
-                                      style={{ color: active ? '#FFFFFF' : 'var(--text-primary)' }}
+                                      style={{ color: active ? onColor(taskDraft.color) : 'var(--text-primary)' }}
                                     >
                                       {opt.label}
                                     </span>
@@ -934,7 +935,7 @@ export function TaskModal() {
                             >
                               <span
                                 className="text-sm font-medium"
-                                style={{ color: active ? '#FFFFFF' : 'var(--text-primary)' }}
+                                style={{ color: active ? onColor(taskDraft.color) : 'var(--text-primary)' }}
                               >
                                 {preset.label}
                               </span>
@@ -957,21 +958,42 @@ export function TaskModal() {
                               type="button"
                               whileTap={{ scale: 0.92 }}
                               onClick={() => setTaskDraft({ energyLevel: opt.value })}
-                              className="rounded-xl px-3 py-2 min-h-11"
+                              className="flex items-center gap-1.5 rounded-xl px-3 py-2 min-h-11"
+                              aria-pressed={taskDraft.energyLevel === opt.value}
                               style={{
                                 backgroundColor:
                                   taskDraft.energyLevel === opt.value ? taskDraft.color : 'var(--bg-secondary)',
+                                color: taskDraft.energyLevel === opt.value ? onColor(taskDraft.color) : 'var(--text-primary)',
                               }}
                             >
-                              <span
-                                className="text-sm font-medium"
-                                style={{ color: taskDraft.energyLevel === opt.value ? '#FFFFFF' : 'var(--text-primary)' }}
-                              >
+                              <EnergyIcon level={opt.value} size={13} />
+                              <span className="text-sm font-medium">
                                 {opt.label}
                               </span>
                             </motion.button>
                           ))}
                         </div>
+                      </div>
+                    )}
+
+                    {/* Boîte : mettre la liste dans la file (même chose que glisser vers la droite) */}
+                    {taskDraft.date === null && taskDraft.recurrence === 'none' && taskDraft.subtasks.length > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Dans la file</span>
+                          <p className="mt-0.5 text-xs" style={{ color: 'var(--text-secondary)' }}>Ses étapes passent dans le cockpit, une à la fois</p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-label="Dans la file"
+                          aria-checked={!!taskDraft.queued}
+                          onClick={() => setTaskDraft({ queued: !taskDraft.queued })}
+                          className="tap44 h-7 w-12 flex-shrink-0 rounded-full p-1 transition-colors"
+                          style={{ backgroundColor: taskDraft.queued ? taskDraft.color : 'var(--border-subtle)' }}
+                        >
+                          <div className="h-5 w-5 rounded-full bg-white transition-transform" style={{ transform: taskDraft.queued ? 'translateX(20px)' : 'translateX(0)' }} />
+                        </button>
                       </div>
                     )}
 

@@ -44,7 +44,7 @@ export function PresentationPreview({ settings }: PresentationPreviewProps) {
       {/* 3 tâches d'exemple + créneau libre */}
       <div className="space-y-2.5">
         <div className="flex items-center gap-2.5">
-          <span className="text-[10px] w-9 text-right tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+          <span className="text-[11px] w-9 text-right tabular-nums" style={{ color: 'var(--text-secondary)' }}>
             13:00
           </span>
           <div
@@ -60,7 +60,7 @@ export function PresentationPreview({ settings }: PresentationPreviewProps) {
         </div>
 
         <div className="flex items-center gap-2.5">
-          <span className="text-[10px] w-9 text-right tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+          <span className="text-[11px] w-9 text-right tabular-nums" style={{ color: 'var(--text-secondary)' }}>
             13:15
           </span>
           <div
@@ -78,14 +78,14 @@ export function PresentationPreview({ settings }: PresentationPreviewProps) {
         {/* Gap 30min affiché uniquement en mode Complet */}
         {settings.displayDensity === 'complete' && (
           <div className="flex items-center gap-2.5 pl-11">
-            <div className="flex items-center gap-1 text-[11px]">
+            <div className="flex items-center gap-1 text-xs">
               <Clock size={11} style={{ color: 'var(--text-secondary)' }} />
               <span style={{ color: 'var(--text-secondary)' }}>Il te restera</span>
               <span className="font-semibold" style={{ color: 'var(--accent-ink)' }}>30min</span>
               <span style={{ color: 'var(--text-secondary)' }}>de libre</span>
             </div>
             <span
-              className="ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+              className="ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
               style={{ backgroundColor: `${settings.accentColor}20`, color: 'var(--accent-ink)' }}
             >
               <Plus size={10} /> Ajouter
@@ -94,7 +94,7 @@ export function PresentationPreview({ settings }: PresentationPreviewProps) {
         )}
 
         <div className="flex items-center gap-2.5">
-          <span className="text-[10px] w-9 text-right tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+          <span className="text-[11px] w-9 text-right tabular-nums" style={{ color: 'var(--text-secondary)' }}>
             14:00
           </span>
           <div

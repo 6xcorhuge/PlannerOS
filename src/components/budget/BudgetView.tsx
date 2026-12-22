@@ -289,7 +289,7 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
         {editing ? (
           <button type="button" onClick={done} className="rounded-full px-3 py-1 text-[14px] font-bold text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>OK</button>
         ) : (
-          <span className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+          <span className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
             <span className="inline-block h-1.5 w-4 rounded-full" style={{ backgroundColor: 'var(--text-secondary)' }} />variable
             <span className="inline-block h-1.5 w-4 rounded-full" style={{ backgroundImage: 'repeating-linear-gradient(90deg, var(--text-secondary) 0 3px, transparent 3px 6px)' }} />fixes
           </span>
@@ -345,12 +345,12 @@ function Tile({ t, editing, first, last, onMove, onClick, ...handlers }: {
         <span className="truncate">{t.c.name}</span>{t.strict && <Lock size={10} className="flex-shrink-0" style={{ color: 'var(--text-secondary)' }} />}
       </p>
       <p className="truncate text-[15px] font-bold tabular-nums leading-tight" style={{ color: 'var(--text-primary)' }}>{euroShort(t.spent)}</p>
-      <p className="truncate text-[11px] tabular-nums leading-tight" style={{ color: 'var(--text-secondary)' }}>{t.special ? t.special[0] : t.target > 0 ? `sur ${euroShort(t.target)}` : '\u00a0'}</p>
+      <p className="truncate text-xs tabular-nums leading-tight" style={{ color: 'var(--text-secondary)' }}>{t.special ? t.special[0] : t.target > 0 ? `sur ${euroShort(t.target)}` : '\u00a0'}</p>
       {/* État du variable (seule couleur d'alerte de la tuile), puis avances / hors budget en gris */}
-      <p className="truncate text-[11px] font-semibold tabular-nums leading-tight" style={{ color: pctColor }}>
+      <p className="truncate text-xs font-semibold tabular-nums leading-tight" style={{ color: pctColor }}>
         {t.special ? t.special[1] : t.budget > 0 ? (ratio > 1 ? `Dépassé · ${Math.round(ratio * 100)} %` : `${Math.round(ratio * 100)} % du variable`) : t.fixedPlanned > 0 ? 'fixes seulement' : t.spent > 0 ? 'sans budget' : '\u00a0'}
       </p>
-      <p className="truncate text-[10px] tabular-nums leading-tight" style={{ color: 'var(--text-secondary)' }}>{extra || '\u00a0'}</p>
+      <p className="truncate text-[11px] tabular-nums leading-tight" style={{ color: 'var(--text-secondary)' }}>{extra || '\u00a0'}</p>
       {editing && (
         <div className="mt-1 flex justify-center gap-2">
           <button type="button" aria-label="Avancer" disabled={first} onClick={e => { e.stopPropagation(); onMove(-1); }} className="flex h-7 w-9 items-center justify-center rounded-lg disabled:opacity-30" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}><ChevronLeft size={16} /></button>

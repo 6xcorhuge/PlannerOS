@@ -42,7 +42,7 @@ export function FreeTimeGap({ slot, density, current = false }: FreeTimeGapProps
         <div className="w-[38px] flex-shrink-0 text-right">
           {/* Heure de début en vue complète (sauf créneau en cours : l'heure actuelle l'affiche) */}
           {density === 'complete' && !current && (
-            <span data-tl-label className="text-[11px] tabular-nums opacity-60" style={{ color: 'var(--text-secondary)' }}>
+            <span data-tl-label className="text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
               {slot.startTime}
             </span>
           )}

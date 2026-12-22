@@ -100,7 +100,7 @@ export function SleepScheduleChart({ data, color, selected, onSelect, avgBed, av
         {data.map((d, i) => {
           const x = cx(i);
           if ((n - 1 - i) % every !== 0 || (pillW > 0 && x > pillLeft - 10 && x < pillLeft + pillW + 10)) return null;
-          return <span key={d.key} className="absolute top-1.5 -translate-x-1/2 text-[10px] tabular-nums" style={{ left: x, color: 'var(--text-secondary)' }}>{d.axis}</span>;
+          return <span key={d.key} className="absolute top-1.5 -translate-x-1/2 text-[11px] tabular-nums" style={{ left: x, color: 'var(--text-secondary)' }}>{d.axis}</span>;
         })}
         {sel && has[selected] && (
           <>
@@ -116,7 +116,7 @@ export function SleepScheduleChart({ data, color, selected, onSelect, avgBed, av
       </div>
 
       {/* Légende, comme Garmin */}
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />Heures de sommeil</span>
         <span className="flex items-center gap-1.5"><span className="h-[2px] w-4" style={{ backgroundColor: 'var(--text-primary)' }} />Coucher moyen</span>
         <span className="flex items-center gap-1.5"><span className="h-0 w-4 border-t-2 border-dashed" style={{ borderColor: 'var(--text-primary)' }} />Lever moyen</span>

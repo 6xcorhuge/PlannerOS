@@ -62,7 +62,7 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
               <button type="button" onClick={() => setFlow(f => (f === 'expense' ? null : 'expense'))} className="rounded-xl py-1" style={{ backgroundColor: flow === 'expense' ? '#FF453A1F' : 'transparent' }}>
                 <span className="block whitespace-nowrap text-[13px]" style={{ color: 'var(--text-secondary)' }}>Toutes les sorties</span>
                 <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>{euroShort(out)}</span>
-                {advances > 0 && <span className="block whitespace-nowrap text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>dont avances {euroShort(advances)}</span>}
+                {advances > 0 && <span className="block whitespace-nowrap text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>dont avances {euroShort(advances)}</span>}
               </button>
               <div className="py-1">
                 <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Solde</span>
@@ -112,8 +112,8 @@ function MonthCalendar({ month, list, focus, onPick }: { month: string; list: Mo
             <button key={d} type="button" onClick={() => s && onPick(d)} className="flex h-[52px] flex-col items-center rounded-lg pt-1"
               style={{ backgroundColor: focus === d ? 'var(--bg-secondary)' : 'transparent', outline: d === today ? '1.5px solid var(--text-secondary)' : 'none' }}>
               <span className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>{i + 1}</span>
-              {s && s.i > 0 && <span className="text-[10px] font-semibold leading-tight" style={{ color: '#30D158' }}>{short(s.i)}</span>}
-              {s && s.o > 0 && <span className="text-[10px] font-semibold leading-tight" style={{ color: '#FF453A' }}>{short(s.o)}</span>}
+              {s && s.i > 0 && <span className="text-[11px] font-semibold leading-tight" style={{ color: '#30D158' }}>{short(s.i)}</span>}
+              {s && s.o > 0 && <span className="text-[11px] font-semibold leading-tight" style={{ color: '#FF453A' }}>{short(s.o)}</span>}
             </button>
           );
         })}

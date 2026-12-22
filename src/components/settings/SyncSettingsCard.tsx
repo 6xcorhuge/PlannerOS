@@ -87,7 +87,7 @@ export function SyncSettingsCard({ onStatus }: { onStatus: (msg: string) => void
       {code ? (
         <>
           <div className="rounded-xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <p className="text-[11px] uppercase font-semibold" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-xs uppercase font-semibold" style={{ color: 'var(--text-secondary)' }}>
               Ton code (à garder secret)
             </p>
             <div className="flex items-center justify-between gap-2 mt-1">

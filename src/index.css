@@ -20,7 +20,7 @@
   --bg-secondary: #2C2C2E;
   --border-subtle: #38383A;
   --text-primary: #FFFFFF;
-  --text-secondary: #8E8E93;
+  --text-secondary: #98989E;
   --nav-pill-bg: rgba(28, 28, 30, 0.88);
   --font-app: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
 }
@@ -31,7 +31,7 @@ html[data-theme="light"] {
   --bg-secondary: #E5E5EA;
   --border-subtle: #D1D1D6;
   --text-primary: #000000;
-  --text-secondary: #6E6E73;
+  --text-secondary: #636366;
   --nav-pill-bg: rgba(255, 255, 255, 0.88);
 }
 

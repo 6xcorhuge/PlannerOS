@@ -27,7 +27,7 @@ export function LateItems({ items, categories }: { items: PlannedState[]; catego
               <p className="truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {x.line.title || categories.find(c => c.id === x.line.categoryId)?.name} · {income ? '+' : '−'}{euro(x.line.amount)}
               </p>
-              <p className="text-[13px]" style={{ color: '#FF9F0A' }}>
+              <p className="text-[13px]" style={{ color: 'var(--warning-ink)' }}>
                 Prévu le {format(parseISO(x.date), 'd MMM', { locale: fr })} · {income ? "c'est arrivé ?" : "c'est passé ?"}
               </p>
             </div>

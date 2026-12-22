@@ -229,7 +229,7 @@ function WorkoutDetail({ w, accent, onExercise }: { w: HevyWorkout; accent: stri
                   <FileText size={15} className="mt-0.5 flex-shrink-0" /> {e.notes}
                 </p>
               )}
-              <div className="mt-2 flex px-3 py-1.5 text-[11px] font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
+              <div className="mt-2 flex px-3 py-1.5 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
                 <span className="w-12">Série</span><span>{COLUMN_LABEL[col]}</span>
               </div>
               <div className="overflow-hidden rounded-xl">

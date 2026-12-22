@@ -88,7 +88,7 @@ export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '
     <div ref={scrollRef} onScroll={onScroll} className={`relative overflow-y-auto overflow-x-hidden overscroll-contain scroll-touch px-3 ${className}`} style={{ overflowAnchor: 'none' }} data-no-day-swipe aria-label="Calendrier">
       {/* (overflowAnchor none : le recalage après ajout de mois en haut est fait à la main, comme sur Safari qui n'a pas d'ancrage) */}
       {/* Jours de la semaine, toujours visibles */}
-      <div className="sticky top-0 z-[1] grid grid-cols-7 py-1.5 text-center text-[11px] font-semibold" style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-secondary)' }}>
+      <div className="sticky top-0 z-[1] grid grid-cols-7 py-1.5 text-center text-xs font-semibold" style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-secondary)' }}>
         {heads.map((h, i) => <span key={i}>{h}</span>)}
       </div>
       {months.map(m => (

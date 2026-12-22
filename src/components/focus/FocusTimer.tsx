@@ -5,7 +5,7 @@
 import { onColor } from '@/lib/contrast';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { X, Play, Pause, Check, ListOrdered } from 'lucide-react';
+import { X, Play, Pause, Check, ListOrdered, PartyPopper } from 'lucide-react';
 import { useQueueStore } from '@/store/useQueueStore';
 import { listsOf, queueOf } from '@/lib/queue';
 import { useShallow } from 'zustand/react/shallow';
@@ -355,7 +355,7 @@ export function FocusTimer() {
             animate={{ scale: 1 }}
             className="h-44 w-44 flex flex-col items-center justify-center text-center"
           >
-            <span className="text-5xl">🎉</span>
+            <PartyPopper size={48} style={{ color: 'var(--accent-ink)' }} aria-hidden />
             <span className="text-base mt-2 font-semibold text-white">Session terminée !</span>
             <span className="text-xs mt-1" style={{ color: '#8E8E93' }}>
               Visé {plannedMinutes} min · réel {actualMinutes} min
@@ -414,7 +414,7 @@ export function FocusTimer() {
                   <span className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-white">{opt.title}</span>
                     {usual && (
-                      <span className="text-[10px] font-semibold uppercase" style={{ color: task.color }}>Habituel</span>
+                      <span className="text-[11px] font-semibold uppercase" style={{ color: task.color }}>Habituel</span>
                     )}
                   </span>
                   <span className="mt-0.5 block text-xs" style={{ color: '#8E8E93' }}>{opt.sub}</span>

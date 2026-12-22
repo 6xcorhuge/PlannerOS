@@ -117,7 +117,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
             >
               {/* Jour abrégé (lun., mar., etc.) */}
               <span
-                className="text-[11px] font-medium"
+                className="text-xs font-medium"
                 style={{
                   color: isSelected || (sport && isTodayDay) ? 'var(--text-primary)' : 'var(--text-secondary)',
                 }}

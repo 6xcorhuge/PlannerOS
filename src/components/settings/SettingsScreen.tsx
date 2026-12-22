@@ -1225,7 +1225,7 @@ export function SettingsScreen() {
                           <div className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
                             {feed.name}
                           </div>
-                          <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                          <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
                             {feed.url}
                           </div>
                         </div>
@@ -1411,7 +1411,7 @@ function HiddenEvents({ onRestore }: { onRestore: (feedId: string) => Promise<vo
         <div key={ev.id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderTop: '1px solid var(--border-subtle)' }}>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm" style={{ color: 'var(--text-primary)' }}>{ev.title ?? 'Événement'}</div>
-            {ev.date && <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{ev.date.split('-').reverse().join('/')}</div>}
+            {ev.date && <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{ev.date.split('-').reverse().join('/')}</div>}
           </div>
           <button type="button" onClick={() => { setOverride(ev.id, { hidden: false }); if (ev.feedId) void onRestore(ev.feedId); }}
             className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>
