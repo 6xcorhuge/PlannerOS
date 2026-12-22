@@ -1,4 +1,5 @@
 // Écran principal Agenda – timeline heure par heure avec Drag & Drop et sélecteur mensuel
+import { onColor } from '@/lib/contrast';
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
 import { useDaySwipe } from '@/hooks/useDaySwipe';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -66,7 +67,7 @@ const CurrentTimeIndicator = forwardRef<HTMLDivElement, { accentColor: string; n
 
   return (
     <div ref={ref} className="flex items-center gap-2 px-3 py-1 pointer-events-none opacity-80">
-      <span className="w-11 text-right text-[10px] font-bold tabular-nums" style={{ color: accentColor }}>
+      <span className="w-11 text-right text-[10px] font-bold tabular-nums" style={{ color: 'var(--accent-ink)' }}>
         {currentStr}
       </span>
       <div className="w-11 flex justify-center">
@@ -130,7 +131,7 @@ function DensitySelector({
         aria-pressed={calendar}
         title="Vue calendrier"
       >
-        <CalendarDays size={16} color={calendar ? '#FFFFFF' : 'var(--text-secondary)'} />
+        <CalendarDays size={16} color={calendar ? 'var(--on-accent)' : 'var(--text-secondary)'} />
       </motion.button>}
       <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
         {options.map(({ value, label, icon: Icon }) => {
@@ -146,7 +147,7 @@ function DensitySelector({
               aria-label={label}
               title={label}
             >
-              <Icon size={14} color={active ? '#FFFFFF' : 'var(--text-secondary)'} />
+              <Icon size={14} color={active ? 'var(--on-accent)' : 'var(--text-secondary)'} />
             </motion.button>
           );
         })}
@@ -161,10 +162,10 @@ function DensitySelector({
         aria-label="Filtrer par catégorie"
         title="Filtrer"
       >
-        <ListFilter size={16} color={filterCount ? '#FFFFFF' : 'var(--text-secondary)'} />
+        <ListFilter size={16} color={filterCount ? 'var(--on-accent)' : 'var(--text-secondary)'} />
         {filterCount > 0 && (
           <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold"
-            style={{ backgroundColor: '#FFFFFF', color: accentColor }}>
+            style={{ backgroundColor: '#FFFFFF', color: 'var(--accent-ink)' }}>
             {filterCount}
           </span>
         )}
@@ -175,7 +176,7 @@ function DensitySelector({
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="pointer-events-none absolute right-0 top-full z-20 mt-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-lg"
+            className="pointer-events-none absolute right-0 top-full z-20 mt-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-[color:var(--on-accent)] shadow-lg"
             style={{ backgroundColor: accentColor }}
           >
             {flash === 'Calendrier' ? 'Vue calendrier' : flash === 'Complet' ? 'Vue complète' : 'Vue minimaliste'}
@@ -632,7 +633,7 @@ export function AgendaScreen() {
             className="flex min-w-0 flex-1 flex-col items-start overflow-hidden text-left min-h-[44px]"
             aria-label="Choisir une date"
           >
-            <span className="text-[13px] font-semibold capitalize" style={{ color: settings.accentColor }}>
+            <span className="text-[13px] font-semibold capitalize" style={{ color: 'var(--accent-ink)' }}>
               {isTodaySelected ? "Aujourd'hui · " : ''}{weekday}
             </span>
             <span className="flex items-center gap-1 whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>
@@ -641,7 +642,7 @@ export function AgendaScreen() {
               {year !== format(now, 'yyyy') && (
                 <span style={{ color: 'var(--text-secondary)' }}>{year}</span>
               )}
-              <ChevronRight size={20} strokeWidth={3} style={{ color: settings.accentColor }} />
+              <ChevronRight size={20} strokeWidth={3} style={{ color: 'var(--accent-ink)' }} />
             </span>
           </button>
 
@@ -701,7 +702,7 @@ export function AgendaScreen() {
             <div className="mt-2 flex gap-1.5 pl-[23px]">
               {[15, 30].map(m => (
                 <button key={m} type="button" onClick={() => { dismissAsk(overflowAsk); openOverflow(overflowAsk, selectedDate, m); }}
-                  className="rounded-lg px-2.5 py-1.5 text-xs font-bold" style={{ backgroundColor: overflowAsk.color, color: '#FFFFFF' }}>+{m} min</button>
+                  className="rounded-lg px-2.5 py-1.5 text-xs font-bold" style={{ backgroundColor: overflowAsk.color, color: onColor(overflowAsk.color) }}>+{m} min</button>
               ))}
               <button type="button" onClick={() => { dismissAsk(overflowAsk); void toggleTaskComplete(overflowAsk.id, selectedDate); }}
                 className="rounded-lg px-2.5 py-1.5 text-xs font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>C'est fini ✓</button>
@@ -723,7 +724,7 @@ export function AgendaScreen() {
               onClick={() => setRescheduleOpen(true)}
               className="flex flex-1 items-center gap-2 text-left"
             >
-              <ArrowUpRight size={16} style={{ color: settings.accentColor }} />
+              <ArrowUpRight size={16} style={{ color: 'var(--accent-ink)' }} />
               <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {overdueCount} tâche{overdueCount > 1 ? 's' : ''} passée{overdueCount > 1 ? 's' : ''} · Replanifier
               </span>
@@ -929,7 +930,7 @@ export function AgendaScreen() {
                       className="flex h-10 items-center justify-center rounded-full text-sm font-semibold"
                       style={{
                         backgroundColor: isSel ? settings.accentColor : 'transparent',
-                        color: isSel ? '#FFFFFF' : inMonth ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        color: isSel ? 'var(--on-accent)' : inMonth ? 'var(--text-primary)' : 'var(--text-secondary)',
                         opacity: inMonth ? 1 : 0.35,
                       }}
                     >
@@ -945,7 +946,7 @@ export function AgendaScreen() {
                   setSelectedDate(todayStr);
                   setMonthPickerOpen(false);
                 }}
-                className="w-full rounded-2xl py-3 font-semibold text-white"
+                className="w-full rounded-2xl py-3 font-semibold text-[color:var(--on-accent)]"
                 style={{ backgroundColor: settings.accentColor }}
               >
                 Revenir à Aujourd'hui

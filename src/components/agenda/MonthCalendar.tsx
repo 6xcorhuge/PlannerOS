@@ -131,7 +131,7 @@ const Month = memo(function Month({ month, weekStartsOn, tasks, filter, selected
             <button key={ds} type="button" onClick={() => onPick(ds)} aria-label={format(d, 'EEEE d MMMM', { locale: fr })} aria-pressed={sel}
               className="flex flex-col items-center gap-0.5 py-0.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-full text-[15px] font-semibold tabular-nums"
-                style={{ backgroundColor: sel ? accent : 'transparent', color: sel ? '#fff' : isToday ? accent : ds < realToday ? 'var(--text-secondary)' : 'var(--text-primary)', boxShadow: isToday && !sel ? `inset 0 0 0 1.5px ${accent}` : undefined }}>
+                style={{ backgroundColor: sel ? accent : 'transparent', color: sel ? 'var(--on-accent)' : isToday ? accent : ds < realToday ? 'var(--text-secondary)' : 'var(--text-primary)', boxShadow: isToday && !sel ? `inset 0 0 0 1.5px ${accent}` : undefined }}>
                 {format(d, 'd')}
               </span>
               <span className="flex h-1.5 gap-0.5">

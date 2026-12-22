@@ -13,6 +13,8 @@
 
 :root {
   --accent-color: #3B82F6;
+  --on-accent: #FFFFFF;
+  --accent-ink: var(--accent-color);
   --bg-app: #000000;
   --bg-card: #1C1C1E;
   --bg-secondary: #2C2C2E;

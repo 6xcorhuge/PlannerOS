@@ -4,6 +4,7 @@
 // - en bas, deux volets : à gauche la gestion (réordonner, déplacer, supprimer, ajouter), à droite le minuteur
 //   (chrono ou pomodoro) avec Terminé. Sur iPhone, le minuteur passe au-dessus de la gestion.
 // Sert en plein écran (iPhone, iPad en portrait) et en volet de droite dans la boîte (iPad en paysage).
+import { onColor } from '@/lib/contrast';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, Reorder, useDragControls } from 'framer-motion';
 import { Check, ChevronsUp, CornerDownRight, GripVertical, ListEnd, MoreHorizontal, Pause, Play, Plus, RotateCcw, SkipForward, Square, Trash2 } from 'lucide-react';
@@ -290,12 +291,12 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
   if (!lists.length) {
     return (
       <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
-        <ListEnd size={44} style={{ color: accent }} />
+        <ListEnd size={44} style={{ color: 'var(--accent-ink)' }} />
         <p className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>La file est vide</p>
         <p className="text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
           Crée une tâche avec des étapes, sans date : chaque étape rejoint la file. Tu n'as plus qu'à les enchaîner, une à la fois.
         </p>
-        <button type="button" onClick={() => openCreateModal({ date: null, startTime: null })} className="mt-1 rounded-full px-4 py-2 text-[15px] font-semibold text-white" style={{ backgroundColor: accent }}>
+        <button type="button" onClick={() => openCreateModal({ date: null, startTime: null })} className="mt-1 rounded-full px-4 py-2 text-[15px] font-semibold text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>
           Nouvelle liste
         </button>
       </div>
@@ -314,7 +315,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
                       <button key={sub.id} type="button" onClick={() => uncheck(task, sub.id)} aria-label={`Décocher ${sub.title}`}
                         className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                         <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
-                          <Check size={12} color="#fff" strokeWidth={3} />
+                          <Check size={12} color={onColor(task.color)} strokeWidth={3} />
                         </span>
                         <span className="min-w-0 flex-1 truncate text-[14px] line-through" style={{ color: 'var(--text-secondary)' }}>{sub.title}</span>
                         {(sub.timeMs ?? 0) > 0 && <span className="flex-shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>{fmtMs(sub.timeMs ?? 0)}</span>}
@@ -325,7 +326,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
               </div>
             );
   const round = 'flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full';
-  const pill = (on: boolean, c = accent) => ({ backgroundColor: on ? c : 'var(--bg-secondary)', color: on ? '#fff' : 'var(--text-primary)' });
+  const pill = (on: boolean, c = accent) => ({ backgroundColor: on ? c : 'var(--bg-secondary)', color: on ? onColor(c) : 'var(--text-primary)' });
   const prog = current ? progressOf(current.task) : null;
 
   return (
@@ -340,7 +341,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
               return (
                 <button key={id ?? 'all'} type="button" onClick={() => { vibrateLight(); q.setFilter(id); }}
                   className="flex flex-shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-semibold" style={pill(on, l?.color ?? accent)}>
-                  {l && <DynamicIcon name={l.icon} size={14} color={on ? '#fff' : l.color} />}
+                  {l && <DynamicIcon name={l.icon} size={14} color={on ? onColor(l.color) : l.color} />}
                   <span className="max-w-[160px] truncate">{l ? l.title : 'Toute la file'}</span>
                 </button>
               );
@@ -438,7 +439,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
                 style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
                 {running ? <Pause size={24} /> : <Play size={24} />}
               </button>
-              <button type="button" onClick={() => void done()} disabled={busy} className="flex h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-full text-[18px] font-bold text-white" style={{ backgroundColor: accent }}>
+              <button type="button" onClick={() => void done()} disabled={busy} className="flex h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-full text-[18px] font-bold text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>
                 <Check size={22} strokeWidth={3} /> Terminé
               </button>
               {mode === 'bloc' && blocOn ? (
@@ -476,13 +477,13 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
                   <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void add(); }}
                     placeholder={`Ajouter à « ${target.title} »`} aria-label="Nouvelle micro-tâche"
                     className="min-w-0 flex-1 bg-transparent text-[16px] outline-none" style={{ color: 'var(--text-primary)' }} />
-                  {draft.trim() && <button type="button" onClick={() => void add()} className="rounded-full px-3 py-1 text-[14px] font-bold text-white" style={{ backgroundColor: accent }}>Ajouter</button>}
+                  {draft.trim() && <button type="button" onClick={() => void add()} className="rounded-full px-3 py-1 text-[14px] font-bold text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>Ajouter</button>}
                 </div>
                 {draft.trim() && (
                   <div className="mt-2 flex flex-wrap gap-1.5 pl-7">
                     {WHERE.map(([w, label]) => (
                       <button key={w} type="button" onClick={() => setWhere(w)} className="rounded-full px-2.5 py-1 text-[13px] font-semibold"
-                        style={{ backgroundColor: where === w ? `${accent}26` : 'var(--bg-card)', color: where === w ? accent : 'var(--text-secondary)' }}>{label}</button>
+                        style={{ backgroundColor: where === w ? `${accent}26` : 'var(--bg-card)', color: where === w ? 'var(--accent-ink)' : 'var(--text-secondary)' }}>{label}</button>
                     ))}
                   </div>
                 )}
@@ -498,7 +499,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
             className="fixed inset-x-4 z-[70] mx-auto flex max-w-md items-center gap-3 rounded-2xl px-4 py-3 shadow-xl"
             style={{ bottom: 'calc(env(safe-area-inset-bottom) + 96px)', backgroundColor: '#2C2C2E' }}>
             <span className="min-w-0 flex-1 truncate text-sm text-white">{undo.label}</span>
-            <button type="button" onClick={() => void undoLast()} className="text-sm font-bold" style={{ color: accent }}>Annuler</button>
+            <button type="button" onClick={() => void undoLast()} className="text-sm font-bold" style={{ color: 'var(--accent-ink)' }}>Annuler</button>
           </motion.div>
         )}
       </AnimatePresence>

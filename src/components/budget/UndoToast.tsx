@@ -20,7 +20,7 @@ export function UndoToast({ accent }: { accent: string }) {
           style={{ bottom: 'calc(env(safe-area-inset-bottom) + 96px)', backgroundColor: 'var(--bg-elevated, #2C2C2E)', border: '1px solid var(--border-subtle)' }}
           role="status">
           <span className="min-w-0 flex-1 truncate text-[15px]" style={{ color: 'var(--text-primary)' }}>{item.label}</span>
-          <button type="button" onClick={() => { vibrateLight(); item.run(); clear(); }} className="flex-shrink-0 text-[15px] font-bold" style={{ color: accent }}>Annuler</button>
+          <button type="button" onClick={() => { vibrateLight(); item.run(); clear(); }} className="flex-shrink-0 text-[15px] font-bold" style={{ color: 'var(--accent-ink)' }}>Annuler</button>
         </motion.div>
       )}
     </AnimatePresence>

@@ -1,4 +1,5 @@
 // Fiche détaillée d'une tâche (bottom sheet avec ajustement rapide -15/+15m, Focus, sous-tâches)
+import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import { addDays, parseISO } from 'date-fns';
@@ -360,8 +361,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   <button
                     type="button"
                     onClick={() => void pending.run('occurrence')}
-                    className="w-full rounded-xl py-3 text-sm font-semibold text-white"
-                    style={{ backgroundColor: liveTask.color }}
+                    className="w-full rounded-xl py-3 text-sm font-semibold"
+                    style={{ backgroundColor: liveTask.color, color: onColor(liveTask.color) }}
                   >
                     Cette occurrence uniquement
                   </button>
@@ -402,8 +403,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                         useAppStore.getState().setActiveTab('sport');
                       } else openHevy();
                     }}
-                    className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 min-h-[48px] text-[15px] font-semibold text-white"
-                    style={{ backgroundColor: liveTask.color }}
+                    className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 min-h-[48px] text-[15px] font-semibold"
+                    style={{ backgroundColor: liveTask.color, color: onColor(liveTask.color) }}
                   >
                     {past ? <Trophy size={18} /> : <ExternalLink size={18} />}
                     {past ? 'Voir performances' : 'Ouvrir Hevy'}
@@ -419,8 +420,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 min-h-[48px]"
                 style={{ backgroundColor: `${settings.accentColor}22` }}
               >
-                <Play size={18} style={{ color: settings.accentColor }} />
-                <span className="font-semibold" style={{ color: settings.accentColor }}>
+                <Play size={18} style={{ color: 'var(--accent-ink)' }} />
+                <span className="font-semibold" style={{ color: 'var(--accent-ink)' }}>
                   Lancer le mode Focus
                 </span>
               </motion.button>

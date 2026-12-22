@@ -27,7 +27,7 @@ export function PresentationPreview({ settings }: PresentationPreviewProps) {
                 className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold"
                 style={{
                   backgroundColor: active ? settings.accentColor : 'transparent',
-                  color: active ? '#FFFFFF' : 'var(--text-secondary)',
+                  color: active ? 'var(--on-accent)' : 'var(--text-secondary)',
                 }}
               >
                 {d}
@@ -81,12 +81,12 @@ export function PresentationPreview({ settings }: PresentationPreviewProps) {
             <div className="flex items-center gap-1 text-[11px]">
               <Clock size={11} style={{ color: 'var(--text-secondary)' }} />
               <span style={{ color: 'var(--text-secondary)' }}>Il te restera</span>
-              <span className="font-semibold" style={{ color: settings.accentColor }}>30min</span>
+              <span className="font-semibold" style={{ color: 'var(--accent-ink)' }}>30min</span>
               <span style={{ color: 'var(--text-secondary)' }}>de libre</span>
             </div>
             <span
               className="ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
-              style={{ backgroundColor: `${settings.accentColor}20`, color: settings.accentColor }}
+              style={{ backgroundColor: `${settings.accentColor}20`, color: 'var(--accent-ink)' }}
             >
               <Plus size={10} /> Ajouter
             </span>

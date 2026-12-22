@@ -1,6 +1,7 @@
 import { memo } from 'react';
 // Tâches qui se chevauchent : une seule carte pleine largeur, une ligne par tâche (heure · titre · rond).
 // Les titres restent lisibles (plus de colonnes étroites) ; la carte garde la hauteur du créneau couvert.
+import { onColor } from '@/lib/contrast';
 import { motion } from 'framer-motion';
 import { Check, Layers } from 'lucide-react';
 import type { TaskItem, DisplayDensity } from '@/types';
@@ -112,7 +113,7 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
                     {minimal && !cur && <span className="mr-1.5 text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{task.startTime}</span>}
                     {task.title}
                   </span>
-                  {cur && <span className="block text-[11px] font-semibold" style={{ color: settings.accentColor }}>En cours · jusqu'à {tEnd}</span>}
+                  {cur && <span className="block text-[11px] font-semibold" style={{ color: 'var(--accent-ink)' }}>En cours · jusqu'à {tEnd}</span>}
                 </div>
                 <button
                   type="button"
@@ -122,7 +123,7 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
                 >
                   <div className="flex h-5 w-5 items-center justify-center rounded-full border-2"
                     style={{ borderColor: task.color, backgroundColor: done ? task.color : 'transparent' }}>
-                    {done && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
+                    {done && <Check size={11} color={onColor(task.color)} strokeWidth={3} />}
                   </div>
                 </button>
               </motion.div>

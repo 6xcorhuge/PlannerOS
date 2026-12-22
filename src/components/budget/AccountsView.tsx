@@ -52,7 +52,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
 
   return (
     <div className="space-y-5 px-4 pb-32 pt-2 rail:pb-8">
-      <div className="relative overflow-hidden rounded-3xl p-5 text-white" style={{ background: `linear-gradient(135deg, ${accent}, ${accent}B3)` }}>
+      <div className="relative overflow-hidden rounded-3xl p-5" style={{ background: `linear-gradient(135deg, ${accent}, ${accent}B3)`, color: "var(--on-accent)" }}>
         <div className="flex items-center justify-between">
           <button type="button" onClick={() => { vibrateLight(); toggleHide(); }} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20" aria-label={hide ? 'Afficher les montants' : 'Masquer les montants'}>
             {hide ? <EyeOff size={19} /> : <Eye size={19} />}
@@ -145,7 +145,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
 
       <button type="button" onClick={() => { vibrateLight(); ui({ addAccount: true }); }}
         className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[16px] font-semibold"
-        style={{ border: `1.5px dashed ${accent}88`, color: accent }}>
+        style={{ border: `1.5px dashed ${accent}88`, color: 'var(--accent-ink)' }}>
         <Plus size={19} /> Ajouter un compte
       </button>
     </div>

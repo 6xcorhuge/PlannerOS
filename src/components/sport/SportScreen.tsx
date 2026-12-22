@@ -1,5 +1,6 @@
 // Onglet Sport : même en-tête et même bandeau que l'Agenda, puis le coup d'œil de la semaine,
 // les séances (prévues, faites, manquées, regroupées) et les statistiques par exercice.
+import { onColor } from '@/lib/contrast';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, Check, ChevronDown, ChevronRight, Flame, Pencil, Puzzle, RefreshCw, X } from 'lucide-react';
@@ -349,7 +350,7 @@ export function SportScreen() {
 
   const header = (
     <div className="flex min-w-0 flex-col items-start justify-center min-h-[44px]">
-      {connected && <span className="text-[13px] font-semibold" style={{ color: accent }}>{weekLabel}</span>}
+      {connected && <span className="text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>{weekLabel}</span>}
       <span className="text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>Sport</span>
     </div>
   );
@@ -446,7 +447,7 @@ export function SportScreen() {
               ))}
               <button type="button" onClick={() => setEditorOpen(true)}
                 className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"
-                style={{ backgroundColor: 'var(--bg-card)', color: accent }}>
+                style={{ backgroundColor: 'var(--bg-card)', color: 'var(--accent-ink)' }}>
                 <Pencil size={15} /> Modifier
               </button>
             </div>
@@ -530,7 +531,7 @@ export function SportScreen() {
             </button>
             <button type="button" disabled={selecting.ids.length < 2}
               onClick={() => setNaming(defaultTitle({ key: '', members: selectedWorkouts }))}
-              className="flex-1 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-40" style={{ backgroundColor: accent }}>
+              className="flex-1 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-40" style={{ backgroundColor: accent }}>
               Regrouper ({selecting.ids.length})
             </button>
           </motion.div>
@@ -541,7 +542,7 @@ export function SportScreen() {
         <form className="space-y-2 px-5 pb-8" onSubmit={e => { e.preventDefault(); if (naming?.trim()) confirmGroup(naming.trim()); }}>
           <input value={naming ?? ''} onChange={e => setNaming(e.target.value)} autoFocus
             className="w-full rounded-xl px-3 py-3 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-          <button type="submit" disabled={!naming?.trim()} className="w-full rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-50"
+          <button type="submit" disabled={!naming?.trim()} className="w-full rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-50"
             style={{ backgroundColor: accent }}>
             Regrouper {selectedWorkouts.length} activités
           </button>
@@ -555,7 +556,7 @@ export function SportScreen() {
             className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-xl"
             style={{ bottom: 'calc(env(safe-area-inset-bottom) + 104px)', backgroundColor: '#2C2C2E' }} role="status">
             <span className="text-sm text-white">Activités dissociées</span>
-            <button type="button" onClick={undoUngroup} className="text-sm font-bold" style={{ color: accent }}>Annuler</button>
+            <button type="button" onClick={undoUngroup} className="text-sm font-bold" style={{ color: 'var(--accent-ink)' }}>Annuler</button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -573,7 +574,7 @@ export function SportScreen() {
                 : 'Il manquait des pièces la semaine dernière. Réessaie cette semaine : chaque séance prévue faite te donne une pièce.'}
             </p>
             <div className="mt-6 space-y-2">
-              <button type="button" onClick={() => closeNotice(true)} className="w-full rounded-2xl py-3.5 text-[15px] font-bold text-white" style={{ backgroundColor: '#FF9F0A' }}>
+              <button type="button" onClick={() => closeNotice(true)} className="w-full rounded-2xl py-3.5 text-[15px] font-bold" style={{ backgroundColor: '#FF9F0A', color: onColor('#FF9F0A') }}>
                 Planifier mes séances
               </button>
               <button type="button" onClick={() => closeNotice(false)} className="w-full rounded-2xl py-3 text-[15px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>

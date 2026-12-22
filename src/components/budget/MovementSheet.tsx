@@ -1,4 +1,5 @@
 // Ajouter ou modifier une dépense, une recette ou un virement entre mes comptes.
+import { onColor } from '@/lib/contrast';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Trash2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
@@ -193,7 +194,7 @@ export function MovementSheet() {
                   {category.subcategories.map(s => (
                     <button key={s} type="button" onClick={() => { vibrateLight(); setSub(v => (v === s ? null : s)); }}
                       className="rounded-full px-3 py-1.5 text-[13px] font-medium"
-                      style={sub === s ? { backgroundColor: category.color, color: '#FFFFFF' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                      style={sub === s ? { backgroundColor: category.color, color: onColor(category.color) } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
                       {s}
                     </button>
                   ))}
@@ -230,7 +231,7 @@ export function MovementSheet() {
           <div className="space-y-2 rounded-2xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <label className="flex items-center justify-between px-3 py-2.5">
               <span className="text-[15px]" style={{ color: 'var(--text-primary)' }}>Date</span>
-              <span className="relative text-[15px] font-semibold first-letter:uppercase" style={{ color: accent }}>
+              <span className="relative text-[15px] font-semibold first-letter:uppercase" style={{ color: 'var(--accent-ink)' }}>
                 {date === toLocalDateStr() ? "Aujourd'hui" : format(parseISO(date), 'EEE d MMM yyyy', { locale: fr })}
                 <input type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)}
                   className="absolute inset-0 w-full min-w-0 opacity-0" aria-label="Date" />
@@ -265,7 +266,7 @@ export function MovementSheet() {
           )}
 
           <button type="button" disabled={!canSave || t !== type} onClick={submit}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[16px] font-bold text-white disabled:opacity-40"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[16px] font-bold text-[color:var(--on-accent)] disabled:opacity-40"
             style={{ backgroundColor: accent }}>
             <Check size={20} strokeWidth={3} /> {editing ? 'Enregistrer' : 'Ajouter'}
           </button>

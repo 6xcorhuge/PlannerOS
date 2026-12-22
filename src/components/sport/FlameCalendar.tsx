@@ -181,7 +181,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
                   if (hevy && !inMonth) return <span key={d} />;
                   const st = states[d] ?? 'none';
                   const piece = pieceDays.has(d) || catchUpDays.has(d);
-                  const circle = st === 'done' ? { backgroundColor: piece ? accent : extraColor, color: piece ? '#FFFFFF' : '#1C1C1E' }
+                  const circle = st === 'done' ? { backgroundColor: piece ? accent : extraColor, color: piece ? 'var(--on-accent)' : '#1C1C1E' }
                     : st === 'planned' ? { boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'missed' ? { backgroundImage: hatch(accent), boxShadow: `inset 0 0 0 2px ${accent}` }
                     : st === 'moved' ? { backgroundImage: hatch(GREY), boxShadow: `inset 0 0 0 1.5px ${GREY}99` }
@@ -219,7 +219,7 @@ export function FlameCalendar({ open, onClose, onOpenSession, onOpenWorkout }: {
                 {([['mem', 'Souvenirs'], ['cal', 'Calendrier']] as const).map(([v, l]) => (
                   <button key={v} type="button" onClick={() => { setPicked(null); setView(v); }} aria-pressed={view === v}
                     className="flex-1 rounded-full py-2 text-sm font-semibold"
-                    style={view === v ? { backgroundColor: accent, color: '#FFFFFF' } : { color: 'var(--text-primary)' }}>
+                    style={view === v ? { backgroundColor: accent, color: 'var(--on-accent)' } : { color: 'var(--text-primary)' }}>
                     {l}
                   </button>
                 ))}

@@ -1,4 +1,5 @@
 // Modale de création/édition de tâches (bottom sheet 2 étapes, fidèle aux captures Structured)
+import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -338,7 +339,7 @@ export function TaskModal() {
             {/* En-tête plein couleur : on le tire vers le bas pour fermer (sauf l'icône et le titre) */}
             <div
               className="px-5 pt-1.5 pb-4 transition-colors duration-200"
-              style={{ backgroundColor: taskDraft.color, touchAction: 'none' }}
+              style={{ backgroundColor: taskDraft.color, touchAction: 'none', color: onColor(taskDraft.color) }}
               onPointerDown={e => dragControls.start(e)}
             >
               <div className="mx-auto mb-1.5 h-1 w-10 rounded-full bg-white/50" aria-hidden />
@@ -348,14 +349,14 @@ export function TaskModal() {
                   whileTap={{ scale: 0.88 }}
                   onClick={closeModal}
                   onPointerDown={e => e.stopPropagation()}
-                  className="flex h-9 w-9 items-center justify-center rounded-full"
+                  className="flex h-11 w-11 items-center justify-center rounded-full"
                   style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}
                   aria-label="Fermer"
                 >
                   <X size={18} color="#FFFFFF" />
                 </motion.button>
 
-                <span className="text-xs font-semibold uppercase tracking-wider text-white/85">
+                <span className="text-xs font-semibold uppercase tracking-wider opacity-85">
                   {taskDraft.id ? 'Modifier' : 'Nouvelle tâche'} · {taskModalStep}/2
                 </span>
               </div>
@@ -386,10 +387,10 @@ export function TaskModal() {
                       }
                     }}
                     placeholder="Que veux-tu faire ?"
-                    className="w-full bg-transparent text-lg font-semibold text-white outline-none placeholder-white/60 border-b border-white/50 pb-1"
+                    className="w-full bg-transparent text-lg font-semibold text-current outline-none placeholder:text-current placeholder:opacity-60 border-b border-current/50 pb-1"
                   />
                   {taskDraft.startTime && (
-                    <p className="text-xs text-white/85 mt-1 font-medium">
+                    <p className="text-xs opacity-85 mt-1 font-medium">
                       {taskDraft.startTime} – {endTimeValue} · {formatDuration(taskDraft.durationMinutes)}
                     </p>
                   )}
@@ -604,10 +605,11 @@ export function TaskModal() {
                       className="mt-1 flex w-full items-center justify-center gap-2 rounded-full py-4 min-h-[52px]"
                       style={{
                         backgroundColor: taskDraft.title.trim() ? taskDraft.color : 'var(--bg-secondary)',
+                        color: taskDraft.title.trim() ? onColor(taskDraft.color) : 'var(--text-secondary)',
                       }}
                     >
-                      <span className="font-bold text-white text-base">Continuer</span>
-                      <ChevronRight size={18} className="text-white" />
+                      <span className="font-bold text-base">Continuer</span>
+                      <ChevronRight size={18} />
                     </motion.button>
                   </motion.div>
                 )}
@@ -983,7 +985,7 @@ export function TaskModal() {
                           >
                             <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2"
                               style={{ borderColor: taskDraft.color, backgroundColor: subtask.completed ? taskDraft.color : 'transparent' }}>
-                              {subtask.completed && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+                              {subtask.completed && <Check size={12} color={onColor(taskDraft.color)} strokeWidth={3} />}
                             </span>
                           </button>}
                           <input
@@ -1047,9 +1049,9 @@ export function TaskModal() {
                       whileTap={{ scale: 0.96 }}
                       onClick={handleSave}
                       className="mt-2 w-full rounded-full py-4 min-h-[52px]"
-                      style={{ backgroundColor: taskDraft.color }}
+                      style={{ backgroundColor: taskDraft.color, color: onColor(taskDraft.color) }}
                     >
-                      <span className="font-bold text-white text-base">
+                      <span className="font-bold text-base">
                         {taskDraft.id ? 'Enregistrer' : "Ajouter à l'agenda"}
                       </span>
                     </motion.button>

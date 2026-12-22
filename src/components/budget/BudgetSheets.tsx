@@ -127,7 +127,7 @@ function MonthInfoSheet({ data, onPlan }: { data: Data; onPlan: () => void }) {
           </p>
         </div>
         <button type="button" onClick={() => { set({ monthInfo: null }); onPlan(); }} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold"
-          style={{ backgroundColor: `${accent}22`, color: accent }}><Pencil size={16} /> Modifier le budget du mois</button>
+          style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}><Pencil size={16} /> Modifier le budget du mois</button>
       </div>
     </BottomSheet>
   );
@@ -551,7 +551,7 @@ function AccountSheet({ data }: { data: Data }) {
   const cardOf = (cid?: string) => accounts.find(x => x.id === cid);
   return (
     <BottomSheet open={!!id} onClose={close} z={accZ}
-      header={<SheetTitle title={<span className="flex items-center gap-2"><span className="truncate">{a.name}</span>{a.hidden && <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>Masqué</span>}</span>} right={<button type="button" onClick={() => set({ accountEdit: { account: a } })} className="rounded-full px-3 py-1.5 text-[14px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>Modifier</button>} />}>
+      header={<SheetTitle title={<span className="flex items-center gap-2"><span className="truncate">{a.name}</span>{a.hidden && <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>Masqué</span>}</span>} right={<button type="button" onClick={() => set({ accountEdit: { account: a } })} className="rounded-full px-3 py-1.5 text-[14px] font-semibold" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>Modifier</button>} />}>
       <div className="space-y-4 px-5 pb-12">
         <div className="rounded-3xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
           <div className="flex items-center gap-3">
@@ -598,7 +598,7 @@ function AccountSheet({ data }: { data: Data }) {
           )}
           {adjusting == null ? (
             <button type="button" onClick={() => setAdjusting(String(a.kind === 'card' ? owed : balance).replace('.', ','))}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[15px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: accent }}>
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[15px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--accent-ink)' }}>
               <Scale size={16} /> Ajuster le solde
             </button>
           ) : (
@@ -610,15 +610,15 @@ function AccountSheet({ data }: { data: Data }) {
                   aria-label={a.kind === 'card' ? 'Montant dû réel' : 'Solde réel'} placeholder={a.kind === 'card' ? 'Montant dû réel' : 'Solde réel'}
                   className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[18px] font-semibold tabular-nums outline-none" style={{ backgroundColor: 'var(--bg-card)', color: adjustValue != null && adjustValue < 0 && a.kind !== 'card' ? '#FF453A' : 'var(--text-primary)' }} />
                 <button type="button" onClick={() => { setAdjusting(null); setAdjustDate(''); }} className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }} aria-label="Annuler"><X size={20} /></button>
-                <button type="button" onClick={saveAdjust} disabled={adjustValue == null} className="flex h-11 w-11 items-center justify-center rounded-xl text-white disabled:opacity-40" style={{ backgroundColor: accent }} aria-label="Valider le solde"><Check size={20} /></button>
+                <button type="button" onClick={saveAdjust} disabled={adjustValue == null} className="flex h-11 w-11 items-center justify-center rounded-xl text-[color:var(--on-accent)] disabled:opacity-40" style={{ backgroundColor: accent }} aria-label="Valider le solde"><Check size={20} /></button>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold">
                 <span className="mr-0.5 font-medium" style={{ color: 'var(--text-secondary)' }}>Solde</span>
                 {([['', 'maintenant'], ...(today.slice(8) !== '01' ? [[`${today.slice(0, 8)}01`, `au 1er ${format(parseISO(today), 'MMM', { locale: fr })}`]] : [])] as [string, string][]).map(([v, l]) => (
                   <button key={l} type="button" onPointerDown={e => e.preventDefault()} onClick={() => setAdjustDate(v)} className="rounded-full px-2.5 py-1.5"
-                    style={{ backgroundColor: adjustDate === v ? accent : 'var(--bg-card)', color: adjustDate === v ? '#fff' : 'var(--text-primary)' }}>{l}</button>
+                    style={{ backgroundColor: adjustDate === v ? accent : 'var(--bg-card)', color: adjustDate === v ? 'var(--on-accent)' : 'var(--text-primary)' }}>{l}</button>
                 ))}
-                <label className="relative rounded-full px-2.5 py-1.5" style={{ backgroundColor: adjustDate && !adjustDate.endsWith('-01') ? accent : 'var(--bg-card)', color: adjustDate && !adjustDate.endsWith('-01') ? '#fff' : 'var(--text-primary)' }}>
+                <label className="relative rounded-full px-2.5 py-1.5" style={{ backgroundColor: adjustDate && !adjustDate.endsWith('-01') ? accent : 'var(--bg-card)', color: adjustDate && !adjustDate.endsWith('-01') ? 'var(--on-accent)' : 'var(--text-primary)' }}>
                   {adjustDate && !adjustDate.endsWith('-01') ? `au ${format(parseISO(adjustDate), 'd MMM', { locale: fr })}` : 'autre date'}
                   <input type="date" value={adjustDate || today} max={today} aria-label="Date du solde" onChange={e => setAdjustDate(e.target.value && e.target.value < today ? e.target.value : '')} className="absolute inset-0 opacity-0" />
                 </label>
@@ -730,14 +730,14 @@ function NetWorthSheet({ data }: { data: Data }) {
       <div className="space-y-4 px-5 pb-10">
         <div className="relative rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
           <div className="mb-1 flex items-center justify-between px-1">
-            <button type="button" onClick={() => setPick(p => !p)} className="flex items-center gap-1 text-[16px] font-semibold" style={{ color: accent }}>{label}<ChevronDown size={16} /></button>
+            <button type="button" onClick={() => setPick(p => !p)} className="flex items-center gap-1 text-[16px] font-semibold" style={{ color: 'var(--accent-ink)' }}>{label}<ChevronDown size={16} /></button>
             <span className="text-[18px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(series[series.length - 1]?.value ?? 0)}</span>
           </div>
           {pick && (
             <div className="absolute left-3 top-11 z-10 max-h-72 w-60 overflow-y-auto overscroll-contain rounded-2xl p-1 shadow-xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
               {[['net', 'Patrimoine net'], ['have', "Ce que j'ai"], ['owe', 'Ce que je dois'], ...accounts.filter(a => !a.hidden).map(a => [a.id, a.name])].map(([k, l]) => (
                 <button key={k} type="button" onClick={() => { setSel(k); setPick(false); }} className="block w-full rounded-xl px-3 py-2.5 text-left text-[15px]"
-                  style={{ color: sel === k ? accent : 'var(--text-primary)', fontWeight: sel === k ? 700 : 400 }}>{l}</button>
+                  style={{ color: sel === k ? 'var(--accent-ink)' : 'var(--text-primary)', fontWeight: sel === k ? 700 : 400 }}>{l}</button>
               ))}
             </div>
           )}

@@ -1,5 +1,6 @@
 // Tâche ou événement « toute la journée » : une ligne compacte pleine largeur, sans colonne d'heure
 // ni bulle (le titre de section « Toute la journée » suffit). Pointillés pour un calendrier partagé.
+import { onColor } from '@/lib/contrast';
 import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import type { TaskItem } from '@/types';
@@ -38,7 +39,7 @@ export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string
         className="flex h-9 w-9 flex-shrink-0 items-center justify-center">
         <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2"
           style={{ borderColor: task.color, backgroundColor: done ? task.color : 'transparent' }}>
-          {done && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+          {done && <Check size={12} color={onColor(task.color)} strokeWidth={3} />}
         </span>
       </button>
     </motion.div>

@@ -201,7 +201,7 @@ function PastMonth({ list, month, onPlan, accent }: { list: Data['list']; month:
       <span className="text-[14px] first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>Sorties de {format(parseISO(`${month}-01`), 'MMMM', { locale: fr })}</span>
       <span className="text-[32px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(out)}</span>
       <span className="text-[14px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>Recettes {euroShort(inn)} · solde du mois {euroShort(inn - out)}</span>
-      <button type="button" onClick={onPlan} className="mt-2 text-[14px] font-semibold" style={{ color: accent }}>Créer un budget pour ce mois</button>
+      <button type="button" onClick={onPlan} className="mt-2 text-[14px] font-semibold" style={{ color: 'var(--accent-ink)' }}>Créer un budget pour ce mois</button>
     </div>
   );
 }
@@ -285,7 +285,7 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
       <div className="flex items-center justify-between px-1.5 pb-1.5 pt-0.5">
         <span className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{editing ? 'Réorganiser' : 'Catégories'}</span>
         {editing ? (
-          <button type="button" onClick={done} className="rounded-full px-3 py-1 text-[14px] font-bold text-white" style={{ backgroundColor: accent }}>OK</button>
+          <button type="button" onClick={done} className="rounded-full px-3 py-1 text-[14px] font-bold text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>OK</button>
         ) : (
           <span className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
             <span className="inline-block h-1.5 w-4 rounded-full" style={{ backgroundColor: 'var(--text-secondary)' }} />variable
@@ -308,7 +308,7 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
         ))}
       </div>
       {!editing && quiet > 0 && (
-        <button type="button" onClick={() => setShowAll(v => !v)} className="flex w-full items-center justify-center gap-1 pt-2 pb-1 text-[14px] font-semibold" style={{ color: accent }}>
+        <button type="button" onClick={() => setShowAll(v => !v)} className="flex w-full items-center justify-center gap-1 pt-2 pb-1 text-[14px] font-semibold" style={{ color: 'var(--accent-ink)' }}>
           {showAll ? 'Masquer les catégories sans dépense' : `+ ${quiet} catégorie${quiet > 1 ? 's' : ''} sans dépense`}
           <ChevronDown size={15} style={{ transform: showAll ? 'rotate(180deg)' : 'none' }} />
         </button>

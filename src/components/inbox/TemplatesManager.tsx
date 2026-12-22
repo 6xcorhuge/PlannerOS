@@ -70,7 +70,7 @@ export function TemplatesManager() {
                     {templates.length > 0 && (
                       <button type="button" onClick={() => { setTplManage(v => !v); setTplConfirm(null); }}
                         className="rounded-full px-3 py-1 text-xs font-semibold"
-                        style={tplManage ? { backgroundColor: settings.accentColor, color: '#FFFFFF' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                        style={tplManage ? { backgroundColor: settings.accentColor, color: 'var(--on-accent)' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
                         {tplManage ? 'OK' : 'Modifier'}
                       </button>
                     )}
@@ -127,7 +127,7 @@ export function TemplatesManager() {
                       {tplDraft.trim() && (
                         <button type="button" onMouseDown={e => e.preventDefault()} onClick={createTemplate} aria-label="Ajouter le modèle"
                           className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: settings.accentColor }}>
-                          <CornerDownLeft size={15} color="#FFFFFF" strokeWidth={2.5} />
+                          <CornerDownLeft size={15} color="var(--on-accent)" strokeWidth={2.5} />
                         </button>
                       )}
                     </div>
@@ -140,7 +140,7 @@ export function TemplatesManager() {
             className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-xl"
             style={{ bottom: 'calc(env(safe-area-inset-bottom) + 96px)', backgroundColor: '#2C2C2E' }}>
             <span className="text-sm text-white">Modèle « {tplUndo.tpl.title} » supprimé</span>
-            <button type="button" onClick={restoreTemplate} className="text-sm font-bold" style={{ color: settings.accentColor }}>Annuler</button>
+            <button type="button" onClick={restoreTemplate} className="text-sm font-bold" style={{ color: 'var(--accent-ink)' }}>Annuler</button>
           </motion.div>
         )}
       </AnimatePresence>

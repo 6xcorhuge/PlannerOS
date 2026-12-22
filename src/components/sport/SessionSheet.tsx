@@ -191,7 +191,7 @@ function WorkoutDetail({ w, accent, onExercise }: { w: HevyWorkout; accent: stri
             ))}
           </div>
           {split.length > 3 && (
-            <button type="button" onClick={() => setAllMuscles(v => !v)} className="mt-2 text-sm font-medium" style={{ color: accent }}>
+            <button type="button" onClick={() => setAllMuscles(v => !v)} className="mt-2 text-sm font-medium" style={{ color: 'var(--accent-ink)' }}>
               {allMuscles ? 'Voir moins' : `Voir ${split.length - 3} de plus`}
             </button>
           )}
@@ -200,7 +200,7 @@ function WorkoutDetail({ w, accent, onExercise }: { w: HevyWorkout; accent: stri
 
       <div className="mt-6 flex items-center justify-between">
         <h3 className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>Entraînement</h3>
-        <button type="button" onClick={openHevy} className="flex items-center gap-1 text-sm font-medium" style={{ color: accent }}>
+        <button type="button" onClick={openHevy} className="flex items-center gap-1 text-sm font-medium" style={{ color: 'var(--accent-ink)' }}>
           Ouvrir dans Hevy <ExternalLink size={14} />
         </button>
       </div>
@@ -221,7 +221,7 @@ function WorkoutDetail({ w, accent, onExercise }: { w: HevyWorkout; accent: stri
               <button type="button" onClick={() => onExercise?.(e.exercise_template_id || e.title)}
                 className="flex w-full items-center gap-3 text-left" aria-label={`Statistiques : ${e.title}`}>
                 <ExerciseThumb title={e.title} thumb={templates[e.exercise_template_id]?.thumb} accent={accent} />
-                <p className="flex-1 text-[17px] font-semibold" style={{ color: accent }}>{e.title}</p>
+                <p className="flex-1 text-[17px] font-semibold" style={{ color: 'var(--accent-ink)' }}>{e.title}</p>
                 <TrendingUp size={16} style={{ color: 'var(--text-secondary)' }} />
               </button>
               {e.notes && (
@@ -281,7 +281,7 @@ function GarminDetail({ w, accent }: { w: HevyWorkout; accent: string }) {
       ]} />
       <a href={`https://connect.garmin.com/modern/activity/${w.id.replace(/^g-/, '')}`} target="_blank" rel="noreferrer"
         className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
-        style={{ backgroundColor: 'var(--bg-secondary)', color: accent }}>
+        style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--accent-ink)' }}>
         Ouvrir dans Garmin Connect <ExternalLink size={16} />
       </a>
     </div>
@@ -327,7 +327,7 @@ function ManualDetail({ w, accent, onClose }: { w: HevyWorkout; accent: string; 
       <SessionMedia w={w} />
       <button type="button" onClick={() => { onClose(); openForm(w); }}
         className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
-        style={{ backgroundColor: 'var(--bg-secondary)', color: accent }}>
+        style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--accent-ink)' }}>
         <Pencil size={16} /> Modifier ou supprimer
       </button>
     </div>
@@ -416,7 +416,7 @@ export function SessionSheet({ session, workout, pager, onClose, onExercise }: {
             </p>
           </div>
           <button type="button" onClick={() => { onClose(); planSession(session); }}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold text-white"
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold text-[color:var(--on-accent)]"
             style={{ backgroundColor: accent }}>
             <CalendarPlus size={18} />
             {session.task?.startTime ? 'Modifier la planification' : 'Appuyer pour planifier'}

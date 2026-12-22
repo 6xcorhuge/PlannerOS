@@ -1,5 +1,6 @@
 // Filtre de l'agenda par catégorie : on coche les catégories à afficher (rien de coché = tout).
 // Toutes les catégories (par défaut ou de projet) se renomment et se suppriment ici.
+import { onColor } from '@/lib/contrast';
 import { useEffect, useState } from 'react';
 import type { TaskCategory } from '@/types';
 import { IconPicker } from '@/components/task/IconPicker';
@@ -76,13 +77,13 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
         <div className="flex flex-shrink-0 gap-2">
           {filter.length > 0 && !manage && (
             <button type="button" onClick={() => void updateSettings({ agendaFilter: [] })}
-              className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold" style={{ backgroundColor: `${accent}26`, color: accent }}>
+              className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold" style={{ backgroundColor: `${accent}26`, color: 'var(--accent-ink)' }}>
               Tout voir
             </button>
           )}
           <button type="button" onClick={() => { setManage(m => !m); setConfirm(null); setEditing(null); }}
             className="rounded-xl px-3 py-2 text-sm font-semibold"
-            style={manage ? { backgroundColor: accent, color: '#FFFFFF' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+            style={manage ? { backgroundColor: accent, color: 'var(--on-accent)' } : { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
             {manage ? 'OK' : 'Modifier'}
           </button>
         </div>
@@ -141,7 +142,7 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
         {undo && (
           <div className="flex items-center gap-2 rounded-2xl px-3 py-2" style={{ backgroundColor: 'var(--bg-secondary)', boxShadow: `inset 0 0 0 1.5px ${accent}` }}>
             <span className="flex-1 text-sm" style={{ color: 'var(--text-primary)' }}>« {undo.cat.name} » supprimée</span>
-            <button type="button" onClick={() => void restore()} className="rounded-xl px-3 py-2 text-sm font-bold" style={{ backgroundColor: accent, color: '#FFFFFF' }}>
+            <button type="button" onClick={() => void restore()} className="rounded-xl px-3 py-2 text-sm font-bold" style={{ backgroundColor: accent, color: 'var(--on-accent)' }}>
               Annuler
             </button>
           </div>
@@ -176,7 +177,7 @@ function CategoryEditor({ cat, onDone }: { cat: TaskCategory; onDone: (patch: Pa
         <button type="button" onClick={() => onDone(null)} className="flex-1 rounded-xl py-2.5 text-sm font-semibold"
           style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>Annuler</button>
         <button type="button" onClick={() => onDone(name.trim() ? { name: name.trim(), color, icon } : null)}
-          className="flex-1 rounded-xl py-2.5 text-sm font-bold text-white" style={{ backgroundColor: color }}>Enregistrer</button>
+          className="flex-1 rounded-xl py-2.5 text-sm font-bold" style={{ backgroundColor: color, color: onColor(color) }}>Enregistrer</button>
       </div>
     </div>
   );

@@ -2,6 +2,7 @@
 // au lever (en bas) ; trait plein = coucher moyen, pointillés = lever moyen.
 // Même principe que TouchChart : aucun chiffre sur les barres, on touche (ou on glisse le doigt) et
 // la date avec les heures s'affiche dans une pastille sur l'axe ; les nuits sans donnée ne se touchent pas.
+import { onColor } from '@/lib/contrast';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useHaptics } from '@/hooks/useHaptics';
 import { fmtBed } from '@/sport/glance';
@@ -105,7 +106,7 @@ export function SleepScheduleChart({ data, color, selected, onSelect, avgBed, av
           <>
             <span className="absolute -top-[5px] h-0 w-0 -translate-x-1/2" style={{ left: selX, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderBottom: `5px solid ${color}` }} />
             <div ref={pill} className="absolute top-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] leading-none tabular-nums"
-              style={{ left: pillLeft, backgroundColor: color, color: '#FFFFFF', boxShadow: `0 4px 14px ${color}55` }}>
+              style={{ left: pillLeft, backgroundColor: color, color: onColor(color), boxShadow: `0 4px 14px ${color}55` }}>
               <span className="font-medium opacity-90">{sel.title.charAt(0).toUpperCase() + sel.title.slice(1)}</span>
               <span className="mx-1 opacity-60">·</span>
               <span className="font-bold">{fmtBed(sel.bed!)} → {fmtBed(sel.wake!)}</span>

@@ -1,4 +1,5 @@
 // Racine de l'application Routine (clone complet Structured PWA)
+import { inkOn, onColor } from '@/lib/contrast';
 import { seedSettings, applyRemoteSettings, watchSettings } from '@/lib/settingsSync';
 import { getFeeds, usePrefs } from '@/lib/prefs';
 import type { CalendarFeed } from '@/types';
@@ -171,6 +172,9 @@ export function App() {
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'light' ? '#F2F2F7' : '#000000');
       document.documentElement.setAttribute('data-font', settings.fontFamily);
       document.documentElement.style.setProperty('--accent-color', settings.accentColor);
+      // Lisibilité de l'accent (audit) : texte posé dessus (blanc ou noir) et version « encre » pour écrire avec
+      document.documentElement.style.setProperty('--on-accent', onColor(settings.accentColor));
+      document.documentElement.style.setProperty('--accent-ink', inkOn(settings.accentColor, resolved === 'light' ? '#F2F2F7' : '#2C2C2E'));
     };
 
     applyTheme();

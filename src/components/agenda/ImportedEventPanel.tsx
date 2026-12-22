@@ -81,7 +81,7 @@ export function ImportedEventPanel({ task, date, onClose }: { task: TaskItem; da
         </div>
       )}
 
-      <button type="button" onClick={toggleDone} className={`${btn} w-full text-white`} style={{ backgroundColor: done ? 'var(--bg-secondary)' : accent, color: done ? 'var(--text-primary)' : '#FFFFFF' }}>
+      <button type="button" onClick={toggleDone} className={`${btn} w-full`} style={{ backgroundColor: done ? 'var(--bg-secondary)' : accent, color: done ? 'var(--text-primary)' : 'var(--on-accent)' }}>
         <Check size={17} strokeWidth={3} /> {done ? 'Pas encore fait' : 'C’est fait'}
       </button>
       <div className="grid grid-cols-2 gap-2">

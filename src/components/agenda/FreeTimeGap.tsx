@@ -57,7 +57,7 @@ export function FreeTimeGap({ slot, density, current = false }: FreeTimeGapProps
         >
           <Clock size={12} style={{ color: 'var(--text-secondary)' }} />
           <span style={{ color: 'var(--text-secondary)' }}>{current ? 'Il te reste ' : ''}</span>
-          <span className="font-semibold" style={{ color: settings.accentColor }}>{durationLabel}</span>
+          <span className="font-semibold" style={{ color: 'var(--accent-ink)' }}>{durationLabel}</span>
           <span style={{ color: 'var(--text-secondary)' }}>de libre</span>
           <span
             className="ml-1 flex h-5 w-5 items-center justify-center rounded-full"

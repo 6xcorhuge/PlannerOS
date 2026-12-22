@@ -92,14 +92,14 @@ export function BottomNav() {
                   size={20}
                   strokeWidth={isActive ? 2.3 : 1.8}
                   style={{
-                    color: isActive ? settings.accentColor : 'var(--text-primary)',
+                    color: isActive ? 'var(--accent-ink)' : 'var(--text-primary)',
                     opacity: isActive ? 1 : 0.78,
                   }}
                 />
                 <span
                   className="text-[10px] font-medium leading-tight"
                   style={{
-                    color: isActive ? settings.accentColor : 'var(--text-primary)',
+                    color: isActive ? 'var(--accent-ink)' : 'var(--text-primary)',
                     opacity: isActive ? 1 : 0.78,
                   }}
                 >
@@ -123,7 +123,7 @@ export function BottomNav() {
           }}
           aria-label={activeTab === 'budget' ? 'Ajouter une dépense' : 'Ajouter une tâche'}
         >
-          <Plus size={28} className="text-white" strokeWidth={2.5} />
+          <Plus size={28} className="text-[color:var(--on-accent)]" strokeWidth={2.5} />
         </motion.button>
       </div>
     </div>
@@ -143,7 +143,7 @@ export function SideRail() {
         className="mt-4 mb-3 flex h-[56px] w-[56px] items-center justify-center rounded-2xl"
         style={{ backgroundColor: settings.accentColor, boxShadow: `0 6px 20px ${settings.accentColor}55` }}
         aria-label={activeTab === 'budget' ? 'Ajouter une dépense' : 'Ajouter une tâche'}>
-        <Plus size={28} className="text-white" strokeWidth={2.5} />
+        <Plus size={28} className="text-[color:var(--on-accent)]" strokeWidth={2.5} />
       </motion.button>
       {TABS.map(tab => {
         const isActive = activeTab === tab.id;

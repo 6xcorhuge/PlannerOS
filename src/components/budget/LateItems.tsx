@@ -1,4 +1,5 @@
 // Ce qui était prévu et dont la date est passée sans saisie : « c'est passé ? »
+import { onColor } from '@/lib/contrast';
 import { Check, Pencil } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
@@ -35,7 +36,7 @@ export function LateItems({ items, categories }: { items: PlannedState[]; catego
               <Pencil size={15} />
             </button>
             <button type="button" onClick={() => { vibrateSuccess(); saveMovement(draft); }}
-              className="flex h-9 items-center gap-1 rounded-full px-3 text-[14px] font-bold text-white" style={{ backgroundColor: '#FF9F0A' }}>
+              className="flex h-9 items-center gap-1 rounded-full px-3 text-[14px] font-bold" style={{ backgroundColor: '#FF9F0A', color: onColor('#FF9F0A') }}>
               <Check size={15} strokeWidth={3} /> Oui
             </button>
           </div>

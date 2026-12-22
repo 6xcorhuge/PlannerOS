@@ -75,7 +75,7 @@ export function CalendarFeedCard({ onStatus }: { onStatus: (msg: string) => void
             type="button"
             disabled={busy}
             onClick={() => void subscribe()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-60"
             style={{ backgroundColor: settings.accentColor }}
           >
             <CalendarPlus size={16} /> S'abonner dans Calendrier

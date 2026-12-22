@@ -40,7 +40,7 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
         <Seg value={mode} options={[['list', 'Liste'], ['stats', 'Stats']]} onChange={v => { vibrateLight(); setMode(v); }} />
         {mode === 'list' && (
           <button type="button" onClick={() => { vibrateLight(); toggleCal(); }} className="flex h-9 w-9 items-center justify-center rounded-full"
-            style={{ backgroundColor: calOpen ? `${accent}26` : 'var(--bg-secondary)', color: calOpen ? accent : 'var(--text-secondary)' }} aria-label={calOpen ? 'Cacher le calendrier' : 'Afficher le calendrier'}>
+            style={{ backgroundColor: calOpen ? `${accent}26` : 'var(--bg-secondary)', color: calOpen ? 'var(--accent-ink)' : 'var(--text-secondary)' }} aria-label={calOpen ? 'Cacher le calendrier' : 'Afficher le calendrier'}>
             <CalendarDays size={18} />
           </button>
         )}
@@ -180,14 +180,14 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
         <div className="relative mb-2 flex items-center justify-between">
           <h3 className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Tendance</h3>
           <button type="button" onClick={() => setPickOpen(o => !o)} className="flex items-center gap-1 rounded-full px-3 py-1 text-[14px] font-semibold"
-            style={{ backgroundColor: `${accent}22`, color: accent }}>
+            style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>
             {trendCat === 'all' ? 'Toutes' : catOf(trendCat)?.name}<ChevronDown size={14} />
           </button>
           {pickOpen && (
             <div className="absolute right-0 top-9 z-10 max-h-72 w-56 overflow-y-auto overscroll-contain rounded-2xl p-1 shadow-xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
               {[{ id: 'all', name: 'Toutes' }, ...cats].map(c => (
                 <button key={c.id} type="button" onClick={() => { setTrendCat(c.id); setPickOpen(false); }}
-                  className="block w-full rounded-xl px-3 py-2.5 text-left text-[15px]" style={{ color: trendCat === c.id ? accent : 'var(--text-primary)', fontWeight: trendCat === c.id ? 700 : 400 }}>{c.name}</button>
+                  className="block w-full rounded-xl px-3 py-2.5 text-left text-[15px]" style={{ color: trendCat === c.id ? 'var(--accent-ink)' : 'var(--text-primary)', fontWeight: trendCat === c.id ? 700 : 400 }}>{c.name}</button>
               ))}
             </div>
           )}

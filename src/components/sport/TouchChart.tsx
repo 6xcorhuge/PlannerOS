@@ -1,5 +1,6 @@
 // Histogramme tactile : aucun chiffre au-dessus des barres. On touche (ou on glisse le doigt sur)
 // une barre : sa date et sa valeur s'affichent dans une pastille, sous la barre, sur l'axe des dates.
+import { onColor } from '@/lib/contrast';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useHaptics } from '@/hooks/useHaptics';
 
@@ -161,7 +162,7 @@ export function TouchChart({ data, color, fmt, tickFmt, selected, onSelect, avg,
               left: selX, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderBottom: `5px solid ${color}`,
             }} />
             <div ref={pill} className="absolute top-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] leading-none tabular-nums"
-              style={{ left: pillLeft, backgroundColor: color, color: '#FFFFFF', boxShadow: `0 4px 14px ${color}55` }}>
+              style={{ left: pillLeft, backgroundColor: color, color: onColor(color), boxShadow: `0 4px 14px ${color}55` }}>
               <span className="font-medium opacity-90">{sel.title.charAt(0).toUpperCase() + sel.title.slice(1)}</span>
               <span className="mx-1 opacity-60">·</span>
               <span className="font-bold">{sel.value === null ? 'pas de donnée' : fmt(sel.value)}</span>

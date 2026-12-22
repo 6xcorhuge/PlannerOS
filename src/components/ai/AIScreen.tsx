@@ -417,13 +417,13 @@ export function AIScreen() {
             className="flex h-10 w-10 items-center justify-center rounded-2xl"
             style={{ backgroundColor: `${settings.accentColor}22` }}
           >
-            <Sparkles size={20} style={{ color: settings.accentColor }} />
+            <Sparkles size={20} style={{ color: 'var(--accent-ink)' }} />
           </div>
           <div>
             <h1 className="text-[26px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
               Assistant IA
             </h1>
-            <span className="text-[11px] font-semibold" style={{ color: settings.accentColor }}>
+            <span className="text-[11px] font-semibold" style={{ color: 'var(--accent-ink)' }}>
               {settings.apiKey ? `IA en ligne (${settings.apiProvider === 'openai' ? 'OpenAI' : 'Gemini'})` : 'Analyse locale, sans clé API'}
             </span>
           </div>
@@ -436,7 +436,7 @@ export function AIScreen() {
             type="button"
             onClick={() => setShowProfile(v => !v)}
             className="mt-2 rounded-full px-3 py-1.5 text-xs font-semibold"
-            style={{ backgroundColor: `${settings.accentColor}22`, color: settings.accentColor }}
+            style={{ backgroundColor: `${settings.accentColor}22`, color: 'var(--accent-ink)' }}
           >
             {settings.aiProfile.trim()
               ? (showProfile ? 'Fermer mon profil' : '👤 Mon profil IA')
@@ -609,8 +609,8 @@ export function AIScreen() {
                   className="flex w-full items-center justify-center gap-2 rounded-full py-3.5 min-h-[48px]"
                   style={{ backgroundColor: settings.accentColor }}
                 >
-                  <Plus size={18} className="text-white" />
-                  <span className="font-semibold text-white text-sm">
+                  <Plus size={18} className="text-[color:var(--on-accent)]" />
+                  <span className="font-semibold text-[color:var(--on-accent)] text-sm">
                     Tout ajouter à l'agenda ({parsedTasks.filter(t => t._selected).length})
                   </span>
                 </motion.button>
@@ -699,7 +699,7 @@ export function AIScreen() {
             }}
             aria-label="Envoyer"
           >
-            <Send size={17} color={input.trim() ? '#fff' : 'var(--text-secondary)'} />
+            <Send size={17} color={input.trim() ? 'var(--on-accent)' : 'var(--text-secondary)'} />
           </motion.button>
         </div>
       </div>

@@ -1,4 +1,5 @@
 // Écran Paramètres complet – reproduction fidèle iOS + toutes fonctions PRO débloquées
+import { onColor } from '@/lib/contrast';
 import { TemplatesManager } from '@/components/inbox/TemplatesManager';
 import { hiddenEvents, setOverride, usePrefs } from '@/lib/prefs';
 import { useState, useRef } from 'react';
@@ -216,7 +217,7 @@ export function SettingsScreen() {
         id: feedId,
         name: icsFeedName.trim() || 'Calendrier iCloud / Web',
         url: normalized,
-        color: settings.accentColor,
+        color: 'var(--accent-ink)',
         enabled: true,
         lastSynced: Date.now(),
       };
@@ -350,7 +351,7 @@ export function SettingsScreen() {
             initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
-            className="fixed top-safe left-4 right-4 z-50 mx-auto max-w-md rounded-2xl px-4 py-3 text-sm font-medium text-white shadow-xl"
+            className="fixed top-safe left-4 right-4 z-50 mx-auto max-w-md rounded-2xl px-4 py-3 text-sm font-medium text-[color:var(--on-accent)] shadow-xl"
             style={{ backgroundColor: settings.accentColor }}
           >
             {statusMsg}
@@ -562,7 +563,7 @@ export function SettingsScreen() {
                     flashStatus('Sauvegarde JSON téléchargée.');
                   }}
                   className="flex w-full items-center gap-3 rounded-2xl px-4 py-3.5"
-                  style={{ backgroundColor: settings.accentColor, color: '#FFFFFF' }}
+                  style={{ backgroundColor: settings.accentColor, color: 'var(--on-accent)' }}
                 >
                   <Download size={18} />
                   <span className="font-semibold">Exporter toutes les données (.json)</span>
@@ -574,7 +575,7 @@ export function SettingsScreen() {
                   className="flex w-full items-center gap-3 rounded-2xl px-4 py-3.5"
                   style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}
                 >
-                  <Upload size={18} style={{ color: settings.accentColor }} />
+                  <Upload size={18} style={{ color: 'var(--accent-ink)' }} />
                   <span className="font-semibold">Importer une sauvegarde (.json)</span>
                 </button>
               </div>
@@ -609,7 +610,7 @@ export function SettingsScreen() {
                         className="rounded-xl py-2.5 px-3 text-sm font-medium"
                         style={{
                           backgroundColor: settings.soundPreset === preset.id ? settings.accentColor : 'var(--bg-secondary)',
-                          color: settings.soundPreset === preset.id ? '#FFFFFF' : 'var(--text-primary)',
+                          color: settings.soundPreset === preset.id ? 'var(--on-accent)' : 'var(--text-primary)',
                         }}
                       >
                         {preset.label}
@@ -701,7 +702,7 @@ export function SettingsScreen() {
                     <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
                       Couleur d'accentuation
                     </span>
-                    <label className="text-xs font-medium flex items-center gap-2 cursor-pointer" style={{ color: settings.accentColor }}>
+                    <label className="text-xs font-medium flex items-center gap-2 cursor-pointer" style={{ color: 'var(--accent-ink)' }}>
                       Modifier la palette
                       <input
                         type="color"
@@ -724,7 +725,7 @@ export function SettingsScreen() {
                         }}
                         title={p.name}
                       >
-                        {settings.accentColor === p.color && <Check size={16} color="#FFFFFF" strokeWidth={3} />}
+                        {settings.accentColor === p.color && <Check size={16} color={onColor(p.color)} strokeWidth={3} />}
                       </button>
                     ))}
                   </div>
@@ -749,7 +750,7 @@ export function SettingsScreen() {
                           className="rounded-xl py-2.5 text-xs font-semibold"
                           style={{
                             backgroundColor: settings.themeMode === t.id ? settings.accentColor : 'var(--bg-secondary)',
-                            color: settings.themeMode === t.id ? '#FFFFFF' : 'var(--text-primary)',
+                            color: settings.themeMode === t.id ? 'var(--on-accent)' : 'var(--text-primary)',
                           }}
                         >
                           {t.label}
@@ -774,7 +775,7 @@ export function SettingsScreen() {
                           className="rounded-xl py-2.5 text-xs font-semibold"
                           style={{
                             backgroundColor: settings.fontFamily === f.id ? settings.accentColor : 'var(--bg-secondary)',
-                            color: settings.fontFamily === f.id ? '#FFFFFF' : 'var(--text-primary)',
+                            color: settings.fontFamily === f.id ? 'var(--on-accent)' : 'var(--text-primary)',
                           }}
                         >
                           {f.label}
@@ -817,7 +818,7 @@ export function SettingsScreen() {
                           className="rounded-lg px-3 py-1.5 text-xs font-semibold"
                           style={{
                             backgroundColor: settings.firstDayOfWeek === day ? settings.accentColor : 'var(--bg-secondary)',
-                            color: settings.firstDayOfWeek === day ? '#FFFFFF' : 'var(--text-primary)',
+                            color: settings.firstDayOfWeek === day ? 'var(--on-accent)' : 'var(--text-primary)',
                           }}
                         >
                           {day === 'monday' ? 'Lundi' : 'Dimanche'}
@@ -836,7 +837,7 @@ export function SettingsScreen() {
                           className="rounded-lg px-3 py-1.5 text-xs font-semibold"
                           style={{
                             backgroundColor: settings.language === lang ? settings.accentColor : 'var(--bg-secondary)',
-                            color: settings.language === lang ? '#FFFFFF' : 'var(--text-primary)',
+                            color: settings.language === lang ? 'var(--on-accent)' : 'var(--text-primary)',
                           }}
                         >
                           {lang === 'fr' ? 'Français' : 'English'}
@@ -882,7 +883,7 @@ export function SettingsScreen() {
                         className="rounded-xl py-2 text-xs font-semibold uppercase"
                         style={{
                           backgroundColor: settings.apiProvider === p ? settings.accentColor : 'var(--bg-secondary)',
-                          color: settings.apiProvider === p ? '#FFFFFF' : 'var(--text-primary)',
+                          color: settings.apiProvider === p ? 'var(--on-accent)' : 'var(--text-primary)',
                         }}
                       >
                         {p}
@@ -955,7 +956,7 @@ export function SettingsScreen() {
                 <button
                   type="button"
                   onClick={() => setRescheduleOpen(true)}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 font-semibold text-white"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 font-semibold text-[color:var(--on-accent)]"
                   style={{ backgroundColor: settings.accentColor }}
                 >
                   <Forward size={18} />
@@ -1018,7 +1019,7 @@ export function SettingsScreen() {
                   <div>
                     <div className="flex justify-between text-sm mb-2">
                       <span style={{ color: 'var(--text-secondary)' }}>Budget quotidien</span>
-                      <span className="font-bold" style={{ color: settings.accentColor }}>
+                      <span className="font-bold" style={{ color: 'var(--accent-ink)' }}>
                         {settings.dailyEnergyBudget} points
                       </span>
                     </div>
@@ -1166,7 +1167,7 @@ export function SettingsScreen() {
                 <button
                   type="button"
                   onClick={() => icsInputRef.current?.click()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-semibold text-white"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-semibold text-[color:var(--on-accent)]"
                   style={{ backgroundColor: settings.accentColor }}
                 >
                   <Upload size={18} />
@@ -1198,8 +1199,8 @@ export function SettingsScreen() {
                     type="button"
                     disabled={icsLoading || !icsUrl.trim()}
                     onClick={() => void handleSubscribeICS()}
-                    className="w-full rounded-xl py-3 font-semibold text-sm text-white"
-                    style={{ backgroundColor: icsUrl.trim() ? settings.accentColor : 'var(--bg-secondary)' }}
+                    className="w-full rounded-xl py-3 font-semibold text-sm"
+                    style={{ backgroundColor: icsUrl.trim() ? settings.accentColor : 'var(--bg-secondary)', color: icsUrl.trim() ? 'var(--on-accent)' : 'var(--text-secondary)' }}
                   >
                     {icsLoading ? 'Synchronisation...' : 'Ajouter cet abonnement'}
                   </button>
@@ -1236,7 +1237,7 @@ export function SettingsScreen() {
                           style={{ backgroundColor: 'var(--bg-secondary)' }}
                           aria-label="Synchroniser"
                         >
-                          <RefreshCw size={15} style={{ color: settings.accentColor }} />
+                          <RefreshCw size={15} style={{ color: 'var(--accent-ink)' }} />
                         </button>
                         <button
                           type="button"
@@ -1286,7 +1287,7 @@ export function SettingsScreen() {
                   <button
                     type="button"
                     onClick={() => void handleBulkReminders()}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-semibold text-white"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-semibold text-[color:var(--on-accent)]"
                     style={{ backgroundColor: settings.accentColor }}
                   >
                     <Plus size={18} />
@@ -1345,7 +1346,7 @@ export function SettingsScreen() {
                       setCopiedShortcut(true);
                       setTimeout(() => setCopiedShortcut(false), 2000);
                     }}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-[color:var(--on-accent)]"
                     style={{ backgroundColor: settings.accentColor }}
                   >
                     <Copy size={16} />
@@ -1413,7 +1414,7 @@ function HiddenEvents({ onRestore }: { onRestore: (feedId: string) => Promise<vo
             {ev.date && <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{ev.date.split('-').reverse().join('/')}</div>}
           </div>
           <button type="button" onClick={() => { setOverride(ev.id, { hidden: false }); if (ev.feedId) void onRestore(ev.feedId); }}
-            className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: `${accent}22`, color: accent }}>
+            className="rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>
             Réafficher
           </button>
         </div>

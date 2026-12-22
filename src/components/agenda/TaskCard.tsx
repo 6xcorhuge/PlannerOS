@@ -1,4 +1,5 @@
 // Carte de tâche interactive dans la timeline (drag vertical + complétion + détail)
+import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useCallback, useMemo, useContext, memo } from 'react';
 import { FreezeLayout } from './freeze';
@@ -142,7 +143,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
             aria-label="Marquer comme non terminée"
           >
             <div className="flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
-              <Check size={12} color="#FFFFFF" strokeWidth={3} />
+              <Check size={12} color={onColor(task.color)} strokeWidth={3} />
             </div>
           </button>
         </div>
@@ -166,7 +167,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
       >
         <div className="w-11 flex-shrink-0 text-right">
           <span className={`tabular-nums ${isCurrent ? 'text-[13px] font-bold' : 'text-[11px] font-medium'}`}
-            style={{ color: isCurrent ? accent : 'var(--text-secondary)' }}>
+            style={{ color: isCurrent ? 'var(--accent-ink)' : 'var(--text-secondary)' }}>
             {task.startTime ?? (task.isAllDay ? 'Jour' : '')}
           </span>
         </div>
@@ -191,7 +192,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
               {task.title}
             </span>
             {isCurrent && (
-              <span className="block text-[11px] font-semibold" style={{ color: accent }}>En cours · jusqu'à {endLabel}</span>
+              <span className="block text-[11px] font-semibold" style={{ color: 'var(--accent-ink)' }}>En cours · jusqu'à {endLabel}</span>
             )}
           </span>
           <button
@@ -204,7 +205,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
               className={`flex items-center justify-center rounded-full border-2 ${isCurrent ? 'h-6 w-6' : 'h-5 w-5'}`}
               style={{ borderColor: task.color, backgroundColor: isCompleted ? task.color : 'transparent' }}
             >
-              {isCompleted && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
+              {isCompleted && <Check size={11} color={onColor(task.color)} strokeWidth={3} />}
             </div>
           </button>
         </div>

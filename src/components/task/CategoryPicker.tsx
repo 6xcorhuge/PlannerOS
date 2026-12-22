@@ -1,6 +1,7 @@
 // Choix de la catégorie d'une tâche : une rangée de pastilles qui défile, et « + Nouvelle ».
 // La création s'ouvre sur sa propre ligne, pleine largeur, sous les pastilles :
 // carré de couleur (toutes les couleurs au toucher), nom, bouton de validation.
+import { onColor } from '@/lib/contrast';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, Check, X } from 'lucide-react';
@@ -38,7 +39,7 @@ export function CategoryPicker({ categories, selected, accent, onSelect, onCreat
             <motion.button key={c.id} type="button" whileTap={{ scale: 0.92 }}
               onClick={() => onSelect(on ? null : c)} aria-pressed={on}
               className="flex flex-shrink-0 items-center gap-1.5 rounded-full py-2 pl-2.5 pr-3.5 text-sm font-semibold"
-              style={{ backgroundColor: on ? c.color : 'var(--bg-secondary)', color: on ? '#FFFFFF' : 'var(--text-primary)' }}>
+              style={{ backgroundColor: on ? c.color : 'var(--bg-secondary)', color: on ? onColor(c.color) : 'var(--text-primary)' }}>
               <DynamicIcon name={c.icon} size={15} color={on ? '#FFFFFF' : c.color} />
               {c.name}
             </motion.button>
@@ -69,7 +70,7 @@ export function CategoryPicker({ categories, selected, accent, onSelect, onCreat
                 aria-expanded={palette} className="h-9 w-9 flex-shrink-0 rounded-lg" style={{ backgroundColor: color, boxShadow: palette ? 'inset 0 0 0 2px #FFFFFF' : 'none' }} />
               <button type="button" onMouseDown={e => e.preventDefault()} onClick={create} disabled={!name.trim()} aria-label="Créer la catégorie"
                 className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full disabled:opacity-40" style={{ backgroundColor: color }}>
-                <Check size={16} color="#FFFFFF" strokeWidth={3} />
+                <Check size={16} color={onColor(color)} strokeWidth={3} />
               </button>
             </div>
             {palette && (

@@ -82,7 +82,7 @@ export function TemplateSheet({ template, onClose, onPlan }: {
         </div>
 
         <button type="button" onClick={() => { save(); onPlan(t); }}
-          className="w-full rounded-2xl py-3.5 text-[15px] font-bold text-white" style={{ backgroundColor: accent }}>
+          className="w-full rounded-2xl py-3.5 text-[15px] font-bold text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>
           Planifier maintenant
         </button>
 
@@ -131,7 +131,7 @@ export function TemplateSheet({ template, onClose, onPlan }: {
             {DURATIONS.map(m => (
               <button key={m} type="button" onClick={() => setT({ ...t, durationMinutes: m })}
                 className="rounded-xl py-2.5 text-xs font-semibold"
-                style={{ backgroundColor: t.durationMinutes === m ? accent : 'var(--bg-secondary)', color: t.durationMinutes === m ? '#FFFFFF' : 'var(--text-primary)' }}>
+                style={{ backgroundColor: t.durationMinutes === m ? accent : 'var(--bg-secondary)', color: t.durationMinutes === m ? 'var(--on-accent)' : 'var(--text-primary)' }}>
                 {formatDuration(m)}
               </button>
             ))}
@@ -159,7 +159,7 @@ export function TemplateSheet({ template, onClose, onPlan }: {
                 className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
               <button type="button" onClick={addStep} aria-label="Ajouter l'étape"
                 className="flex h-10 w-10 items-center justify-center rounded-xl" style={{ backgroundColor: `${accent}33` }}>
-                <Plus size={16} style={{ color: accent }} />
+                <Plus size={16} style={{ color: 'var(--accent-ink)' }} />
               </button>
             </div>
           </div>

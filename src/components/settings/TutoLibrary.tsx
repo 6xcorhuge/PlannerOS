@@ -32,7 +32,7 @@ export function TutoLibrary() {
                   <button key={t.slug} type="button" onClick={() => setOpen(t)}
                     className="flex w-full items-center gap-3 px-4 py-3 text-left"
                     style={{ borderTop: i ? '0.5px solid var(--border-subtle)' : undefined }}>
-                    <CirclePlay size={22} style={{ color: v ? accent : 'var(--text-secondary)', flexShrink: 0 }} />
+                    <CirclePlay size={22} style={{ color: v ? 'var(--accent-ink)' : 'var(--text-secondary)', flexShrink: 0 }} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-medium" style={{ color: 'var(--text-primary)' }}>{t.title}</span>
                       <span className="block text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>{t.desc}</span>

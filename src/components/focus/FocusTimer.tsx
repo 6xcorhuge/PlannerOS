@@ -2,6 +2,7 @@
 // respiration de 5 s, décompte, puis dépassement.
 // Le temps est calculé à partir de l'heure réelle (pas d'un compteur) : il reste
 // exact même si le téléphone se verrouille ou si l'app passe en arrière-plan.
+import { onColor } from '@/lib/contrast';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { X, Play, Pause, Check, ListOrdered } from 'lucide-react';
@@ -443,8 +444,8 @@ export function FocusTimer() {
               style={{ backgroundColor: task.color }}
               aria-label="J'ai fini"
             >
-              <Check size={22} color="#FFFFFF" />
-              <span className="font-semibold text-white">J'ai fini</span>
+              <Check size={22} color={onColor(task.color)} />
+              <span className="font-semibold" style={{ color: onColor(task.color) }}>J'ai fini</span>
             </motion.button>
           </div>
         )}
@@ -458,7 +459,7 @@ export function FocusTimer() {
               className="rounded-full px-8 py-4"
               style={{ backgroundColor: task.color }}
             >
-              <span className="font-bold text-white text-base">Marquer comme terminée</span>
+              <span className="font-bold text-base" style={{ color: onColor(task.color) }}>Marquer comme terminée</span>
             </motion.button>
             <button
               type="button"

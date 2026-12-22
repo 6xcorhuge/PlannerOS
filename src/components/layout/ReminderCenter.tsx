@@ -216,7 +216,7 @@ function ToastButton({
       onClick={onClick}
       className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold"
       style={primary
-        ? { backgroundColor: '#FFFFFF', color: accent }
+        ? { backgroundColor: '#FFFFFF', color: 'var(--accent-ink)' }
         : { backgroundColor: 'rgba(255,255,255,0.2)', color: '#FFFFFF' }}
     >
       {children}

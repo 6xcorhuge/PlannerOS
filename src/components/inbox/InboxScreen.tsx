@@ -5,6 +5,7 @@
 // - Pastilles de catégorie pour filtrer ; « Faites cette semaine » replié en bas.
 // iPad en paysage : la file est toujours visible dans le volet de droite.
 // Les modèles sont dans le bouton + (rangée « Modèles ») et se gèrent dans Paramètres › Modèles de tâches.
+import { onColor } from '@/lib/contrast';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Inbox, Plus, Calendar, Check, Trash2, Play, ListOrdered, ListPlus, ListMinus } from 'lucide-react';
@@ -215,7 +216,7 @@ export function InboxScreen() {
                                   backgroundColor: isSelected ? settings.accentColor : 'transparent',
                                 }}
                               >
-                                {isSelected && <Check size={13} color="#FFFFFF" strokeWidth={3} />}
+                                {isSelected && <Check size={13} color="var(--on-accent)" strokeWidth={3} />}
                               </span>
                             </motion.div>
                           )}
@@ -232,7 +233,7 @@ export function InboxScreen() {
                           >
                             <span className="flex h-6 w-6 items-center justify-center rounded-full border-2"
                               style={{ borderColor: task.color, backgroundColor: task.completed ? task.color : 'transparent' }}>
-                              {task.completed && <Check size={13} color="#FFFFFF" strokeWidth={3} />}
+                              {task.completed && <Check size={13} color={onColor(task.color)} strokeWidth={3} />}
                             </span>
                           </motion.button>
                         )}
@@ -268,7 +269,7 @@ export function InboxScreen() {
                             aria-label="Planifier"
                           >
                             {/* Icône seule : plus de place pour le nom de la tâche */}
-                            <Calendar size={16} style={{ color: settings.accentColor }} />
+                            <Calendar size={16} style={{ color: 'var(--accent-ink)' }} />
                           </motion.button>
                         )}
                       </div>
@@ -287,7 +288,7 @@ export function InboxScreen() {
           <h1 className="text-[30px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>Boîte de réception</h1>
           {selecting && (
             <button type="button" onClick={() => { vibrateLight(); setSelecting(false); setSelected(new Set()); }}
-              className="flex-shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold text-white" style={{ backgroundColor: accent }}>OK</button>
+              className="flex-shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>OK</button>
           )}
         </div>
         {selecting && <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>{selected.size} sélectionnée{selected.size > 1 ? 's' : ''}</p>}
@@ -303,7 +304,7 @@ export function InboxScreen() {
               <Plus size={20} style={{ color: 'var(--text-secondary)' }} />
               <input value={draft} onChange={e => setDraft(e.target.value)} enterKeyHint="next" placeholder="Ajouter une tâche…" aria-label="Ajouter une tâche"
                 className="min-w-0 flex-1 bg-transparent py-1 text-[16px] outline-none" style={{ color: 'var(--text-primary)' }} />
-              {draft.trim() && <button type="submit" className="rounded-full px-3 py-1 text-[14px] font-bold text-white" style={{ backgroundColor: accent }}>Suite</button>}
+              {draft.trim() && <button type="submit" className="rounded-full px-3 py-1 text-[14px] font-bold text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>Suite</button>}
             </form>
           )}
 
@@ -315,8 +316,8 @@ export function InboxScreen() {
                 return (
                   <button key={c.id ?? 'all'} type="button" onClick={() => { vibrateLight(); setCat(c.id); }}
                     className="flex flex-shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-semibold"
-                    style={{ backgroundColor: on ? c.color : 'var(--bg-secondary)', color: on ? '#fff' : 'var(--text-primary)' }}>
-                    {c.icon && <DynamicIcon name={c.icon} size={14} color={on ? '#fff' : c.color} />}{c.name}
+                    style={{ backgroundColor: on ? c.color : 'var(--bg-secondary)', color: on ? onColor(c.color) : 'var(--text-primary)' }}>
+                    {c.icon && <DynamicIcon name={c.icon} size={14} color={on ? onColor(c.color) : c.color} />}{c.name}
                   </button>
                 );
               })}
@@ -325,7 +326,7 @@ export function InboxScreen() {
 
           {empty ? (
             <div className="flex flex-col items-center justify-center px-6 pt-16 text-center">
-              <Inbox size={72} strokeWidth={1.8} style={{ color: accent }} />
+              <Inbox size={72} strokeWidth={1.8} style={{ color: 'var(--accent-ink)' }} />
               <h2 className="mb-2 mt-4 text-lg font-bold" style={{ color: 'var(--text-primary)' }}>Vos pensées déstructurées</h2>
               <p className="max-w-xs text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 Notez ici ce qui n'a pas encore d'heure. Une tâche avec des étapes devient une liste : ses étapes rejoignent la file, à enchaîner une par une.
@@ -341,7 +342,7 @@ export function InboxScreen() {
                   </div>
                   {/* Lancer la file entière (sur iPad en paysage, elle est déjà à droite) */}
                   {!wide && queueCount > 0 && (
-                    <button type="button" onClick={() => launch(cat ? shownLists[0]?.id ?? null : null)} className="mb-2 flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-white" style={{ backgroundColor: accent }}>
+                    <button type="button" onClick={() => launch(cat ? shownLists[0]?.id ?? null : null)} className="mb-2 flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-[color:var(--on-accent)]" style={{ backgroundColor: accent }}>
                       <ListOrdered size={22} className="flex-shrink-0" />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[16px] font-bold">Lancer la file · {queueCount}</span>
@@ -464,7 +465,7 @@ export function InboxScreen() {
                 setUndo(null);
               }}
               className="text-sm font-bold"
-              style={{ color: settings.accentColor }}
+              style={{ color: 'var(--accent-ink)' }}
             >
               Annuler
             </button>
@@ -489,7 +490,7 @@ function ListCard({ task, today, accent, onOpen, onPlay, onSchedule, onComplete 
       {full && (
         <button type="button" onClick={e => { e.stopPropagation(); onComplete(); }} aria-label={`Marquer ${task.title} comme faite`}
           className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
-          <Check size={20} color="#fff" strokeWidth={3} />
+          <Check size={20} color={onColor(task.color)} strokeWidth={3} />
         </button>
       )}
       <button type="button" onClick={e => { e.stopPropagation(); onOpen(); }} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Ouvrir ${task.title}`}>
@@ -511,7 +512,7 @@ function ListCard({ task, today, accent, onOpen, onPlay, onSchedule, onComplete 
         </span>
       </button>
       <button type="button" onClick={e => { e.stopPropagation(); onSchedule(); }} aria-label={`Planifier ${task.title}`}
-        className="flex h-11 w-10 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `${accent}22`, color: accent }}>
+        className="flex h-11 w-10 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>
         <Calendar size={16} />
       </button>
       {!full && <button type="button" onClick={e => { e.stopPropagation(); onPlay(); }} aria-label={`Lancer la file sur ${task.title}`}
