@@ -145,25 +145,29 @@ export function parseMovements(text: string, today: string): { rows: ImportedMov
   const rows: ImportedMovement[] = [];
   const errors: LineError[] = [];
   if (!lines.length) return { rows, errors, format: 'planneros' };
-  // Relevé CSV : en-tête avec « date » et « montant / débit / crédit / amount »
-  const head = lines[0].l;
-  const sep = (head.match(/;/g) ?? []).length >= (head.match(/,/g) ?? []).length ? ';' : (head.includes('\t') ? '\t' : ',');
-  const cols = splitCsv(head, sep).map(norm);
-  const find = (...names: string[]) => cols.findIndex(c => names.some(n => c === n || c.startsWith(n)));
-  const iDate = find('date operation', 'date de comptabilisation', 'date', 'booking date');
-  const iAmount = find('montant', 'amount', 'somme');
-  const iDebit = find('debit'), iCredit = find('credit');
-  const iLabel = find('libelle', 'label', 'description', 'intitule', 'operation', 'nature');
-  if (iDate >= 0 && (iAmount >= 0 || iDebit >= 0 || iCredit >= 0)) {
-    for (const { l, i } of lines.slice(1)) {
+  // Relevé CSV : on cherche l'en-tête (avec « date » et « montant / débit / crédit / amount ») dans les 10 premières lignes,
+  // certaines banques mettent d'abord le n° de compte ou la période
+  for (let h = 0; h < Math.min(10, lines.length); h++) {
+    const head = lines[h].l;
+    const sep = head.includes('\t') ? '\t' : (head.match(/;/g) ?? []).length >= (head.match(/,/g) ?? []).length ? ';' : ',';
+    const cols = splitCsv(head, sep).map(norm);
+    const find = (...names: string[]) => { for (const n of names) { const i = cols.findIndex(c => c === n || c.startsWith(n)); if (i >= 0) return i; } return -1; };
+    // Revolut : « Completed Date » / « Started Date »
+    const iDate = (() => { const i = find('date operation', 'date de comptabilisation', 'date', 'booking date', 'completed date', 'started date'); return i >= 0 ? i : cols.findIndex(c => c.includes('date')); })();
+    const iAmount = find('montant', 'amount', 'somme');
+    const iDebit = find('debit'), iCredit = find('credit');
+    if (iDate < 0 || (iAmount < 0 && iDebit < 0 && iCredit < 0)) continue;
+    const iLabel = find('libelle', 'label', 'description', 'intitule', 'operation', 'nature');
+    const iState = find('state', 'statut', 'etat');
+    const money = (v?: string) => parseSigned((v ?? '').replace(/€|EUR/gi, ''));
+    for (const { l, i } of lines.slice(h + 1)) {
       const c = splitCsv(l, sep);
-      const date = anyDate(c[iDate] ?? '', today);
+      // Opérations annulées ou refusées (Revolut : REVERTED, DECLINED, FAILED) : ignorées
+      if (iState >= 0 && /^(reverted|declined|failed|annul|refus)/i.test(c[iState] ?? '')) continue;
+      const date = anyDate((c[iDate] ?? '').split(/[ T]/)[0], today);
       let amount: number | null = null;
-      if (iAmount >= 0) amount = parseSigned((c[iAmount] ?? '').replace(/€|EUR/gi, ''));
-      else {
-        const d = parseSigned((c[iDebit] ?? '').replace(/€|EUR/gi, '')), cr = parseSigned((c[iCredit] ?? '').replace(/€|EUR/gi, ''));
-        amount = d ? -Math.abs(d) : cr ? Math.abs(cr) : null;
-      }
+      if (iAmount >= 0) amount = money(c[iAmount]);
+      else { const d = money(c[iDebit]), cr = money(c[iCredit]); amount = d ? -Math.abs(d) : cr ? Math.abs(cr) : null; }
       if (!date) { errors.push({ line: i, text: l, reason: 'Date illisible' }); continue; }
       if (amount === null || amount === 0) { errors.push({ line: i, text: l, reason: 'Montant illisible' }); continue; }
       rows.push({ line: i, date, amount, category: '', title: (iLabel >= 0 ? c[iLabel] : '').replace(/\s+/g, ' ').trim() || 'Opération' });
