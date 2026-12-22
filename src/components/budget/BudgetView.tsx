@@ -289,7 +289,7 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
           </span>
         )}
       </div>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-3 gap-1.5 min-[700px]:grid-cols-4 min-[1100px]:grid-cols-5">
         {visible.map((t, i) => (
           <Tile key={t.c.id} t={t} editing={!!editing} first={i === 0} last={i === visible.length - 1}
             onMove={d => move(t.c.id, d)}

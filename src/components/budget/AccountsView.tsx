@@ -89,7 +89,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
               </span>
             </button>
             {open && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 min-[700px]:grid-cols-3 min-[1100px]:grid-cols-4">
                 {list.map(a => {
                   const b = ledger.balance(a.id);
                   const up = upcomingOf(a);

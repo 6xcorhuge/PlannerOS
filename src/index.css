@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* iPad / tablettes : la colonne de l'app (et ses feuilles, qui utilisent max-w-md) s'élargit au lieu de rester
+   à la largeur d'un téléphone. Téléphone : inchangé (28rem). */
+@media (min-width: 700px) { :root { --container-md: 44rem; } }
+@media (min-width: 1100px) { :root { --container-md: 54rem; } }
+
 :root {
   --accent-color: #3B82F6;
   --bg-app: #000000;

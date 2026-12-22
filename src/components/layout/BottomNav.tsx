@@ -58,7 +58,7 @@ export function BottomNav() {
 
   return (
     <div className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none flex justify-center pb-safe">
-      <div className="w-full max-w-md px-4 mb-3 flex items-center gap-2.5 pointer-events-auto">
+      <div className="w-full max-w-[28rem] px-4 mb-3 flex items-center gap-2.5 pointer-events-auto">
         {/* Pilule de navigation gauche */}
         <nav
           aria-label="Navigation principale"
