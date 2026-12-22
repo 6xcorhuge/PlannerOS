@@ -7,6 +7,7 @@ import type { TaskItem } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
+import { SharedByBadge } from '@/components/common/SharedByBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { setOverride } from '@/lib/prefs';
 
@@ -29,6 +30,7 @@ export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string
         style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done ? 'line-through' : 'none' }}>
         {task.title}
       </span>
+      {task.sharedBy && <SharedByBadge name={task.sharedBy} />}
       <button type="button" aria-label={done ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
         onClick={e => {
           e.stopPropagation();

@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useCallback, useMemo, useContext, memo } from 'react';
 import { FreezeLayout } from './freeze';
 import { Check, Lock, Repeat } from 'lucide-react';
+import { SharedByBadge } from '@/components/common/SharedByBadge';
 import { SourceBadge } from '@/components/common/SourceBadge';
 import { setOverride } from '@/lib/prefs';
 import { isTrainEvent, TRAIN_CONFIRM_HOURS } from '@/lib/reminders';
@@ -263,6 +264,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
               )}
               {task.fixedTime && <Lock size={11} style={{ color: 'var(--text-secondary)' }} aria-label="Horaire fixe" />}
               {isICS && <SourceBadge task={task} />}
+              {task.sharedBy && <SharedByBadge name={task.sharedBy} />}
               {trainToConfirm && (
                 <span className="rounded-full px-1.5 py-px text-[11px] font-bold" style={{ backgroundColor: '#FF9F0A26', color: 'var(--warning-ink)' }}>TGV Max à confirmer</span>
               )}

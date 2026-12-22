@@ -6,6 +6,7 @@ import { CalendarPlus, Check, Copy, Inbox, Link2Off, Repeat } from 'lucide-react
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from '@/components/sport/BottomSheet';
+import { SharedByBadge } from '@/components/common/SharedByBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { formatDuration, recurrenceLabel, toLocalDateStr } from '@/lib/dateUtils';
 import { needsHomeScreenInstall } from '@/lib/push';
@@ -78,7 +79,8 @@ function Preview({ task, link, onClose }: { task: SharedTask; link: string; onCl
 
   return (
     <div className="px-5 pb-8">
-      <p className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>Tâche partagée avec toi</p>
+      {task.by ? <SharedByBadge name={task.by} long />
+        : <p className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>Tâche partagée avec toi</p>}
       <div className="mt-3 flex items-center gap-4">
         <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl" style={{ backgroundColor: `${task.color}30` }}>
           <DynamicIcon name={task.icon} size={28} color={task.color} />

@@ -13,13 +13,14 @@ import type { TaskItem, SubTask } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { templateFromTask } from '@/lib/templates';
-import { shareTask, toShared } from '@/lib/share';
+import { cleanName, MAX_NAME, shareTask, toShared } from '@/lib/share';
 import { useOverflow } from '@/lib/overflow';
 import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
+import { SharedByBadge } from '@/components/common/SharedByBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ImportedEventPanel } from './ImportedEventPanel';
-import { SHEET_LARGE } from '@/components/sport/BottomSheet';
+import { BottomSheet, SHEET_LARGE } from '@/components/sport/BottomSheet';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
 import { isSportTask } from '@/sport/hevy';
@@ -85,6 +86,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const [splitting, setSplitting] = useState(false);
   const [splitNote, setSplitNote] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
+  const [askName, setAskName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
 
   // Réinitialiser les confirmations quand on ouvre une autre tâche
   useEffect(() => {
@@ -92,6 +95,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
     setPending(null);
     setSplitNote(null);
     setShareNote(null);
+    setAskName(false);
   }, [task?.id]);
 
   if (!task) return null;
@@ -156,13 +160,17 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
     });
   };
 
-  const handleShare = () => {
+  const handleShare = (name: string | null) => {
     vibrateLight();
+    // Premier partage : on demande une seule fois le nom à afficher
+    if (name === null) { setAskName(true); return; }
+    if (name !== settings.displayName) void updateSettings({ displayName: name });
+    setAskName(false);
     withScope({
       label: 'Partager',
       run: async (scope) => {
         setPending(null);
-        const result = await shareTask(toShared(liveTask, scope === 'occurrence' ? occurrenceDate : undefined));
+        const result = await shareTask(toShared(liveTask, name, scope === 'occurrence' ? occurrenceDate : undefined));
         setShareNote(result === 'copied' ? 'Lien copié : colle-le dans un message.' : result === 'error' ? 'Partage impossible sur cet appareil.' : null);
       },
     });
@@ -515,6 +523,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
 
               {/* Infos */}
               <div className="mt-4 space-y-2">
+                {liveTask.sharedBy && <SharedByBadge name={liveTask.sharedBy} long />}
                 <div className="flex items-center gap-3">
                   <Calendar size={16} style={{ color: 'var(--text-secondary)' }} />
                   <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
@@ -675,7 +684,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.98 }}
-                    onClick={handleShare}
+                    onClick={() => handleShare(settings.displayName)}
                     className="flex w-full items-center gap-3 rounded-xl px-4 py-3 min-h-[46px]"
                     style={{ backgroundColor: 'var(--bg-secondary)' }}
                   >
@@ -688,6 +697,20 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     </span>
                   </motion.button>
                 )}
+                <BottomSheet open={askName} onClose={() => setAskName(false)} size="compact" z={80}>
+                  <form onSubmit={e => { e.preventDefault(); handleShare(cleanName(nameDraft)); }} className="space-y-3 px-5 pb-6">
+                    <label className="block text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+                      Quel nom afficher à la personne ?
+                      <input autoFocus value={nameDraft} maxLength={MAX_NAME} onChange={e => setNameDraft(e.target.value)}
+                        placeholder="Prénom ou pseudo" autoComplete="nickname" enterKeyHint="send"
+                        className="mt-3 w-full rounded-2xl px-4 py-3 text-[16px] font-normal outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+                    </label>
+                    <button type="submit" className="min-h-[48px] w-full rounded-2xl py-3 text-[15px] font-semibold" style={{ backgroundColor: settings.accentColor, color: 'var(--on-accent)' }}>
+                      {cleanName(nameDraft) ? `Partager en tant que ${cleanName(nameDraft)}` : 'Partager sans nom'}
+                    </button>
+                    <p className="text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>Demandé une seule fois. Modifiable dans Paramètres › Ton nom.</p>
+                  </form>
+                </BottomSheet>
 
                 <motion.button
                   type="button"

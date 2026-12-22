@@ -6,6 +6,7 @@ import type { TaskItem, AppSettings } from '@/types';
 import { toLocalDateStr } from './dateUtils';
 
 const DEFAULT_SETTINGS: AppSettings = {
+  displayName: null,
   accentColor: '#3B82F6',
   customPalette: ['#F27979', '#F59E0B', '#EAB308', '#65A30D', '#3B82F6', '#10B981', '#991B1B'],
   themeMode: 'dark',

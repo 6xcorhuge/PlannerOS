@@ -30,7 +30,12 @@ export interface SharedTask {
   steps: string[];
   /** Seulement une catégorie fournie par l'app (les autres n'existent pas chez la personne) */
   categoryId?: string;
+  /** Nom choisi par la personne qui partage (déclaratif, pas de compte) */
+  by?: string;
 }
+
+export const MAX_NAME = 30;
+export const cleanName = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
 
 // ───────── Encodage ─────────
 
@@ -64,7 +69,7 @@ async function readAll(stream: ReadableStream<Uint8Array>, max: number): Promise
 }
 
 /** Tâche → contenu du lien. `occurrence` : une seule date d'une tâche récurrente */
-export function toShared(task: TaskItem, occurrence?: string): SharedTask {
+export function toShared(task: TaskItem, by: string, occurrence?: string): SharedTask {
   const single = occurrence !== undefined || task.recurrence === 'none';
   return {
     title: task.title.slice(0, MAX.title),
@@ -79,6 +84,7 @@ export function toShared(task: TaskItem, occurrence?: string): SharedTask {
     recurrenceDays: single ? undefined : task.recurrenceDays,
     steps: task.subtasks.filter(s => !s.solo).slice(0, MAX.steps).map(s => s.title.slice(0, MAX.step)),
     categoryId: DEFAULT_CATEGORIES.some(c => c.id === task.categoryId) ? task.categoryId : undefined,
+    by: cleanName(by) || undefined,
   };
 }
 
@@ -87,7 +93,7 @@ export async function buildShareLink(t: SharedTask): Promise<string> {
   const compact = {
     t: t.title, n: t.notes || undefined, d: t.date ?? undefined, h: t.startTime ?? undefined, m: t.durationMinutes,
     a: t.isAllDay ? 1 : undefined, c: t.color, i: t.icon, r: t.recurrence === 'none' ? undefined : t.recurrence,
-    j: t.recurrenceDays, s: t.steps.length ? t.steps : undefined, k: t.categoryId,
+    j: t.recurrenceDays, s: t.steps.length ? t.steps : undefined, k: t.categoryId, p: t.by,
   };
   const raw = new TextEncoder().encode(JSON.stringify(compact));
   let code = `j${toBase64Url(raw)}`;
@@ -133,6 +139,7 @@ export async function parseShareLink(text: string): Promise<SharedTask | null> {
       recurrenceDays: recurrence === 'custom' ? days : undefined,
       steps: Array.isArray(o.s) ? o.s.slice(0, MAX.steps).map(s => str(s, MAX.step).trim()).filter(Boolean) : [],
       categoryId: DEFAULT_CATEGORIES.find(c => c.id === o.k)?.id,
+      by: cleanName(str(o.p, 200)) || undefined,
     };
   } catch {
     return null;
@@ -158,7 +165,7 @@ export function fromShared(t: SharedTask, to: 'agenda' | 'inbox', categoryIds: s
     alerts: planned && t.startTime ? [0] : [], energyLevel: 1,
     subtasks: t.steps.map(title => ({ id: generateId(), title, completed: false })),
     categoryId: t.categoryId && categoryIds.includes(t.categoryId) ? t.categoryId : undefined,
-    sharedKey: shareKey(t), source: 'user', createdAt: Date.now(),
+    sharedKey: shareKey(t), sharedBy: t.by, source: 'user', createdAt: Date.now(),
   };
 }
 

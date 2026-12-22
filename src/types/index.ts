@@ -99,6 +99,8 @@ export interface TaskItem {
   fromTaskId?: string;
   /** Reçue par un lien de partage : empreinte du contenu (évite de l'ajouter deux fois) */
   sharedKey?: string;
+  /** Nom donné par la personne qui l'a partagée */
+  sharedBy?: string;
   /** Horaire fixe : ne se décale jamais quand une autre tâche déborde */
   fixedTime?: boolean;
   /** Heure de se lever / de se coucher, gérées par l'app (couleur réservée, jamais dans les points) */
@@ -116,6 +118,8 @@ export interface CalendarFeed {
 }
 
 export interface AppSettings {
+  /** Nom montré quand on partage une tâche (null : jamais demandé, '' : sans nom) */
+  displayName: string | null;
   accentColor: string;
   customPalette: string[];
   themeMode: 'system' | 'light' | 'dark';

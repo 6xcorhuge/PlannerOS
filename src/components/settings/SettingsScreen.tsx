@@ -1,5 +1,6 @@
 // Écran Paramètres complet – reproduction fidèle iOS + toutes fonctions PRO débloquées
 import { onColor } from '@/lib/contrast';
+import { DisplayNameField } from './DisplayNameField';
 import { TemplatesManager } from '@/components/inbox/TemplatesManager';
 import { hiddenEvents, setOverride, usePrefs } from '@/lib/prefs';
 import { useState, useRef } from 'react';
@@ -356,6 +357,7 @@ export function SettingsScreen() {
                 Application
               </h3>
               <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+                <DisplayNameField />
                 <SettingsRow
                   icon={Paintbrush}
                   iconBg="#4ADE80"

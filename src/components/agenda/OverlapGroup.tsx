@@ -10,6 +10,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { minutesToTime, timeToMinutes } from '@/lib/dateUtils';
 import { setOverride } from '@/lib/prefs';
+import { SharedByBadge } from '@/components/common/SharedByBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { cardHeight } from './timeline';
 
@@ -102,8 +103,9 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
                 {(!minimal || cur) && <DynamicIcon name={task.icon} size={cur ? 19 : 15} color={task.color} />}
                 <div className="min-w-0 flex-1" style={{ opacity: done ? 0.58 : 1 }}>
                   {!minimal && (
-                    <span className="block text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                    <span className="flex items-center gap-1.5 text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                       {task.startTime}–{tEnd}
+                      {task.sharedBy && <SharedByBadge name={task.sharedBy} />}
                     </span>
                   )}
                   <span
