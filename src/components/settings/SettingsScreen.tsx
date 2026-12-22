@@ -21,7 +21,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { playNotificationSound } from '@/lib/audio';
 import { parseICS, importICSFromURL, normalizeICSUrl } from '@/lib/icsParser';
 import { getCyclePhase, toLocalDateStr, generateId, getTasksForDate } from '@/lib/dateUtils';
-import { guessIcon, guessColor } from '@/lib/nlp';
+import { ImportScreen } from './ImportScreen';
 import { PresentationPreview } from './PresentationPreview';
 import { PushSettingsCard } from './PushSettingsCard';
 import { SyncSettingsCard } from './SyncSettingsCard';
@@ -157,7 +157,6 @@ export function SettingsScreen() {
   const [icsUrl, setIcsUrl] = useState('');
   const [icsFeedName, setIcsFeedName] = useState('');
   const [icsLoading, setIcsLoading] = useState(false);
-  const [bulkRemindersText, setBulkRemindersText] = useState('');
   const [copiedShortcut, setCopiedShortcut] = useState(false);
 
   const jsonInputRef = useRef<HTMLInputElement>(null);
@@ -265,39 +264,6 @@ export function SettingsScreen() {
     flashStatus('Abonnement supprimé, ses événements aussi.');
   };
 
-  const handleBulkReminders = async () => {
-    const lines = bulkRemindersText
-      .split('\n')
-      .map(l => l.replace(/^[-•*\[\]\s]+/, '').trim())
-      .filter(Boolean);
-    if (lines.length === 0) return;
-
-    const newTasks: TaskItem[] = lines.map(line => ({
-      id: generateId(),
-      title: line,
-      notes: '',
-      date: null,
-      startTime: null,
-      durationMinutes: 30,
-      isAllDay: false,
-      completed: false,
-      completedDates: [],
-      color: guessColor(line),
-      icon: guessIcon(line),
-      recurrence: 'none',
-      alerts: [],
-      energyLevel: 1,
-      subtasks: [],
-      source: 'user',
-      createdAt: Date.now(),
-    }));
-
-    const added = await importTasksBulk(newTasks);
-    setBulkRemindersText('');
-    vibrateSuccess();
-    flashStatus(`${added} tâche${added > 1 ? 's' : ''} ajoutée${added > 1 ? 's' : ''} à la Boîte de réception.`);
-  };
-
   const handleReset = async () => {
     if (confirmResetStep === 0) {
       setConfirmResetStep(1);
@@ -377,7 +343,7 @@ export function SettingsScreen() {
                 <SettingsRow
                   icon={ListChecks}
                   iconBg="#22C55E"
-                  label="Ajouter plusieurs tâches d'un coup"
+                  label="Importer tâches, dépenses ou budget"
                   onClick={() => setSubPage('reminders')}
                   isLast
                 />
@@ -1267,33 +1233,12 @@ export function SettingsScreen() {
             </>
           )}
 
-          {/* === SOUS-PAGE : RAPPELS (IMPORT EN MASSE) === */}
+          {/* === SOUS-PAGE : IMPORTER (tâches, dépenses, budget du mois) === */}
           {subPage === 'reminders' && (
             <>
-              {renderSubHeader("Ajouter plusieurs tâches")}
-              <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
-                <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
-                  <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-                    Colle une liste depuis Apple Notes ou Rappels (une ligne = une tâche ajoutée à ta Boîte de réception).
-                  </p>
-                  <textarea
-                    rows={6}
-                    value={bulkRemindersText}
-                    onChange={e => setBulkRemindersText(e.target.value)}
-                    placeholder="- Appeler le dentiste&#10;- Acheter du café&#10;- Préparer la réunion"
-                    className="w-full rounded-xl p-3 outline-none resize-none"
-                    style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void handleBulkReminders()}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-semibold text-[color:var(--on-accent)]"
-                    style={{ backgroundColor: settings.accentColor }}
-                  >
-                    <Plus size={18} />
-                    Importer dans la Boîte de réception
-                  </button>
-                </div>
+              {renderSubHeader("Importer")}
+              <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-32">
+                <ImportScreen onStatus={flashStatus} />
               </div>
             </>
           )}
