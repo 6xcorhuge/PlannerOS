@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react';
 import { addDays, parseISO } from 'date-fns';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
-  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus, Hourglass
+  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus, Hourglass, ListPlus, Check
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
@@ -72,7 +72,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
       updateSettings: state.updateSettings,
     }))
   );
-  const { vibrateMedium, vibrateError, vibrateSuccess } = useHaptics();
+  const { vibrateLight, vibrateMedium, vibrateError, vibrateSuccess } = useHaptics();
   const [editingSub, setEditingSub] = useState<string | null>(null);
   const openOverflow = useOverflow(s => s.open);
   const dragControls = useDragControls();
@@ -413,19 +413,39 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 );
               })()}
 
-              {/* Bouton Focus */}
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                onClick={handleFocus}
-                className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 min-h-[48px]"
-                style={{ backgroundColor: `${settings.accentColor}22` }}
-              >
-                <Play size={18} style={{ color: 'var(--accent-ink)' }} />
-                <span className="font-semibold" style={{ color: 'var(--accent-ink)' }}>
-                  Lancer le mode Focus
-                </span>
-              </motion.button>
+              {/* Focus + ajouter les étapes à la file de la boîte (copie sans horaire : pas de minuteur lié à l'agenda) */}
+              {(() => {
+                const canQueue = liveTask.source === 'user' && liveTask.subtasks.length > 0;
+                const inQueue = canQueue && tasks.some(t => t.fromTaskId === liveTask.id && t.date === null && !t.completed && t.queued && t.subtasks.some(x => !x.completed));
+                const addToQueue = async () => {
+                  if (inQueue) return;
+                  vibrateLight();
+                  const now = Date.now();
+                  await useAppStore.getState().importTasksBulk([{
+                    ...liveTask, id: generateId(), date: null, startTime: null, isAllDay: false, recurrence: 'none', recurrenceDays: undefined,
+                    alerts: [], completed: false, completedDates: [], completionTimes: undefined, fixedTime: undefined, anchor: undefined,
+                    externalId: undefined, feedId: undefined, focusMode: undefined, queued: true, fromTaskId: liveTask.id,
+                    subtasks: liveTask.subtasks.map(x => ({ id: generateId(), title: x.title, completed: false })),
+                    createdAt: now, updatedAt: now,
+                  }]);
+                };
+                return (
+                  <div className="mt-4 flex gap-2">
+                    <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={handleFocus}
+                      className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-[15px] font-semibold"
+                      style={{ backgroundColor: `${settings.accentColor}22`, color: 'var(--accent-ink)' }}>
+                      <Play size={16} /> Mode Focus
+                    </motion.button>
+                    {canQueue && (
+                      <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={() => void addToQueue()} disabled={inQueue}
+                        className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-[15px] font-semibold"
+                        style={{ backgroundColor: 'var(--bg-secondary)', color: inQueue ? 'var(--text-secondary)' : 'var(--text-primary)' }}>
+                        {inQueue ? <Check size={16} /> : <ListPlus size={16} />} {inQueue ? 'Dans la file' : 'Ajouter à la file'}
+                      </motion.button>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Ajustement rapide horaire (-15m / +15m / Demain) */}
               {liveTask.startTime && (

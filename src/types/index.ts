@@ -93,6 +93,8 @@ export interface TaskItem {
   categoryId?: string;
   /** Modèle dont la tâche est issue (statistiques du modèle) */
   templateId?: string;
+  /** Liste de la file créée depuis cette tâche de l'agenda (« Ajouter à la file ») */
+  fromTaskId?: string;
   /** Horaire fixe : ne se décale jamais quand une autre tâche déborde */
   fixedTime?: boolean;
   /** Heure de se lever / de se coucher, gérées par l'app (couleur réservée, jamais dans les points) */

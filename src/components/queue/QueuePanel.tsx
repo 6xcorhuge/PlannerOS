@@ -340,9 +340,10 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
   return (
     <div className="@container space-y-3">
       {/* Liste du moment : seules ses étapes défilent ; les autres attendent à leur place */}
-      <div className="flex items-center gap-2">
-        {!onlyTaskId && lists.length > 1 ? (
-          <div className="no-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto" data-own-swipe>
+      {!onlyTaskId && lists.length > 1 ? (
+        // Le compteur flotte en fondu au bout de la rangée : on voit les listes défiler dessous
+        <div className="relative">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pr-28" data-own-swipe>
             {[null, ...lists.map(l => l.id)].map(id => {
               const l = lists.find(x => x.id === id);
               const on = active === id;
@@ -355,9 +356,15 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
               );
             })}
           </div>
-        ) : <span className="min-w-0 flex-1 truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{lists[0]?.title}</span>}
-        <span className="flex-shrink-0 text-[13px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>{listDone}/{listTotal} faites</span>
-      </div>
+          <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pl-10 text-[13px] tabular-nums"
+            style={{ color: 'var(--text-secondary)', background: 'linear-gradient(to right, transparent, var(--bg-app) 40%)' }}>{listDone}/{listTotal} faites</span>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{lists[0]?.title}</span>
+          <span className="flex-shrink-0 text-[13px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>{listDone}/{listTotal} faites</span>
+        </div>
+      )}
 
       {/* Piste */}
       {current ? <QueueTrack ref={trackRef} nodes={nodes} current={doneCount} shapeOf={shapeOf} /> : (
