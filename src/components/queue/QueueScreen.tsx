@@ -12,12 +12,12 @@ export function QueueScreen() {
       {open && (
         <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }}
           className="fixed inset-0 z-[55] flex flex-col" style={{ backgroundColor: 'var(--bg-app)' }} role="dialog" aria-label="File">
-          <div className="mx-auto flex w-full max-w-[var(--sheet-w)] flex-shrink-0 items-center justify-between px-4 pt-safe pt-4 pb-2">
-            <h1 className="text-[28px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>File</h1>
+          <div className="mx-auto flex w-full max-w-[var(--container-md)] flex-shrink-0 items-center justify-between px-4 pt-safe pt-4 pb-2">
+            <h1 className="text-[28px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>Cockpit</h1>
             <button type="button" onClick={closeQueue} aria-label="Fermer la file" className="flex h-10 w-10 items-center justify-center rounded-full"
               style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}><X size={20} /></button>
           </div>
-          <div className="mx-auto w-full max-w-[var(--sheet-w)] flex-1 overflow-y-auto overflow-x-hidden px-4 pb-32">
+          <div className="mx-auto w-full max-w-[var(--container-md)] flex-1 overflow-y-auto overflow-x-hidden px-4 pb-32">
             <QueuePanel onlyTaskId={onlyTaskId} />
           </div>
         </motion.div>

@@ -1,21 +1,27 @@
-// La file : la micro-tâche en cours (grande, avec son chrono), puis les suivantes qu'on réordonne au doigt.
+// Cockpit de la file (inspiré du Cockpit EDN de Baptiste) :
+// - en haut : « Liste du moment » (filtre) et l'avancement ;
+// - au centre : la piste (bulles qui avancent) ;
+// - en bas, deux volets : à gauche la gestion (réordonner, déplacer, supprimer, ajouter), à droite le minuteur
+//   (chrono ou pomodoro) avec Terminé. Sur iPhone, le minuteur passe au-dessus de la gestion.
 // Sert en plein écran (iPhone, iPad en portrait) et en volet de droite dans la boîte (iPad en paysage).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, Reorder, useDragControls } from 'framer-motion';
-import { Check, ChevronsUp, CornerDownRight, GripVertical, ListEnd, MoreHorizontal, Pause, Play, Plus, SkipForward } from 'lucide-react';
+import { Check, ChevronsUp, CornerDownRight, GripVertical, ListEnd, MoreHorizontal, Pause, Play, Plus, SkipForward, Square, Trash2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { useQueueStore } from '@/store/useQueueStore';
+import { useQueueStore, type Pomodoro, type QueueRun } from '@/store/useQueueStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playCompletionSound } from '@/lib/audio';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { fmtMs, listsOf, progressOf, queueOf, rankFor, reorderUpdates, type QueueItem } from '@/lib/queue';
 import type { SubTask, TaskItem } from '@/types';
+import { QueueTrack, type TrackHandle, type TrackNode } from './QueueTrack';
 
 type Where = 'now' | 'next' | 'end';
-const nowMs = () => Date.now();
 const WHERE: [Where, string][] = [['now', 'Maintenant'], ['next', 'Juste après'], ['end', 'À la fin']];
+const POMOS: Pomodoro[] = [{ work: 25, rest: 5 }, { work: 50, rest: 10 }, { work: 90, rest: 15 }];
+const nowMs = () => Date.now();
 
 function clock(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
@@ -26,7 +32,11 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
   const { tasks, settings, updateTask, toggleTaskComplete, openCreateModal } = useAppStore(useShallow(s => ({
     tasks: s.tasks, settings: s.settings, updateTask: s.updateTask, toggleTaskComplete: s.toggleTaskComplete, openCreateModal: s.openCreateModal,
   })));
-  const { filter, setFilter, run, setRun } = useQueueStore(useShallow(s => ({ filter: s.filter, setFilter: s.setFilter, run: s.run, setRun: s.setRun })));
+  const q = useQueueStore(useShallow(s => ({
+    filter: s.filter, setFilter: s.setFilter, run: s.run, setRun: s.setRun, mode: s.mode, setMode: s.setMode,
+    pomo: s.pomo, setPomo: s.setPomo, pomoState: s.pomoState, setPomoState: s.setPomoState,
+  })));
+  const { run, setRun, mode, pomo, pomoState, setPomoState } = q;
   const { vibrateLight, vibrateMedium, vibrateSuccess } = useHaptics();
   const accent = settings.accentColor;
   const today = toLocalDateStr();
@@ -37,9 +47,21 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
     return listsOf(tasks, today);
   }, [tasks, today, onlyTaskId]);
   const full = useMemo(() => queueOf(lists), [lists]);
-  const active = filter && lists.some(l => l.id === filter) ? filter : null;
+  const active = q.filter && lists.some(l => l.id === q.filter) ? q.filter : null;
+  const shown = useMemo(() => (active ? lists.filter(l => l.id === active) : lists), [lists, active]);
   const items = useMemo(() => (active ? full.filter(x => x.task.id === active) : full), [full, active]);
   const current = items[0] ?? null;
+  // Une forme par liste (comme une forme par type dans le Cockpit)
+  const shapeOf = (id: string) => Math.max(0, lists.findIndex(l => l.id === id));
+
+  // Piste : les faites (dans l'ordre où elles ont été faites), puis la file
+  const nodes: TrackNode[] = useMemo(() => {
+    const done = shown.flatMap(t => t.subtasks.filter(s => s.completed).map(sub => ({ task: t, sub, done: true })))
+      .sort((a, b) => (a.sub.doneAt ?? 0) - (b.sub.doneAt ?? 0)).slice(-10);
+    return [...done, ...items.map(x => ({ task: x.task, sub: x.sub, done: false }))];
+  }, [shown, items]);
+  const doneCount = nodes.filter(n => n.done).length;
+  const trackRef = useRef<TrackHandle>(null);
 
   // Suivantes : ordre local pendant le glisser, enregistré au lâcher
   const itemsKey = items.map(x => x.sub.id).join();
@@ -48,13 +70,14 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
   const rest = restState.list;
   const setRest = (list: QueueItem[]) => setRestState({ key: itemsKey, list });
 
-  // Chrono (heure réelle)
+  // Horloge (heure réelle)
+  const ticking = !!run || !!pomoState?.endsAt;
   const [now, setNow] = useState(nowMs);
-  useEffect(() => { if (!run) return; const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, [run]);
+  useEffect(() => { if (!ticking) return; const id = window.setInterval(() => setNow(Date.now()), 500); return () => window.clearInterval(id); }, [ticking]);
 
-  const writeSubs = (taskId: string, subs: SubTask[], extra: Partial<TaskItem> = {}) => updateTask(taskId, { subtasks: subs, ...extra });
-  const addTime = async (r: NonNullable<typeof run>) => {
-    const t = tasks.find(x => x.id === r.taskId);
+  const writeSubs = (taskId: string, subs: SubTask[]) => updateTask(taskId, { subtasks: subs });
+  const addTime = async (r: QueueRun) => {
+    const t = useAppStore.getState().tasks.find(x => x.id === r.taskId);
     if (!t) return;
     const ms = Math.max(0, Date.now() - r.startedAt);
     await writeSubs(t.id, t.subtasks.map(s => (s.id === r.subId ? { ...s, timeMs: (s.timeMs ?? 0) + ms } : s)));
@@ -67,38 +90,79 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.sub.id]);
 
-  const running = !!run && run.subId === current?.sub.id;
-  // L'heure affichée peut avoir 1 s de retard sur un chrono qui vient de (re)partir : jamais de temps négatif
-  const elapsed = (current?.sub.timeMs ?? 0) + (running && run ? Math.max(0, now - run.startedAt) : 0);
+  // Pomodoro : fin d'une phase → son, vibration, et on passe à l'autre (le repos ne compte pas)
+  useEffect(() => {
+    if (mode !== 'pomodoro' || !pomoState?.endsAt || now < pomoState.endsAt) return;
+    vibrateMedium();
+    if (settings.soundEnabled) playCompletionSound(settings.soundPreset);
+    if (pomoState.phase === 'work') {
+      if (run) void addTime(run);
+      setRun(null);
+      setPomoState({ phase: 'rest', endsAt: Date.now() + pomo.rest * 60000, leftMs: pomo.rest * 60000 });
+    } else {
+      if (current) setRun({ subId: current.sub.id, taskId: current.task.id, startedAt: Date.now() });
+      setPomoState({ phase: 'work', endsAt: Date.now() + pomo.work * 60000, leftMs: pomo.work * 60000 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now]);
 
-  const toggleRun = async () => {
+  const running = mode === 'chrono' ? !!run && run.subId === current?.sub.id : !!pomoState?.endsAt;
+  const stepMs = (current?.sub.timeMs ?? 0) + (run && run.subId === current?.sub.id ? Math.max(0, now - run.startedAt) : 0);
+  const phaseLeft = pomoState ? (pomoState.endsAt ? Math.max(0, pomoState.endsAt - now) : pomoState.leftMs) : pomo.work * 60000;
+  const phaseTotal = (pomoState?.phase === 'rest' ? pomo.rest : pomo.work) * 60000;
+
+  const startStop = async () => {
     if (!current) return;
     vibrateLight();
-    if (running && run) { await addTime(run); setRun(null); }
-    else setRun({ subId: current.sub.id, taskId: current.task.id, startedAt: Date.now() });
+    setNow(Date.now());
+    if (mode === 'chrono') {
+      if (running && run) { await addTime(run); setRun(null); }
+      else setRun({ subId: current.sub.id, taskId: current.task.id, startedAt: Date.now() });
+      return;
+    }
+    // Pomodoro : pause / reprise de la phase en cours
+    if (running && pomoState) {
+      if (run) { await addTime(run); setRun(null); }
+      setPomoState({ ...pomoState, endsAt: null, leftMs: Math.max(0, (pomoState.endsAt ?? 0) - Date.now()) });
+    } else {
+      const st = pomoState ?? { phase: 'work' as const, endsAt: null, leftMs: pomo.work * 60000 };
+      setPomoState({ ...st, endsAt: Date.now() + st.leftMs });
+      if (st.phase === 'work') setRun({ subId: current.sub.id, taskId: current.task.id, startedAt: Date.now() });
+    }
+  };
+  const resetPomo = async () => { vibrateLight(); if (run) { await addTime(run); setRun(null); } setPomoState(null); };
+  const switchMode = async (m: typeof mode) => {
+    if (m === mode) return;
+    vibrateLight();
+    if (run) { await addTime(run); setRun(null); }
+    q.setMode(m);
   };
 
-  // Annuler le dernier « Terminé »
+  // Annuler le dernier « Terminé » ou la dernière suppression
   const [undo, setUndo] = useState<{ task: TaskItem; label: string } | null>(null);
   useEffect(() => { if (!undo) return; const id = window.setTimeout(() => setUndo(null), 6000); return () => window.clearTimeout(id); }, [undo]);
 
+  const [busy, setBusy] = useState(false);
   const done = async () => {
-    if (!current) return;
+    if (!current || busy) return;
+    setBusy(true);
     const { task, sub } = current;
     const before = task;
     vibrateSuccess();
     if (settings.soundEnabled) playCompletionSound(settings.soundPreset);
-    const extra = running && run ? Math.max(0, Date.now() - run.startedAt) : 0;
+    await trackRef.current?.celebrate();
+    const extra = run && run.subId === sub.id ? Math.max(0, Date.now() - run.startedAt) : 0;
     const subs = task.subtasks.map(s => (s.id === sub.id ? { ...s, completed: true, doneAt: Date.now(), timeMs: (s.timeMs ?? 0) + extra } : s));
     await writeSubs(task.id, subs);
     const next = items[1];
-    setRun(running && next ? { subId: next.sub.id, taskId: next.task.id, startedAt: Date.now() } : null);
+    setRun(run && next ? { subId: next.sub.id, taskId: next.task.id, startedAt: Date.now() } : null);
     // Liste bouclée : la tâche est faite
     const allDone = subs.every(s => s.completed);
     if (allDone) await toggleTaskComplete(task.id, task.date ?? today);
-    setUndo({ task: before, label: allDone ? `« ${task.title} » terminée` : `${sub.title} : faite` });
+    setUndo({ task: before, label: allDone ? `« ${task.title} » terminée 🎉` : `${sub.title} : faite` });
+    setBusy(false);
   };
-  const undoDone = async () => {
+  const undoLast = async () => {
     if (!undo) return;
     const t = undo.task;
     const cur = tasks.find(x => x.id === t.id);
@@ -108,6 +172,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
   };
 
   const save = async (updates: Map<string, SubTask[]>) => { for (const [id, subs] of updates) await writeSubs(id, subs); };
+  const [menu, setMenu] = useState<string | null>(null);
   const move = (subId: string, where: Where) => {
     vibrateMedium(); setMenu(null);
     // Nouvel ordre de la vue affichée, puis rangs redistribués sans bousculer les autres listes
@@ -116,8 +181,11 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
     if (!me) return;
     order.splice(where === 'now' ? 0 : where === 'next' ? Math.min(1, order.length) : order.length, 0, me);
     void save(reorderUpdates(full, order));
-    // Elle devient la tâche en cours : on remonte la voir
-    if (where === 'now') rootRef.current?.closest('.overflow-y-auto')?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const remove = (x: QueueItem) => {
+    vibrateMedium(); setMenu(null);
+    void writeSubs(x.task.id, x.task.subtasks.filter(s => s.id !== x.sub.id));
+    setUndo({ task: x.task, label: `« ${x.sub.title} » supprimée` });
   };
   const commitOrder = () => {
     if (!current) return;
@@ -125,8 +193,6 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
     if (subset.map(x => x.sub.id).join() === items.map(x => x.sub.id).join()) return;
     void save(reorderUpdates(full, subset));
   };
-  const [menu, setMenu] = useState<string | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
 
   // Ajouter une micro-tâche
   const [draft, setDraft] = useState('');
@@ -142,8 +208,8 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
     setDraft('');
   };
 
-  const listDone = lists.reduce((a, l) => a + progressOf(l).done, 0);
-  const listTotal = lists.reduce((a, l) => a + progressOf(l).total, 0);
+  const listDone = shown.reduce((a, l) => a + progressOf(l).done, 0);
+  const listTotal = shown.reduce((a, l) => a + progressOf(l).total, 0);
 
   if (!lists.length) {
     return (
@@ -160,95 +226,132 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
     );
   }
 
-  return (
-    <div ref={rootRef} className="space-y-4">
-      {/* Filtre : toute la file ou une liste (les autres attendent à leur place) */}
-      {!onlyTaskId && lists.length > 1 && (
-        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" data-own-swipe>
-          {[null, ...lists.map(l => l.id)].map(id => {
-            const l = lists.find(x => x.id === id);
-            const on = active === id;
-            return (
-              <button key={id ?? 'all'} type="button" onClick={() => { vibrateLight(); setFilter(id); }}
-                className="flex flex-shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-semibold"
-                style={{ backgroundColor: on ? (l?.color ?? accent) : 'var(--bg-secondary)', color: on ? '#fff' : 'var(--text-primary)' }}>
-                {l && <DynamicIcon name={l.icon} size={14} color={on ? '#fff' : l.color} />}
-                <span className="max-w-[160px] truncate">{l ? l.title : 'Toute la file'}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+  const card = 'rounded-3xl p-4';
+  const round = 'flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full';
+  const pill = (on: boolean, c = accent) => ({ backgroundColor: on ? c : 'var(--bg-secondary)', color: on ? '#fff' : 'var(--text-primary)' });
+  const prog = current ? progressOf(current.task) : null;
 
-      {/* Piste : ce qui est fait, la tâche en cours, les suivantes */}
-      <div className="flex items-center gap-2 px-1">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden" aria-hidden>
-          {items.slice(0, 14).map((x, i) => (
-            <span key={x.sub.id} className="flex-shrink-0 rounded-full" style={{ width: i === 0 ? 14 : 8, height: i === 0 ? 14 : 8, backgroundColor: x.task.color, opacity: i === 0 ? 1 : 0.45, boxShadow: i === 0 ? `0 0 0 3px ${x.task.color}44` : 'none' }} />
-          ))}
-        </div>
+  return (
+    <div className="@container space-y-3">
+      {/* Liste du moment : seules ses étapes défilent ; les autres attendent à leur place */}
+      <div className="flex items-center gap-2">
+        {!onlyTaskId && lists.length > 1 ? (
+          <div className="no-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto" data-own-swipe>
+            {[null, ...lists.map(l => l.id)].map(id => {
+              const l = lists.find(x => x.id === id);
+              const on = active === id;
+              return (
+                <button key={id ?? 'all'} type="button" onClick={() => { vibrateLight(); q.setFilter(id); }}
+                  className="flex flex-shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-semibold" style={pill(on, l?.color ?? accent)}>
+                  {l && <DynamicIcon name={l.icon} size={14} color={on ? '#fff' : l.color} />}
+                  <span className="max-w-[160px] truncate">{l ? l.title : 'Toute la file'}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : <span className="min-w-0 flex-1 truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{lists[0]?.title}</span>}
         <span className="flex-shrink-0 text-[13px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>{listDone}/{listTotal} faites</span>
       </div>
 
-      {/* Tâche en cours */}
-      {current ? (
-        <div className="rounded-3xl p-5" style={{ backgroundColor: 'var(--bg-card)', border: `1px solid ${current.task.color}55` }}>
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: current.task.color }}>
-            <DynamicIcon name={current.task.icon} size={14} color={current.task.color} />
-            <span className="truncate">{current.task.title}</span>
-            <span className="ml-auto flex-shrink-0 tabular-nums" style={{ color: 'var(--text-secondary)' }}>{progressOf(current.task).done + 1}/{progressOf(current.task).total}</span>
-          </p>
-          <p className="mt-2 text-[24px] font-bold leading-tight" style={{ color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{current.sub.title}</p>
-          <p className="mt-3 text-[40px] font-bold leading-none tabular-nums" style={{ color: running ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{clock(elapsed)}</p>
-          <div className="mt-5 flex items-center gap-3">
-            <button type="button" onClick={() => void toggleRun()} aria-label={running ? 'Pause' : 'Lancer le chrono'}
-              className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
-              {running ? <Pause size={24} /> : <Play size={24} />}
-            </button>
-            <button type="button" onClick={() => void done()} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-full text-[18px] font-bold text-white" style={{ backgroundColor: accent }}>
-              <Check size={22} strokeWidth={3} /> Terminé
-            </button>
-            <button type="button" onClick={() => move(current.sub.id, 'end')} aria-label="Plus tard (à la fin de la file)"
-              className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
-              <SkipForward size={22} />
-            </button>
-          </div>
-        </div>
-      ) : (
-        <p className="py-6 text-center text-[16px] font-semibold" style={{ color: 'var(--text-secondary)' }}>Tout est fait ici 🎉</p>
-      )}
-
-      {/* Ensuite : glisser la poignée pour réordonner ; ⋯ pour Maintenant / Juste après / À la fin */}
-      {rest.length > 0 && (
-        <div>
-          <p className="mb-2 px-1 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Ensuite · {rest.length}</p>
-          <Reorder.Group axis="y" values={rest} onReorder={setRest} className="space-y-2">
-            {rest.map(x => (
-              <Row key={x.sub.id} x={x} onDrop={commitOrder} showList={!active && lists.length > 1}
-                menuOpen={menu === x.sub.id} onMenu={() => setMenu(m => (m === x.sub.id ? null : x.sub.id))} onMove={w => move(x.sub.id, w)} />
-            ))}
-          </Reorder.Group>
+      {/* Piste */}
+      {current ? <QueueTrack ref={trackRef} nodes={nodes} current={doneCount} shapeOf={shapeOf} /> : (
+        <div className={`${card} py-10 text-center`} style={{ backgroundColor: 'var(--bg-card)' }}>
+          <p className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Tout est fait ici 🎉</p>
         </div>
       )}
 
-      {/* Ajouter une micro-tâche, avec sa place dans la file */}
-      {target && (
-        <div className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-card)' }}>
-          <div className="flex items-center gap-2">
-            <Plus size={18} style={{ color: 'var(--text-secondary)' }} />
-            <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void add(); }}
-              placeholder={`Ajouter à « ${target.title} »`} aria-label="Nouvelle micro-tâche"
-              className="min-w-0 flex-1 bg-transparent text-[16px] outline-none" style={{ color: 'var(--text-primary)' }} />
-            {draft.trim() && <button type="button" onClick={() => void add()} className="rounded-full px-3 py-1 text-[14px] font-bold text-white" style={{ backgroundColor: accent }}>Ajouter</button>}
-          </div>
-          {draft.trim() && (
-            <div className="mt-2 flex gap-1.5 pl-7">
-              {WHERE.map(([w, label]) => (
-                <button key={w} type="button" onClick={() => setWhere(w)} className="rounded-full px-2.5 py-1 text-[13px] font-semibold"
-                  style={{ backgroundColor: where === w ? `${accent}26` : 'var(--bg-secondary)', color: where === w ? accent : 'var(--text-secondary)' }}>{label}</button>
-              ))}
+      {/* Deux volets : gestion à gauche, minuteur à droite (iPhone : minuteur d'abord) */}
+      {current && (
+        <div className="grid gap-3 @[40rem]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @[40rem]:items-start">
+          {/* Minuteur */}
+          <div className={`${card} @[40rem]:order-2`} style={{ backgroundColor: 'var(--bg-card)' }} aria-label="Minuteur">
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                {prog ? `Étape ${prog.done + 1}/${prog.total}` : ''}
+              </span>
+              <div className="flex flex-shrink-0 rounded-full p-0.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                {(['chrono', 'pomodoro'] as const).map(m => (
+                  <button key={m} type="button" onClick={() => void switchMode(m)}
+                    className="rounded-full px-3 py-1 text-[13px] font-semibold" style={{ backgroundColor: mode === m ? 'var(--bg-card)' : 'transparent', color: mode === m ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                    {m === 'chrono' ? 'Chrono' : 'Pomodoro'}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
+            <p className="mt-3 text-[44px] font-bold leading-none tabular-nums" style={{ color: running ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+              {clock(mode === 'chrono' ? stepMs : phaseLeft)}
+            </p>
+            <p className="mt-1.5 text-[13px]" style={{ color: pomoState?.phase === 'rest' ? '#30D158' : 'var(--text-secondary)' }}>
+              {mode === 'chrono' ? 'Temps passé sur cette étape'
+                : pomoState?.phase === 'rest' ? `Pause · ${pomo.rest} min, non comptée` : `Travail · ${pomo.work} min · ${fmtMs(stepMs) || '0 min'} sur cette étape`}
+            </p>
+            {mode === 'pomodoro' && (
+              <>
+                <span className="mt-2.5 block h-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                  <span className="block h-full rounded-full" style={{ width: `${(1 - phaseLeft / phaseTotal) * 100}%`, backgroundColor: pomoState?.phase === 'rest' ? '#30D158' : accent, transition: 'width .5s linear' }} />
+                </span>
+                {!pomoState && (
+                  <div className="mt-2.5 flex gap-1.5">
+                    {POMOS.map(p => (
+                      <button key={p.work} type="button" onClick={() => q.setPomo(p)} className="rounded-full px-2.5 py-1 text-[13px] font-semibold tabular-nums" style={pill(pomo.work === p.work)}>
+                        {p.work}/{p.rest}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            <div className="mt-4 flex items-center gap-2.5">
+              <button type="button" onClick={() => void startStop()} aria-label={running ? 'Pause' : 'Lancer le chrono'} className={round}
+                style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                {running ? <Pause size={24} /> : <Play size={24} />}
+              </button>
+              <button type="button" onClick={() => void done()} disabled={busy} className="flex h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-full text-[18px] font-bold text-white" style={{ backgroundColor: accent }}>
+                <Check size={22} strokeWidth={3} /> Terminé
+              </button>
+              {mode === 'pomodoro' && pomoState ? (
+                <button type="button" onClick={() => void resetPomo()} aria-label="Arrêter le pomodoro" className={round} style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                  <Square size={20} />
+                </button>
+              ) : (
+                <button type="button" onClick={() => move(current.sub.id, 'end')} aria-label="Plus tard (à la fin de la file)" className={round}
+                  style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                  <SkipForward size={22} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Gestion : ensuite, réordonner, déplacer, supprimer, ajouter */}
+          <div className={`${card} @[40rem]:order-1`} style={{ backgroundColor: 'var(--bg-card)' }}>
+            <p className="mb-2 px-1 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>Ensuite · {rest.length}</p>
+            {rest.length === 0 && <p className="px-1 pb-2 text-[14px]" style={{ color: 'var(--text-secondary)' }}>C'est la dernière étape.</p>}
+            <Reorder.Group axis="y" values={rest} onReorder={setRest} className="space-y-1.5">
+              {rest.map(x => (
+                <Row key={x.sub.id} x={x} onDrop={commitOrder} showList={!active && lists.length > 1}
+                  menuOpen={menu === x.sub.id} onMenu={() => setMenu(m => (m === x.sub.id ? null : x.sub.id))} onMove={w => move(x.sub.id, w)} onRemove={() => remove(x)} />
+              ))}
+            </Reorder.Group>
+            {target && (
+              <div className="mt-2 rounded-2xl px-3 py-2.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                <div className="flex items-center gap-2">
+                  <Plus size={18} style={{ color: 'var(--text-secondary)' }} />
+                  <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void add(); }}
+                    placeholder={`Ajouter à « ${target.title} »`} aria-label="Nouvelle micro-tâche"
+                    className="min-w-0 flex-1 bg-transparent text-[16px] outline-none" style={{ color: 'var(--text-primary)' }} />
+                  {draft.trim() && <button type="button" onClick={() => void add()} className="rounded-full px-3 py-1 text-[14px] font-bold text-white" style={{ backgroundColor: accent }}>Ajouter</button>}
+                </div>
+                {draft.trim() && (
+                  <div className="mt-2 flex flex-wrap gap-1.5 pl-7">
+                    {WHERE.map(([w, label]) => (
+                      <button key={w} type="button" onClick={() => setWhere(w)} className="rounded-full px-2.5 py-1 text-[13px] font-semibold"
+                        style={{ backgroundColor: where === w ? `${accent}26` : 'var(--bg-card)', color: where === w ? accent : 'var(--text-secondary)' }}>{label}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -258,7 +361,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
             className="fixed inset-x-4 z-[70] mx-auto flex max-w-md items-center gap-3 rounded-2xl px-4 py-3 shadow-xl"
             style={{ bottom: 'calc(env(safe-area-inset-bottom) + 96px)', backgroundColor: '#2C2C2E' }}>
             <span className="min-w-0 flex-1 truncate text-sm text-white">{undo.label}</span>
-            <button type="button" onClick={() => void undoDone()} className="text-sm font-bold" style={{ color: accent }}>Annuler</button>
+            <button type="button" onClick={() => void undoLast()} className="text-sm font-bold" style={{ color: accent }}>Annuler</button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -266,15 +369,15 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
   );
 }
 
-function Row({ x, onDrop, showList, menuOpen, onMenu, onMove }: {
-  x: QueueItem; onDrop: () => void; showList: boolean; menuOpen: boolean; onMenu: () => void; onMove: (w: Where) => void;
+function Row({ x, onDrop, showList, menuOpen, onMenu, onMove, onRemove }: {
+  x: QueueItem; onDrop: () => void; showList: boolean; menuOpen: boolean; onMenu: () => void; onMove: (w: Where) => void; onRemove: () => void;
 }) {
   const controls = useDragControls();
   return (
     <Reorder.Item value={x} dragListener={false} dragControls={controls} onDragEnd={onDrop} className="list-none"
       style={{ position: 'relative' }} whileDrag={{ scale: 1.02, boxShadow: '0 8px 24px rgba(0,0,0,.35)' }}>
-      <div className="rounded-2xl" style={{ backgroundColor: 'var(--bg-card)' }}>
-        <div className="flex items-center gap-2 py-2.5 pl-1 pr-2">
+      <div className="rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+        <div className="flex items-center gap-2 py-2 pl-1 pr-1.5">
           {/* Poignée : on appuie et on glisse (le reste de la ligne laisse défiler la page) */}
           <span onPointerDown={e => { e.preventDefault(); controls.start(e); }} className="flex h-10 w-9 flex-shrink-0 cursor-grab items-center justify-center"
             style={{ touchAction: 'none', color: 'var(--text-secondary)' }} aria-label="Déplacer" role="button">
@@ -286,19 +389,23 @@ function Row({ x, onDrop, showList, menuOpen, onMenu, onMove }: {
             {showList && <span className="block truncate text-[12px]" style={{ color: 'var(--text-secondary)' }}>{x.task.title}</span>}
           </span>
           {(x.sub.timeMs ?? 0) > 0 && <span className="flex-shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>{fmtMs(x.sub.timeMs ?? 0)}</span>}
-          <button type="button" onClick={onMenu} aria-label="Déplacer dans la file" className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
-            style={{ backgroundColor: menuOpen ? 'var(--bg-secondary)' : 'transparent', color: 'var(--text-secondary)' }}>
+          <button type="button" onClick={onMenu} aria-label="Options de l'étape" className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
+            style={{ backgroundColor: menuOpen ? 'var(--bg-card)' : 'transparent', color: 'var(--text-secondary)' }}>
             <MoreHorizontal size={18} />
           </button>
         </div>
         {menuOpen && (
-          <div className="flex gap-1.5 px-3 pb-2.5">
+          <div className="grid grid-cols-4 gap-1.5 px-2.5 pb-2.5">
             {([['now', 'Maintenant', ChevronsUp], ['next', 'Juste après', CornerDownRight], ['end', 'À la fin', ListEnd]] as const).map(([w, label, Icon]) => (
-              <button key={w} type="button" onClick={() => onMove(w)} className="flex flex-1 items-center justify-center gap-1 rounded-xl py-2 text-[13px] font-semibold"
-                style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
-                <Icon size={14} /> {label}
+              <button key={w} type="button" onClick={() => onMove(w)} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[12px] font-semibold"
+                style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>
+                <Icon size={15} /> {label}
               </button>
             ))}
+            <button type="button" onClick={onRemove} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[12px] font-semibold"
+              style={{ backgroundColor: 'rgba(255,69,58,.15)', color: '#FF453A' }}>
+              <Trash2 size={15} /> Supprimer
+            </button>
           </div>
         )}
       </div>
