@@ -127,6 +127,8 @@ export interface SharedCalendar {
   code: string;
   name: string;
   color: string;
+  /** Adresse du serveur qui l'héberge, si ce n'est pas celui de cette installation */
+  server?: string;
 }
 
 export interface AppSettings {

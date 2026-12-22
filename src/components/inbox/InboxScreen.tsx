@@ -314,8 +314,8 @@ export function InboxScreen() {
               <input value={draft} onChange={e => {
                 // Lien de partage collé ici : on ouvre l'aperçu de la tâche reçue
                 const v = e.target.value;
-                if (hasShareLink(v)) { setDraft(''); e.target.blur(); void useShare.getState().open(v); }
-                else if (hasInvite(v)) { setDraft(''); e.target.blur(); openInvite(v); }
+                if (hasShareLink(v)) { setDraft(''); e.target.blur(); void useShare.getState().open(v, true); }
+                else if (hasInvite(v)) { setDraft(''); e.target.blur(); openInvite(v, true); }
                 else setDraft(v);
               }} enterKeyHint="next" placeholder="Ajouter une tâche…" aria-label="Ajouter une tâche"
                 className="min-w-0 flex-1 bg-transparent py-1 text-[16px] outline-none" style={{ color: 'var(--text-primary)' }} />

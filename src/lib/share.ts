@@ -200,15 +200,16 @@ export async function shareTask(t: SharedTask): Promise<'shared' | 'copied' | 'c
 
 interface ShareState {
   /** null : fermé ; task null : lien illisible */
-  incoming: { task: SharedTask | null; link: string } | null;
-  open: (text: string) => Promise<void>;
+  incoming: { task: SharedTask | null; link: string; pasted: boolean } | null;
+  /** `pasted` : collé dans l'app (sinon, lien ouvert dans le navigateur) */
+  open: (text: string, pasted?: boolean) => Promise<void>;
   close: () => void;
 }
 export const useShare = create<ShareState>()(set => ({
   incoming: null,
-  open: async (text) => {
+  open: async (text, pasted = false) => {
     const code = text.match(LINK_RE)?.[1] ?? '';
-    set({ incoming: { task: await parseShareLink(text), link: `${window.location.origin}/#${HASH_KEY}=${code}` } });
+    set({ incoming: { task: await parseShareLink(text), link: `${window.location.origin}/#${HASH_KEY}=${code}`, pasted } });
   },
   close: () => set({ incoming: null }),
 }));

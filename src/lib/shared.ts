@@ -66,13 +66,14 @@ interface SharedState {
   /** Tâches avec une nouveauté, et jours concernés (jour → calendriers) */
   unreadTasks: Set<string>;
   unreadDates: Map<string, Set<string>>;
-  error: string | null;
+  /** Dernière erreur de synchro, par calendrier */
+  errors: Record<string, string>;
   /** Nouveautés de la fiche ouverte (gardées affichées alors qu'elles sont déjà « vues ») */
   opened: { taskId: string; news: News[] } | null;
-  sheet: { mode: 'create' } | { mode: 'manage'; cal: string } | { mode: 'join'; code: string; name: string; color: string; by?: string } | { mode: 'broken' } | null;
+  sheet: { mode: 'create' } | { mode: 'manage'; cal: string } | { mode: 'join'; code: string; name: string; color: string; by?: string; server?: string; pasted: boolean } | { mode: 'broken' } | null;
 }
 export const useShared = create<SharedState>()(() => ({
-  rows: {}, me: {}, unreadTasks: new Set(), unreadDates: new Map(), error: null, opened: null, sheet: null,
+  rows: {}, me: {}, unreadTasks: new Set(), unreadDates: new Map(), errors: {}, opened: null, sheet: null,
 }));
 export const openSharedSheet = (sheet: SharedState['sheet']) => useShared.setState({ sheet });
 
@@ -282,8 +283,19 @@ async function applyRemote(cal: SharedCalendar, me: string, sent: SharedRow[], r
   return changed;
 }
 
-async function exchange(spaces: { code: string; since: number; changes: unknown[] }[]): Promise<SpaceResult[]> {
-  const res = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spaces }) });
+export const hostOf = (server: string) => server.replace(/^https?:\/\//, '');
+const TIMEOUT_MS = 12_000;
+
+/** Échange avec un serveur : le mien, ou celui de l'ami qui héberge le calendrier */
+async function exchange(server: string | undefined, spaces: { code: string; since: number; changes: unknown[] }[]): Promise<SpaceResult[]> {
+  let res: Response;
+  try {
+    res = await fetch(`${server ?? ''}/api/sync`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', signal: AbortSignal.timeout(TIMEOUT_MS), body: JSON.stringify({ spaces }),
+    });
+  } catch {
+    throw new Error(server ? `Le serveur ${hostOf(server)} ne répond pas. Tes changements partiront dès son retour.` : 'Serveur injoignable. Tes changements partiront dès son retour.');
+  }
   const data = await res.json().catch(() => null) as { spaces?: SpaceResult[]; error?: string } | null;
   if (!res.ok || !data?.spaces) throw new Error(data?.error ?? `Synchro impossible (${res.status})`);
   return data.spaces;
@@ -299,14 +311,19 @@ function queued<T>(fn: () => Promise<T>): Promise<T> {
 
 const TABLES = () => [db.shared, db.tasks, db.deletions] as const;
 
+/** Serveur d'un ami qui ne répond pas : on attend un peu avant de réessayer, sans ralentir les autres calendriers */
+const RETRY_MS = 2 * 60_000;
+const retryAt = new Map<string, number>();
+
 async function runSync(only?: SharedCalendar[]): Promise<void> {
   const { settings } = useAppStore.getState();
-  const cals = only ?? calendars();
+  const waiting = (c: SharedCalendar) => !!c.server && (retryAt.get(c.server) ?? 0) > Date.now();
+  const cals = only ?? calendars().filter(c => !waiting(c));
   if (!cals.length || !settings.syncCode || !navigator.onLine) return;
   const mes = await Promise.all(cals.map(c => memberId(settings.syncCode!, c.code)));
   const sinceOf = async (c: SharedCalendar) => (await db.shared.get(rowKey(c.id, '_since')))?.updatedAt ?? 0;
   let changed = false;
-  let error: string | null = null;
+  const errors: Record<string, string> = {};
 
   const round = async (list: number[], pullOnly: boolean) => {
     if (!list.length) return;
@@ -315,14 +332,27 @@ async function runSync(only?: SharedCalendar[]): Promise<void> {
       if (!pullOnly) await db.transaction('rw', TABLES(), () => reconcile(cals[i], mes[i]));
       sent.push(pullOnly ? [] : await db.shared.where('cal').equals(cals[i].id).filter(r => !!r.dirty).toArray());
     }
-    const results = await exchange(await Promise.all(list.map(async (i, n) => ({
+    const spaces = await Promise.all(list.map(async (i, n) => ({
       code: cals[i].code, since: await sinceOf(cals[i]),
       // Le serveur veut task.id identique à l'identifiant de l'élément : le contenu est donc emballé
       changes: sent[n].map(r => ({ id: r.id, updatedAt: r.updatedAt, task: { id: r.id, v: r.data } })),
-    }))));
+    })));
+    // Un appel par serveur, en parallèle : un serveur en panne n'empêche pas les autres calendriers
+    const results: (SpaceResult | undefined)[] = [];
+    await Promise.all([...new Set(list.map(i => cals[i].server))].map(async server => {
+      const at = list.flatMap((i, n) => (cals[i].server === server ? [n] : []));
+      try {
+        const got = await exchange(server, at.map(n => spaces[n]));
+        at.forEach((n, k) => { results[n] = got[k]; });
+      } catch (err) {
+        const error = err instanceof Error ? err.message : 'Synchro impossible';
+        if (server) retryAt.set(server, Date.now() + RETRY_MS);
+        at.forEach(n => { results[n] = { error }; });
+      }
+    }));
     for (const [n, i] of list.entries()) {
       const r = results[n];
-      if (!r || 'error' in r) { error = r?.error ?? 'Réponse incomplète'; continue; }
+      if (!r || 'error' in r) { errors[cals[i].id] = r?.error ?? 'Réponse incomplète'; continue; }
       const records = r.records.map(x => ({ ...x, task: (x.task?.v ?? null) as Record<string, unknown> | null }));
       const did = await db.transaction('rw', TABLES(), async () => {
         // Modifications faites pendant l'échange : relevées avant d'appliquer, pour ne pas les écraser
@@ -332,19 +362,20 @@ async function runSync(only?: SharedCalendar[]): Promise<void> {
       changed ||= did;
     }
   };
-  try {
+  {
     // Premier échange sur cet appareil : on lit avant d'écrire (je suis peut-être déjà membre depuis un autre)
     const fresh: number[] = [];
     for (let i = 0; i < cals.length; i++) if (!(await sinceOf(cals[i]))) fresh.push(i);
     await round(fresh, true);
-    await round(cals.map((_, i) => i), false);
-  } catch (err) {
-    error = err instanceof Error ? err.message : 'Synchro impossible';
+    await round(cals.map((_, i) => i).filter(i => !errors[cals[i].id]), false);
   }
   if (changed) await useAppStore.getState().loadTasks();
   await refreshShared();
-  useShared.setState({ error });
-  if (only && error) throw new Error(error);
+  // Calendriers en attente : leur dernière erreur reste affichée
+  const old = useShared.getState().errors;
+  for (const c of calendars()) if (!cals.includes(c) && old[c.id]) errors[c.id] = old[c.id];
+  useShared.setState({ errors });
+  if (only && errors[only[0].id]) throw new Error(errors[only[0].id]);
 }
 export const syncShared = () => queued(() => runSync());
 
@@ -479,12 +510,20 @@ const INVITE_RE = /#calendrier=([A-Za-z0-9_-]{20,2000})/;
 export const hasInvite = (text: string) => INVITE_RE.test(text);
 
 export function inviteLink(cal: SharedCalendar, meta: { name: string; color: string }, by: string): string {
-  // o : adresse du serveur, pour inviter plus tard quelqu'un qui a sa propre installation
-  const raw = new TextEncoder().encode(JSON.stringify({ c: cal.code, n: meta.name, k: meta.color, p: by || undefined, o: window.location.origin }));
+  // o : adresse du serveur qui héberge le calendrier (la personne invitée a peut-être sa propre installation)
+  const raw = new TextEncoder().encode(JSON.stringify({ c: cal.code, n: meta.name, k: meta.color, p: by || undefined, o: cal.server ?? window.location.origin }));
   const code = btoa(String.fromCharCode(...raw)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   return `${window.location.origin}/#${HASH_KEY}=${code}`;
 }
-export function openInvite(text: string): void {
+/** Adresse d'un autre serveur, ou undefined si c'est le mien ; lève une erreur si elle est suspecte */
+function foreignServer(o: unknown): string | undefined {
+  if (typeof o !== 'string') return undefined;
+  const u = new URL(o);
+  if (u.protocol !== 'https:' && u.hostname !== 'localhost') throw new Error('serveur');
+  return u.origin === window.location.origin ? undefined : u.origin;
+}
+/** `pasted` : collée dans l'app (sinon, lien ouvert dans le navigateur) */
+export function openInvite(text: string, pasted: boolean): void {
   try {
     const raw = atob(text.match(INVITE_RE)![1].replace(/-/g, '+').replace(/_/g, '/'));
     const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0)))) as Record<string, unknown>;
@@ -492,6 +531,7 @@ export function openInvite(text: string): void {
     openSharedSheet({
       mode: 'join', code: o.c, name: typeof o.n === 'string' && o.n.trim() ? o.n.trim().slice(0, 40) : 'Calendrier partagé',
       color: typeof o.k === 'string' && /^#[0-9a-f]{6}$/i.test(o.k) ? o.k : '#3B82F6', by: typeof o.p === 'string' ? o.p.slice(0, 30) : undefined,
+      server: foreignServer(o.o), pasted,
     });
   } catch {
     openSharedSheet({ mode: 'broken' });
@@ -501,7 +541,7 @@ export function readInviteHash(): void {
   const hash = window.location.hash;
   if (!hash.startsWith(`#${HASH_KEY}=`)) return;
   window.history.replaceState({}, '', window.location.pathname + window.location.search);
-  openInvite(hash);
+  openInvite(hash, false);
 }
 
 const addCalendar = async (cal: SharedCalendar) => {
@@ -521,14 +561,14 @@ export async function createCalendar(name: string, color: string): Promise<Share
 export const updateCalendar = (cal: SharedCalendar, name: string, color: string) =>
   queued(() => putMeta(cal.id, name, color).then(refreshShared)).then(syncShared);
 
-export async function joinCalendar(code: string, color: string): Promise<SharedCalendar> {
+export async function joinCalendar(code: string, color: string, server: string | undefined): Promise<SharedCalendar> {
   const known = calendars().find(c => c.code === code);
   if (known) return known;
-  const [r] = await exchange([{ code, since: 0, changes: [] }]);
+  const [r] = await exchange(server, [{ code, since: 0, changes: [] }]);
   if ('error' in r) throw new Error(r.error);
   const meta = r.records.find(x => x.id === 'meta')?.task?.v as MetaData | undefined;
-  if (!meta) throw new Error('Calendrier introuvable sur ce serveur. Vérifie que vous utilisez la même adresse de PlannerOS.');
-  const cal: SharedCalendar = { id: `s${generateId()}`, code, name: meta.name, color: meta.color ?? color };
+  if (!meta) throw new Error('Calendrier introuvable. Demande une nouvelle invitation.');
+  const cal: SharedCalendar = { id: `s${generateId()}`, code, name: meta.name, color: meta.color ?? color, ...(server ? { server } : {}) };
   await addCalendar(cal);
   await syncShared();
   return cal;
@@ -541,8 +581,12 @@ export async function leaveCalendar(cal: SharedCalendar): Promise<void> {
       const id = `m:${await memberId(syncCode, cal.code)}`;
       const prev = await db.shared.get(rowKey(cal.id, id));
       const member = { ...(prev?.data as MemberData | undefined), id, name: (prev?.data as MemberData | undefined)?.name ?? '', joinedAt: (prev?.data as MemberData | undefined)?.joinedAt ?? Date.now(), left: Date.now() };
-      const [r] = await exchange([{ code: cal.code, since: Date.now(), changes: [{ id, updatedAt: Math.max(Date.now(), (prev?.updatedAt ?? 0) + 1), task: { id, v: member } }] }]);
-      if ('error' in r) throw new Error(r.error);
+      try {
+        const [r] = await exchange(cal.server, [{ code: cal.code, since: Date.now(), changes: [{ id, updatedAt: Math.max(Date.now(), (prev?.updatedAt ?? 0) + 1), task: { id, v: member } }] }]);
+        if ('error' in r) throw new Error(r.error);
+      } catch (err) {
+        if (!cal.server) throw err; // serveur d'un ami disparu : on doit pouvoir partir quand même
+      }
     }
     const s = useAppStore.getState();
     await s.updateSettings({

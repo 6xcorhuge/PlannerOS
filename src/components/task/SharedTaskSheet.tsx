@@ -10,6 +10,7 @@ import { SharedByBadge } from '@/components/common/SharedByBadge';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { formatDuration, recurrenceLabel, toLocalDateStr } from '@/lib/dateUtils';
 import { needsHomeScreenInstall } from '@/lib/push';
+import { CopyForOtherApp } from '@/components/common/CopyForOtherApp';
 import { fromShared, shareKey, sharedWhen, useShare, type SharedTask } from '@/lib/share';
 
 const BTN = 'flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-[15px] font-semibold';
@@ -20,7 +21,7 @@ export function SharedTaskSheet() {
   return (
     <BottomSheet open={!!incoming} onClose={close} z={70}>
       {incoming && (incoming.task
-        ? <Preview key={incoming.link} task={incoming.task} link={incoming.link} onClose={close} />
+        ? <Preview key={incoming.link} task={incoming.task} link={incoming.link} pasted={incoming.pasted} onClose={close} />
         : (
           <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
             <Link2Off size={32} style={{ color: 'var(--text-secondary)' }} />
@@ -33,13 +34,13 @@ export function SharedTaskSheet() {
   );
 }
 
-function Preview({ task, link, onClose }: { task: SharedTask; link: string; onClose: () => void }) {
+function Preview({ task, link, pasted, onClose }: { task: SharedTask; link: string; pasted: boolean; onClose: () => void }) {
   const settings = useAppStore(s => s.settings);
   const already = useAppStore(s => s.tasks.find(t => t.sharedKey === shareKey(task)));
   const { vibrateSuccess, vibrateLight } = useHaptics();
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
-  const inSafari = needsHomeScreenInstall();
+  const inSafari = !pasted && needsHomeScreenInstall();
   const past = !!task.date && task.recurrence === 'none' && task.date < toLocalDateStr();
   const canPlan = !!task.date && !past;
 
@@ -134,6 +135,7 @@ function Preview({ task, link, onClose }: { task: SharedTask; link: string; onCl
           <>
             {past && <p className="text-center text-sm" style={{ color: 'var(--text-secondary)' }}>Cette date est passée : la tâche ira dans ta boîte, à replanifier.</p>}
             {agendaBtn}{inboxBtn}
+            {!pasted && <CopyForOtherApp done={copied === 'yes'} failed={copied === 'failed'} onCopy={() => void copy()} />}
           </>
         )}
       </div>

@@ -5,10 +5,11 @@ import { useAppStore } from '@/store/useAppStore';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 import { PALETTE } from '@/lib/palette';
 import { onColor } from '@/lib/contrast';
+import { CopyForOtherApp } from '@/components/common/CopyForOtherApp';
 import { cleanName, MAX_NAME } from '@/lib/share';
 import { needsHomeScreenInstall } from '@/lib/push';
 import { formatSyncCode, generateSyncCode, resetSyncState } from '@/lib/sync';
-import { createCalendar, inviteLink, joinCalendar, leaveCalendar, membersOf, metaOf, openSharedSheet, updateCalendar, useShared } from '@/lib/shared';
+import { createCalendar, hostOf, inviteLink, joinCalendar, leaveCalendar, membersOf, metaOf, openSharedSheet, updateCalendar, useShared } from '@/lib/shared';
 import type { SharedCalendar } from '@/types';
 
 const BTN = 'flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-[15px] font-semibold disabled:opacity-60';
@@ -114,24 +115,24 @@ function Create() {
   );
 }
 
-function Join({ code, name, color, by }: { code: string; name: string; color: string; by?: string }) {
+function Join({ code, name, color, by, server, pasted }: { code: string; name: string; color: string; by?: string; server?: string; pasted: boolean }) {
   const known = useAppStore(s => s.settings.sharedCalendars.find(c => c.code === code));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const who = useIdentity();
-  const inSafari = needsHomeScreenInstall();
+  const inSafari = !pasted && needsHomeScreenInstall();
   const submit = async () => {
     setBusy(true); setError(null);
     try {
       if (!navigator.onLine) throw new Error('Pas de connexion : réessaie quand tu seras en ligne.');
       await who.apply();
-      const cal = await joinCalendar(code, color);
+      const cal = await joinCalendar(code, color, server);
       openSharedSheet({ mode: 'manage', cal: cal.id });
     } catch (e) { setError(e instanceof Error ? e.message : 'Impossible de rejoindre'); setBusy(false); }
   };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(inviteLink({ id: '', code, name, color }, { name, color }, by ?? '')); setCopied(true); }
+    try { await navigator.clipboard.writeText(inviteLink({ id: '', code, name, color, server }, { name, color }, by ?? '')); setCopied(true); }
     catch { setError('Copie impossible : copie le lien depuis le message reçu.'); }
   };
   const joinBtn = <button type="button" disabled={busy || !who.ready} onClick={() => void submit()} className={BTN} style={inSafari ? soft : accent}>{busy ? 'Connexion…' : 'Rejoindre'}</button>;
@@ -144,7 +145,7 @@ function Join({ code, name, color, by }: { code: string; name: string; color: st
       </div>
       {known ? <button type="button" onClick={() => openSharedSheet({ mode: 'manage', cal: known.id })} className={BTN} style={accent}>Tu en fais déjà partie : l'ouvrir</button> : (
         <>
-          <p className="text-sm leading-snug" style={muted}>Tous les membres voient les tâches, peuvent les modifier et voient qui les a faites. Tes autres tâches restent privées.</p>
+          <p className="text-sm leading-snug" style={muted}>Tous les membres voient les tâches, peuvent les modifier et voient qui les a faites. Tes autres tâches restent privées.{server && <> Ce calendrier est hébergé sur <strong>{hostOf(server)}</strong>.</>}</p>
           {inSafari && (
             <>
               <button type="button" onClick={() => void copy()} className={BTN} style={accent}>{copied ? <Check size={18} /> : <Copy size={18} />} {copied ? 'Copiée' : 'Copier pour mon app PlannerOS'}</button>
@@ -156,6 +157,7 @@ function Join({ code, name, color, by }: { code: string; name: string; color: st
           )}
           {who.fields}
           {joinBtn}
+          {!pasted && !inSafari && <CopyForOtherApp done={copied} failed={false} onCopy={() => void copy()} />}
         </>
       )}
       <Problem text={error} />
@@ -166,7 +168,7 @@ function Join({ code, name, color, by }: { code: string; name: string; color: st
 function Manage({ cal }: { cal: SharedCalendar }) {
   const rows = useShared(s => s.rows[cal.id]);
   const me = useShared(s => s.me[cal.id]);
-  const syncError = useShared(s => s.error);
+  const syncError = useShared(s => s.errors[cal.id]);
   const syncCode = useAppStore(s => s.settings.syncCode);
   const meta = metaOf(cal, rows);
   const members = membersOf(rows, me);
@@ -195,7 +197,7 @@ function Manage({ cal }: { cal: SharedCalendar }) {
     <div className="space-y-4">
       <div className="flex items-center gap-4">
         <span className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl" style={{ backgroundColor: `${meta.color}30` }}><Users size={26} color={meta.color} /></span>
-        <div className="min-w-0 flex-1"><Title>{meta.name}</Title><p className="text-sm" style={muted}>{members.length} membre{members.length > 1 ? 's' : ''}</p></div>
+        <div className="min-w-0 flex-1"><Title>{meta.name}</Title><p className="text-sm" style={muted}>{members.length} membre{members.length > 1 ? 's' : ''}{cal.server && ` · sur ${hostOf(cal.server)}`}</p></div>
         <button type="button" onClick={() => { setName(meta.name); setColor(meta.color); setEditing(e => !e); }} className="tap44 min-h-[36px] rounded-xl px-3 text-sm font-semibold" style={soft}>{editing ? 'Annuler' : 'Modifier'}</button>
       </div>
       {editing && (
@@ -216,7 +218,7 @@ function Manage({ cal }: { cal: SharedCalendar }) {
         ))}
       </ul>
       <p className="text-[13px] leading-snug" style={muted}>Pour ajouter une tâche ici : bouton +, puis choisis «&nbsp;{meta.name}&nbsp;» dans Calendrier.</p>
-      {(!syncCode || syncError) && <Problem text={syncCode ? syncError : 'Synchro désactivée : réactive-la dans Paramètres › Sauvegarde et synchro.'} />}
+      {(!syncCode || syncError) && <Problem text={syncCode ? syncError ?? null : 'Synchro désactivée : réactive-la dans Paramètres › Sauvegarde et synchro.'} />}
       <Problem text={error} />
       {leaving ? (
         <div className="space-y-2 rounded-2xl p-3.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>

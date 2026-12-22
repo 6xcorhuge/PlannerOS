@@ -44,6 +44,14 @@ function parseChanges(value: unknown): Change[] | null {
 }
 
 const MAX_SPACES = 20;
+/** Code d'un calendrier partagé (un code personnel fait 20 caractères : jamais confondu) */
+const CALENDAR_CODE = /^CAL[A-Z0-9]{20}$/;
+/** Un ami peut avoir sa propre installation : son app lit le calendrier ici, depuis une autre adresse.
+ *  Aucun cookie ni identifiant en jeu : seul le code secret du calendrier donne accès. */
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' };
+const open = (res: Response) => { for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v); return res; };
+
+export const OPTIONS = async () => new Response(null, { status: 204, headers: CORS });
 
 interface SpaceRequest { code?: unknown; since?: unknown; changes?: unknown }
 type SpaceResult = { serverTime: number; records: { id: string; updatedAt: number; task: unknown }[] } | { error: string; status: number };
@@ -53,8 +61,9 @@ type SpaceResult = { serverTime: number; records: { id: string; updatedAt: numbe
 export const POST = handle(async (req) => {
   const data = (await readJson(req, 4_000_000)) as (SpaceRequest & { spaces?: unknown }) | null;
   if (Array.isArray(data?.spaces)) {
-    if (data.spaces.length > MAX_SPACES) return json({ error: 'Trop de calendriers partagés' }, 400);
-    return json({ spaces: await Promise.all(data.spaces.map(s => syncSpace(s as SpaceRequest | null))) });
+    if (data.spaces.length > MAX_SPACES) return open(json({ error: 'Trop de calendriers partagés' }, 400));
+    return open(json({ spaces: await Promise.all(data.spaces.map(async (s: SpaceRequest | null): Promise<SpaceResult> =>
+      typeof s?.code === 'string' && CALENDAR_CODE.test(s.code) ? syncSpace(s) : { error: 'Calendrier invalide', status: 400 })) }));
   }
   const result = await syncSpace(data);
   return 'error' in result ? json({ error: result.error }, result.status) : json(result);
