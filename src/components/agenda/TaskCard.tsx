@@ -98,7 +98,8 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
 
   // Finie en avance : une ligne compacte, le temps gagné apparaît en dessous
   // comme temps libre ; la carte reprend sa taille à l'heure de fin prévue.
-  if (doneEarlyPlannedEnd && isCompleted) {
+  // (Vue minimaliste : ligne normale, même hauteur que les autres)
+  if (doneEarlyPlannedEnd && isCompleted && density !== 'minimal') {
     return (
       <motion.div
         layout
@@ -113,13 +114,13 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
             {task.startTime}
           </span>
         </div>
-        {density !== 'minimal' && (
-          <div className="flex w-9 flex-shrink-0 justify-center">
-            <div className="flex h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
-              <Check size={15} color="#FFFFFF" strokeWidth={3} />
-            </div>
+        {/* Bulle d'icône comme les autres tâches (la coche reste seulement à droite) */}
+        <div className="flex w-9 flex-shrink-0 justify-center">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full"
+            style={{ background: tintedBg(task.color, '14'), boxShadow: `inset 0 0 0 2px ${task.color}28` }}>
+            <span style={{ opacity: 0.58 }}><DynamicIcon name={task.icon} size={17} color={task.color} /></span>
           </div>
-        )}
+        </div>
         <div
           className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2 min-w-0 cursor-pointer"
           style={{ backgroundColor: `${task.color}18`, border: `1px solid ${task.color}40` }}

@@ -84,7 +84,8 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
   return (
     // iPad en paysage : deux volets (jauges et budget à gauche, catégories à droite)
     <div className="space-y-4 px-4 pb-32 pt-2 rail:pb-8 wide:grid wide:grid-cols-2 wide:items-start wide:gap-4 wide:space-y-0">
-      <div className="space-y-4">
+      {/* iPad en paysage : ce volet reste fixe, seules les catégories défilent */}
+      <div className="space-y-4 wide:sticky wide:top-2">
       <div className="rounded-2xl pt-2" style={{ backgroundColor: 'var(--bg-card)' }}>
         <Carousel index={page} onChange={i => { vibrateLight(); setPage(i); }}>{pages}</Carousel>
         <div className="flex justify-center gap-2 pb-3">

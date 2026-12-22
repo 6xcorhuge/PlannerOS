@@ -9,7 +9,7 @@ import {
 import { fr, enUS } from 'date-fns/locale';
 import {
   AlignJustify, ListFilter, Minus, ChevronRight, ChevronLeft, Hourglass,
-  ArrowUpRight, X
+  ArrowUpRight, X, CalendarDays
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -31,6 +31,7 @@ import { FilterSheet } from './FilterSheet';
 import { OverflowSheet } from './OverflowSheet';
 import { AllDayRow } from './AllDayRow';
 import { useOverflow } from '@/lib/overflow';
+import { MonthCalendar } from './MonthCalendar';
 
 const ASKED_KEY = 'planneros:overflow:asked';
 
@@ -88,6 +89,8 @@ function DensitySelector({
   accentColor,
   filterCount,
   onFilter,
+  calendar,
+  onCalendar,
 }: {
   density: DisplayDensity;
   onChange: (d: DisplayDensity) => void;
@@ -95,6 +98,9 @@ function DensitySelector({
   /** Nombre de catégories filtrées (0 = tout affiché) */
   filterCount: number;
   onFilter: () => void;
+  /** Vue calendrier (mois qui défilent) : bouton à gauche des deux vues */
+  calendar: boolean;
+  onCalendar: () => void;
 }) {
   const options: { value: DisplayDensity; label: string; icon: React.ComponentType<{ size?: number; color?: string }> }[] = [
     { value: 'complete', label: 'Complet', icon: AlignJustify },
@@ -112,6 +118,18 @@ function DensitySelector({
   return (
     <div className="relative flex items-center gap-1.5">
       <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.88 }}
+          onClick={() => { onCalendar(); setFlash(calendar ? null : 'Calendrier'); }}
+          className="flex h-8 w-8 items-center justify-center rounded-lg"
+          style={{ backgroundColor: calendar ? accentColor : 'transparent' }}
+          aria-label="Vue calendrier"
+          aria-pressed={calendar}
+          title="Vue calendrier"
+        >
+          <CalendarDays size={14} color={calendar ? '#FFFFFF' : 'var(--text-secondary)'} />
+        </motion.button>
         {options.map(({ value, label, icon: Icon }) => {
           const active = density === value;
           return (
@@ -157,7 +175,7 @@ function DensitySelector({
             className="pointer-events-none absolute right-0 top-full z-20 mt-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-lg"
             style={{ backgroundColor: accentColor }}
           >
-            {flash === 'Complet' ? 'Vue complète' : 'Vue minimaliste'}
+            {flash === 'Calendrier' ? 'Vue calendrier' : flash === 'Complet' ? 'Vue complète' : 'Vue minimaliste'}
           </motion.div>
         )}
       </AnimatePresence>
@@ -189,6 +207,17 @@ export function AgendaScreen() {
   // La vue Simplifiée a laissé sa place au filtre : on l'affiche comme la vue complète
   const density: DisplayDensity = settings.displayDensity === 'simplified' ? 'complete' : settings.displayDensity;
   const timelineRef = useRef<HTMLDivElement>(null);
+  // Vue calendrier : iPhone = feuille des tâches baissée, mois dessous ; iPad = mois à gauche, tâches à droite
+  const [calView, setCalView] = useState(() => { try { return localStorage.getItem('planneros:agenda-cal') === '1'; } catch { return false; } });
+  const setCal = (v: boolean) => { setCalView(v); try { localStorage.setItem('planneros:agenda-cal', v ? '1' : '0'); } catch { /* privé */ } };
+  const [rail, setRail] = useState(() => window.matchMedia('(min-width: 700px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 700px)');
+    const on = () => setRail(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  const lowered = calView && !rail;
   const nowIndicatorRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -462,15 +491,22 @@ export function AgendaScreen() {
   // Position de la barre « maintenant » : juste avant le premier élément qui
   // commence après l'heure actuelle (ou en fin de liste si tout est passé).
   // Vue minimaliste : une tâche en cours (on est dans son créneau) remplace la barre de l'heure
-  const currentTaskId = useMemo(() => {
-    if (density !== 'minimal' || !isTodaySelectedEarly) return null;
-    const cur = displayItems.find(item => item.type === 'task' && !item.collapsed && (() => {
-      const t = item.task; const s = timeToMinutes(t.startTime!);
+  // Vue minimaliste : tâches en cours (seules ou dans un groupe qui se chevauche) ; elles remplacent la barre de l'heure
+  const currentIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (density !== 'minimal' || !isTodaySelectedEarly) return ids;
+    const running = (t: TaskItem) => {
+      const s = timeToMinutes(t.startTime!);
       const done = t.recurrence !== 'none' ? t.completedDates?.includes(selectedDate) : t.completed;
       return !done && s <= nowMinutes && nowMinutes < s + t.durationMinutes;
-    })());
-    return cur && cur.type === 'task' ? cur.task.id : null;
+    };
+    for (const item of displayItems) {
+      if (item.type === 'task' && !item.collapsed && running(item.task)) { ids.add(item.task.id); break; }
+      if (item.type === 'group') { const r = item.tasks.filter(running); if (r.length) { r.forEach(t => ids.add(t.id)); break; } }
+    }
+    return ids;
   }, [density, displayItems, nowMinutes, selectedDate, isTodaySelectedEarly]);
+  const currentTaskId = currentIds.size ? [...currentIds][0] : null;
 
   const nowInsertIndex = useMemo(() => {
     const idx = displayItems.findIndex(item => {
@@ -536,6 +572,8 @@ export function AgendaScreen() {
             accentColor={settings.accentColor}
             filterCount={filter.length}
             onFilter={() => setFilterOpen(true)}
+            calendar={calView}
+            onCalendar={() => setCal(!calView)}
           />
         </div>
 
@@ -615,6 +653,27 @@ export function AgendaScreen() {
         )}
       </div>
 
+      <div className="relative flex min-h-0 flex-1 rail:gap-3">
+      {/* Vue calendrier : sous la feuille (iPhone) ou à gauche (iPad) */}
+      {calView && (
+        <MonthCalendar
+          onPick={d => { setSelectedDate(d); if (!rail) setCal(false); }}
+          className={rail ? 'w-[min(26rem,44%)] flex-shrink-0 pb-10' : 'absolute inset-0 pb-[230px]'}
+        />
+      )}
+      {/* Feuille des tâches ; baissée (iPhone, vue calendrier) : seul son haut dépasse, on l'attrape pour la remonter */}
+      <div className="relative flex min-w-0 flex-1 flex-col"
+        style={{ transform: lowered ? 'translateY(calc(100% - 200px))' : 'none', transition: 'transform .38s cubic-bezier(.2,.8,.2,1)' }}>
+      {lowered && (
+        <button type="button" onClick={() => setCal(false)} aria-label="Remonter les tâches"
+          className="absolute inset-x-0 top-0 z-20 flex h-[200px] flex-col items-center gap-2 rounded-t-[28px] pt-2.5"
+          style={{ backgroundColor: 'var(--bg-card)' }}>
+          <span className="h-1 w-10 rounded-full opacity-40" style={{ backgroundColor: 'var(--text-secondary)' }} />
+          <span className="text-[14px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>
+            {format(parseISO(selectedDate), 'EEEE d MMMM', { locale })} · {dayTasks.length} tâche{dayTasks.length > 1 ? 's' : ''}
+          </span>
+        </button>
+      )}
       {/* Feuille Timeline arrondie (style Structured) */}
       <div
         ref={timelineRef}
@@ -672,7 +731,7 @@ export function AgendaScreen() {
                   {item.type === 'task' ? (
                     <TaskCard
                       overlapMinutes={overlapWithPrevious(index)}
-                      isCurrent={item.task.id === currentTaskId}
+                      isCurrent={currentIds.has(item.task.id)}
                       task={item.task}
                       date={selectedDate}
                       density={density}
@@ -696,6 +755,7 @@ export function AgendaScreen() {
                       date={selectedDate}
                       onDetailOpen={setSelectedTask}
                       density={density}
+                      currentIds={currentIds}
                       compact={
                         selectedDate < todayStr ||
                         (isTodaySelected && item.tasks.every(t =>
@@ -716,6 +776,8 @@ export function AgendaScreen() {
               )}
             </div>
           )}
+      </div>
+      </div>
       </div>
 
       {/* Sélecteur mensuel dépliable */}

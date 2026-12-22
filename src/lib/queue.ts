@@ -6,9 +6,18 @@ import type { SubTask, TaskItem } from '@/types';
 
 export interface QueueItem { task: TaskItem; sub: SubTask; rank: number }
 
-/** Liste = tâche à étapes, pas récurrente, pas faite, dans la boîte (sans date) ou d'un jour passé */
-export function isList(t: TaskItem, today: string): boolean {
+/** Tâche à étapes de la boîte (sans date) ou d'un jour passé, pas récurrente, pas faite */
+export function isStepTask(t: TaskItem, today: string): boolean {
   return t.source === 'user' && t.recurrence === 'none' && !t.completed && t.subtasks.length > 0 && (t.date === null || t.date < today);
+}
+/** Mise dans la file : choisi en glissant (queued) ; sans choix, une liste déjà commencée ou reprise d'un jour passé */
+export function isQueued(t: TaskItem, today: string): boolean {
+  if (t.queued !== undefined) return t.queued;
+  return (t.date !== null && t.date < today) || t.subtasks.some(s => s.completed || s.rank !== undefined || (s.timeMs ?? 0) > 0);
+}
+/** Liste = tâche à étapes dans la file */
+export function isList(t: TaskItem, today: string): boolean {
+  return isStepTask(t, today) && isQueued(t, today);
 }
 
 export function listsOf(tasks: TaskItem[], today: string): TaskItem[] {

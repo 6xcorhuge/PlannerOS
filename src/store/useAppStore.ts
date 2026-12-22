@@ -501,9 +501,11 @@ export const useAppStore = create<AppState>()(
       const baseId = taskId.includes('__') ? taskId.split('__')[0] : taskId;
       const occurrenceDate = date ?? (taskId.includes('__') ? taskId.split('__')[1] : null);
       const task = get().tasks.find(t => t.id === baseId);
-      // Tâche à étapes (pas récurrente) : le Focus devient le mode File, une étape à la fois
-      if (task && task.recurrence === 'none' && task.subtasks.some(st => !st.completed)) {
-        useQueueStore.getState().openQueue(null, task.id);
+      // Tâche à étapes (récurrente ou pas) : le Focus devient le cockpit, une étape à la fois,
+      // avec le minuteur du créneau (temps restant / durée complète) si la tâche a une heure
+      if (task && task.subtasks.length > 0) {
+        const d = occurrenceDate ?? task.date ?? toLocalDateStr();
+        useQueueStore.getState().openQueue(null, task.id, d, !!task.startTime && !task.isAllDay);
         return;
       }
       set({

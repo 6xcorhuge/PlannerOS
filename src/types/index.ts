@@ -79,6 +79,8 @@ export interface TaskItem {
   alerts: number[]; // minutes avant (0 = au début)
   energyLevel: EnergyLevel;
   subtasks: SubTask[];
+  /** Boîte : liste mise dans la file (glisser vers la droite). Absent = ancienne liste déjà commencée */
+  queued?: boolean;
   source: 'user' | 'calendar_ics' | 'ai';
   externalId?: string;
   /** Abonnement .ics d'origine (événement importé, en lecture seule) */

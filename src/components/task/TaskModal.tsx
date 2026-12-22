@@ -3,7 +3,7 @@ import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import {
   X, ChevronRight, ChevronLeft, Bell, Repeat, Zap,
-  Plus, Trash2, Calendar, Clock, Sun, Layers, Lock
+  Plus, Trash2, Calendar, Clock, Sun, Layers, Lock, Check
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -974,12 +974,24 @@ export function TaskModal() {
 
                       {taskDraft.subtasks.map(subtask => (
                         <div key={subtask.id} className="flex items-center gap-2 mb-2">
+                          {/* Cocher / décocher une étape (faite = barrée) ; récurrentes : par occurrence, depuis l'agenda */}
+                          {taskDraft.recurrence === 'none' && <button
+                            type="button"
+                            onClick={() => setTaskDraft({ subtasks: taskDraft.subtasks.map(s => s.id === subtask.id ? { ...s, completed: !s.completed, doneAt: !s.completed ? Date.now() : undefined } : s) })}
+                            className="flex h-11 w-9 flex-shrink-0 items-center justify-center"
+                            aria-label={subtask.completed ? `Décocher ${subtask.title}` : `Cocher ${subtask.title}`}
+                          >
+                            <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2"
+                              style={{ borderColor: taskDraft.color, backgroundColor: subtask.completed ? taskDraft.color : 'transparent' }}>
+                              {subtask.completed && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+                            </span>
+                          </button>}
                           <input
                             value={subtask.title}
                             onChange={e => setTaskDraft({ subtasks: taskDraft.subtasks.map(s => s.id === subtask.id ? { ...s, title: e.target.value } : s) })}
                             onBlur={e => { if (!e.target.value.trim()) handleRemoveSubtask(subtask.id); }}
                             className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm outline-none"
-                            style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                            style={{ backgroundColor: 'var(--bg-secondary)', color: subtask.completed ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: subtask.completed ? 'line-through' : 'none' }}
                             aria-label="Modifier la sous-tâche"
                           />
                           <button

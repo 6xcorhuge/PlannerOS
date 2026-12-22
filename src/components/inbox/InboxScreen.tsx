@@ -1,12 +1,13 @@
 // Boîte de réception : on y note ce qui n'a pas encore d'heure.
-// - « En cours » : les listes (tâches à étapes) avec leur avancement ; ▶ lance la file sur une liste.
-// - « À trier » : les tâches simples, à cocher ou à planifier.
+// - « En cours » : les listes (tâches à étapes) mises dans la file, avec leur avancement ; ▶ lance la file sur elle.
+// - « À trier » : tout le reste, à cocher ou à planifier. Une tâche à étapes y arrive d'abord ;
+//   glisser vers la droite la met dans la file, et à nouveau l'en retire. Vers la gauche : supprimer.
 // - Pastilles de catégorie pour filtrer ; « Faites cette semaine » replié en bas.
 // iPad en paysage : la file est toujours visible dans le volet de droite.
 // Les modèles sont dans le bouton + (rangée « Modèles ») et se gèrent dans Paramètres › Modèles de tâches.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Inbox, Plus, Calendar, Check, Trash2, Play, ListOrdered } from 'lucide-react';
+import { Inbox, Plus, Calendar, Check, Trash2, Play, ListOrdered, ListPlus, ListMinus } from 'lucide-react';
 import type { TaskItem } from '@/types';
 import { SwipeToDeleteRow } from './SwipeToDeleteRow';
 import { playCompletionSound } from '@/lib/audio';
@@ -35,8 +36,9 @@ function useWide() {
 }
 
 export function InboxScreen() {
-  const { tasks, settings, openCreateModal, openEditModal, selectedDate, deleteTasks, restoreTasks, toggleTaskComplete } = useAppStore(
+  const { tasks, settings, openCreateModal, openEditModal, selectedDate, deleteTasks, restoreTasks, toggleTaskComplete, updateTask } = useAppStore(
     useShallow(state => ({
+      updateTask: state.updateTask,
       toggleTaskComplete: state.toggleTaskComplete,
       tasks: state.tasks,
       settings: state.settings,
@@ -164,6 +166,11 @@ export function InboxScreen() {
   };
   // ▶ sur une liste : la file sur cette liste (volet de droite sur iPad en paysage)
   const launch = (id: string | null) => { vibrateMedium(); if (wide) setQueueFilter(id); else openQueue(id); };
+  // Mettre dans la file / l'en retirer (glisser vers la droite)
+  const setQueued = (t: TaskItem, queued: boolean) => { vibrateSuccess(); setOpenId(null); void updateTask(t.id, { queued }); };
+  const queueSwipe = (t: TaskItem, queued: boolean) => queued
+    ? { label: 'Retirer', color: '#8E8E93', icon: <ListMinus size={20} />, onAction: () => setQueued(t, false) }
+    : { label: 'Dans la file', color: accent, icon: <ListPlus size={20} />, onAction: () => setQueued(t, true) };
 
   // Une tâche à planifier (ligne qu'on glisse pour supprimer, bouton Planifier)
   const row = (task: TaskItem, compact = false) => {
@@ -184,6 +191,7 @@ export function InboxScreen() {
                       disabled={selecting}
                       onDelete={() => void removeTasks([task.id])}
                       onTap={() => { if (pressFired.current) { pressFired.current = false; return; } if (selecting) toggleSelect(task.id); else openEditModal(task); }}
+                      right={!task.completed && task.subtasks.length > 0 ? queueSwipe(task, false) : undefined}
                     >
                       <div {...longPress(task.id)}
                         className={`flex items-center gap-3 rounded-2xl cursor-pointer ${compact ? 'p-2.5' : 'p-3.5'}`}
@@ -240,6 +248,7 @@ export function InboxScreen() {
                             {task.title}
                           </span>
                           <span className="block text-xs mt-0.5 truncate" style={{ color: 'var(--text-secondary)' }}>
+                            {task.subtasks.length > 0 && `${progressOf(task).done}/${task.subtasks.length} étapes · `}
                             {formatDuration(task.durationMinutes)}
                             {task.notes ? ` · ${task.notes}` : ''}
                           </span>
@@ -342,7 +351,13 @@ export function InboxScreen() {
                     </button>
                   )}
                   <div className="space-y-2">
-                    {shownLists.map(l => <ListCard key={l.id} task={l} today={today} onOpen={() => openEditModal(l)} onPlay={() => launch(l.id)} />)}
+                    {shownLists.map(l => (
+                      <SwipeToDeleteRow key={l.id} id={l.id} openId={openId} setOpenId={setOpenId} onDelete={() => void removeTasks([l.id])}
+                        onTap={() => {}} right={l.date === null ? queueSwipe(l, true) : undefined}>
+                        <ListCard task={l} today={today} onOpen={() => openEditModal(l)} onPlay={() => launch(l.id)}
+                          accent={accent} onSchedule={() => handleScheduleTask(l.id)} onComplete={() => void completeInbox(l)} />
+                      </SwipeToDeleteRow>
+                    ))}
                   </div>
                 </section>
               )}
@@ -356,7 +371,12 @@ export function InboxScreen() {
                   <div className="space-y-3">{freeTasks.map(t => row(t))}</div>
                 </AnimatePresence>
                 {freeTasks.length === 0 && shownLists.length > 0 && <p className="px-1 text-[14px]" style={{ color: 'var(--text-secondary)' }}>Rien à trier.</p>}
-                {freeTasks.length > 1 && !selecting && <p className="mt-2 px-1 text-[12px]" style={{ color: 'var(--text-secondary)' }}>Appui long sur une tâche pour en sélectionner plusieurs.</p>}
+                {freeTasks.length > 0 && !selecting && (
+                  <p className="mt-2 px-1 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                    {freeTasks.some(t => t.subtasks.length > 0) ? 'Glisse une tâche à étapes vers la droite pour la mettre dans la file. ' : ''}
+                    {freeTasks.length > 1 ? 'Appui long pour en sélectionner plusieurs.' : ''}
+                  </p>
+                )}
               </section>
 
               {/* Faites cette semaine (repliées) */}
@@ -456,20 +476,30 @@ export function InboxScreen() {
 }
 
 /** Une liste (tâche à étapes) : anneau d'avancement, étapes faites, temps passé ; ▶ lance la file sur elle */
-function ListCard({ task, today, onOpen, onPlay }: { task: TaskItem; today: string; onOpen: () => void; onPlay: () => void }) {
+function ListCard({ task, today, accent, onOpen, onPlay, onSchedule, onComplete }: {
+  task: TaskItem; today: string; accent: string; onOpen: () => void; onPlay: () => void; onSchedule: () => void; onComplete: () => void;
+}) {
   const p = progressOf(task);
   const r = 17, c = 2 * Math.PI * r;
   const late = task.date !== null && task.date < today;
+  const full = p.total > 0 && p.done === p.total;
   return (
-    <div className="flex items-center gap-3 rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Ouvrir ${task.title}`}>
-        <span className="relative flex h-11 w-11 flex-shrink-0 items-center justify-center">
+    <div className="flex items-center gap-2 rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+      {/* Toutes les étapes faites : l'anneau devient une coche pour la ranger dans « Faites » */}
+      {full && (
+        <button type="button" onClick={e => { e.stopPropagation(); onComplete(); }} aria-label={`Marquer ${task.title} comme faite`}
+          className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
+          <Check size={20} color="#fff" strokeWidth={3} />
+        </button>
+      )}
+      <button type="button" onClick={e => { e.stopPropagation(); onOpen(); }} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Ouvrir ${task.title}`}>
+        {!full && <span className="relative flex h-11 w-11 flex-shrink-0 items-center justify-center">
           <svg viewBox="0 0 44 44" className="absolute inset-0 h-11 w-11 -rotate-90" aria-hidden>
             <circle cx="22" cy="22" r={r} fill="none" stroke="var(--bg-secondary)" strokeWidth="4" />
             <circle cx="22" cy="22" r={r} fill="none" stroke={task.color} strokeWidth="4" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - p.pct / 100)} />
           </svg>
           <span className="text-[11px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{p.pct}%</span>
-        </span>
+        </span>}
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             <DynamicIcon name={task.icon} size={15} color={task.color} />
@@ -480,10 +510,14 @@ function ListCard({ task, today, onOpen, onPlay }: { task: TaskItem; today: stri
           </span>
         </span>
       </button>
-      <button type="button" onClick={onPlay} aria-label={`Lancer la file sur ${task.title}`}
+      <button type="button" onClick={e => { e.stopPropagation(); onSchedule(); }} aria-label={`Planifier ${task.title}`}
+        className="flex h-11 w-10 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `${accent}22`, color: accent }}>
+        <Calendar size={16} />
+      </button>
+      {!full && <button type="button" onClick={e => { e.stopPropagation(); onPlay(); }} aria-label={`Lancer la file sur ${task.title}`}
         className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `${task.color}26`, color: task.color }}>
         <Play size={20} fill="currentColor" />
-      </button>
+      </button>}
     </div>
   );
 }
