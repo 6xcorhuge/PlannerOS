@@ -6,13 +6,14 @@ import { useState, useEffect } from 'react';
 import { addDays, parseISO } from 'date-fns';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
-  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus, Hourglass, ListPlus, Check
+  Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus, Hourglass, ListPlus, Check, Share2
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskItem, SubTask } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { templateFromTask } from '@/lib/templates';
+import { shareTask, toShared } from '@/lib/share';
 import { useOverflow } from '@/lib/overflow';
 import { playCompletionSound } from '@/lib/audio';
 import { formatDuration, timeToMinutes, minutesToTime, toLocalDateStr, recurrenceLabel, isSubtaskDone } from '@/lib/dateUtils';
@@ -34,6 +35,9 @@ interface TaskDetailSheetProps {
 }
 
 type Scope = 'occurrence' | 'series';
+
+/** La question de portée s'ouvre en haut de la fiche : on y remonte si l'action touchée est plus bas */
+const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
 
 interface PendingAction {
   label: string;
@@ -80,12 +84,14 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [splitting, setSplitting] = useState(false);
   const [splitNote, setSplitNote] = useState<string | null>(null);
+  const [shareNote, setShareNote] = useState<string | null>(null);
 
   // Réinitialiser les confirmations quand on ouvre une autre tâche
   useEffect(() => {
     setConfirmDelete(false);
     setPending(null);
     setSplitNote(null);
+    setShareNote(null);
   }, [task?.id]);
 
   if (!task) return null;
@@ -146,6 +152,18 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
           await moveTaskToInbox(liveTask.id);
         }
         onClose();
+      },
+    });
+  };
+
+  const handleShare = () => {
+    vibrateLight();
+    withScope({
+      label: 'Partager',
+      run: async (scope) => {
+        setPending(null);
+        const result = await shareTask(toShared(liveTask, scope === 'occurrence' ? occurrenceDate : undefined));
+        setShareNote(result === 'copied' ? 'Lien copié : colle-le dans un message.' : result === 'error' ? 'Partage impossible sur cet appareil.' : null);
       },
     });
   };
@@ -351,6 +369,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               {/* Choix de portée pour une tâche récurrente */}
               {pending && (
                 <div
+                  ref={reveal}
                   className="mt-4 rounded-2xl p-4 space-y-2"
                   style={{ backgroundColor: 'var(--bg-secondary)', border: `1px solid ${liveTask.color}60` }}
                   role="dialog"
@@ -650,6 +669,25 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     Déplacer dans la Boîte
                   </span>
                 </motion.button>
+
+                {/* Partage par lien : la personne reçoit une copie, sans compte ni serveur */}
+                {!liveTask.anchor && (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleShare}
+                    className="flex w-full items-center gap-3 rounded-xl px-4 py-3 min-h-[46px]"
+                    style={{ backgroundColor: 'var(--bg-secondary)' }}
+                  >
+                    <Share2 size={18} style={{ color: 'var(--text-secondary)' }} />
+                    <span className="flex-1 text-left">
+                      <span className="block text-sm" style={{ color: 'var(--text-primary)' }}>Partager la tâche</span>
+                      <span className="block text-xs" role="status" style={{ color: 'var(--text-secondary)' }}>
+                        {shareNote ?? `Lien avec l'horaire${liveTask.subtasks.length ? ', les étapes' : ''}${liveTask.notes ? ' et tes notes' : ''}`}
+                      </span>
+                    </span>
+                  </motion.button>
+                )}
 
                 <motion.button
                   type="button"

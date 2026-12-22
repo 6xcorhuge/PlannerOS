@@ -97,6 +97,8 @@ export interface TaskItem {
   templateId?: string;
   /** Liste de la file créée depuis cette tâche de l'agenda (« Ajouter à la file ») */
   fromTaskId?: string;
+  /** Reçue par un lien de partage : empreinte du contenu (évite de l'ajouter deux fois) */
+  sharedKey?: string;
   /** Horaire fixe : ne se décale jamais quand une autre tâche déborde */
   fixedTime?: boolean;
   /** Heure de se lever / de se coucher, gérées par l'app (couleur réservée, jamais dans les points) */

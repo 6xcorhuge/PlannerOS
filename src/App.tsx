@@ -38,6 +38,8 @@ const RescheduleScreen = lazyWithReload(() => import('@/components/reschedule/Re
 import { BottomNav, SideRail } from '@/components/layout/BottomNav';
 import { QueueScreen } from '@/components/queue/QueueScreen';
 import { TaskModal } from '@/components/task/TaskModal';
+import { SharedTaskSheet } from '@/components/task/SharedTaskSheet';
+import { readShareHash } from '@/lib/share';
 import { FocusTimer } from '@/components/focus/FocusTimer';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { SyncManager } from '@/components/layout/SyncManager';
@@ -131,6 +133,10 @@ export function App() {
         window.history.replaceState({}, '', window.location.pathname);
       }
 
+      // Tâche reçue par lien (#tache=…) : aperçu avant d'ajouter
+      readShareHash();
+      window.addEventListener('hashchange', readShareHash);
+
       // Lien d'une notification « Fais le point » : ouvrir directement Replanifier
       if (params.get('replanifier')) {
         setRescheduleOpen(true);
@@ -220,6 +226,7 @@ export function App() {
 
       {/* Modale de création / édition */}
       <TaskModal />
+      <SharedTaskSheet />
 
       {/* Replanification par swipe cards */}
       <AnimatePresence>
