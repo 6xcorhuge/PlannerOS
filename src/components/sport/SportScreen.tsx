@@ -265,8 +265,9 @@ export function SportScreen() {
   // Titre comme l'Agenda (date) et le Budget (mois) : les jours de la semaine affichée
   const weekEnd = addDays(weekStart, 6);
   const weekTitle = weekStart.getMonth() === weekEnd.getMonth()
-    ? `${format(weekStart, 'd')} – ${format(weekEnd, 'd MMMM', { locale: fr })}`
-    : `${format(weekStart, 'd MMM', { locale: fr }).replace('.', '')} – ${format(weekEnd, 'd MMM', { locale: fr }).replace('.', '')}`;
+    // Court pour tenir à côté des pastilles sur iPhone : « 21 – 27 déc. », ou « 28/12 – 3/01 » à cheval sur deux mois
+    ? `${format(weekStart, 'd')} – ${format(weekEnd, 'd MMM', { locale: fr })}`
+    : `${format(weekStart, 'd/MM')} – ${format(weekEnd, 'd/MM')}`;
 
   const answer = (yes: boolean) => {
     if (!question) return;
@@ -356,7 +357,7 @@ export function SportScreen() {
   const header = (
     <div className="flex min-w-0 flex-col items-start justify-center min-h-[44px]">
       {connected && <span className="text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>{weekLabel}</span>}
-      <span className="whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>{connected ? weekTitle : 'Sport'}</span>
+      <span className="max-w-full truncate text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>{connected ? weekTitle : 'Sport'}</span>
     </div>
   );
 
