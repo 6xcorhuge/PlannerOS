@@ -25,7 +25,6 @@ interface RemoteRecord {
 export interface SyncResult {
   sent: number;
   received: number;
-  total: number;
 }
 
 function loadState(): SyncState {
@@ -114,10 +113,9 @@ async function runSync(code: string): Promise<SyncResult> {
     const err = await res.json().catch(() => null) as { error?: string } | null;
     throw new Error(err?.error ?? `Synchro impossible (${res.status})`);
   }
-  const { serverTime, records, total } = await res.json() as {
+  const { serverTime, records } = await res.json() as {
     serverTime: number;
     records: RemoteRecord[];
-    total: number;
   };
 
   // Appliquer les versions plus récentes reçues des autres appareils
@@ -152,5 +150,5 @@ async function runSync(code: string): Promise<SyncResult> {
   if (await ensureAnchors().catch(() => false)) received++;
 
   saveState({ lastMark: mark, lastServerTime: serverTime, lastSyncedAt: Date.now() });
-  return { sent: changes.length, received, total };
+  return { sent: changes.length, received };
 }

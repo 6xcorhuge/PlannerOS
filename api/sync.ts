@@ -12,6 +12,11 @@ import { spaceId } from './_lib/space.js';
 const MAX_CHANGES = 3000;
 const MAX_RECORDS = 5000;
 const MAX_TASK_BYTES = 20_000;
+// Marge pour deux échanges simultanés : une écriture commencée avant peut arriver après
+const OVERLAP_MS = 10_000;
+// Relecture complète au moins toutes les 15 min : rattrape une écriture qui n'aurait pas mis la version
+// à jour (ancienne version de l'app sur la même base)
+const FULL_READ_MS = 15 * 60_000;
 
 
 interface Change {
@@ -48,7 +53,12 @@ export const POST = handle(async (req) => {
   const store = getStore();
   const space = spaceId(code);
   const serverTime = Date.now();
-  const existing = await store.syncGetAll(space);
+
+  // Rien de nouveau depuis le dernier échange de cet appareil : on ne lit que les tâches qu'il envoie,
+  // pas tout l'espace (cas le plus fréquent : l'app ouverte interroge chaque minute).
+  const version = await store.syncVersion(space);
+  const upToDate = version !== null && version <= since - OVERLAP_MS && serverTime - since < FULL_READ_MS;
+  const existing = upToDate ? await store.syncGetMany(space, changes.map(c => c.id)) : await store.syncGetAll(space);
 
   const accepted: Record<string, SyncRecord> = {};
   const rejected = new Set<string>(); // l'appareil a une version plus ancienne : on lui renvoie la bonne
@@ -61,15 +71,22 @@ export const POST = handle(async (req) => {
     accepted[change.id] = { updatedAt: change.updatedAt, receivedAt: serverTime, task: change.task };
   }
 
-  if (Object.keys(existing).length + Object.keys(accepted).length > MAX_RECORDS) {
+  const hasNew = Object.keys(accepted).length > 0;
+  const count = !upToDate ? Object.keys(existing).length : hasNew ? await store.syncCount(space) : 0;
+  if (count + Object.keys(accepted).length > MAX_RECORDS) {
     return json({ error: 'Trop de tâches dans cet espace de synchro' }, 413);
   }
-  await store.syncPut(space, accepted);
+  if (hasNew || !upToDate) await store.syncPut(space, accepted);
+  // Espace créé avant les versions : on note la sienne une fois pour toutes
+  if (version === null && !hasNew) {
+    await store.syncTouch(space, Math.max(0, ...Object.values(existing).map(r => r.receivedAt)));
+  }
 
   const merged = { ...existing, ...accepted };
   const records = Object.entries(merged)
-    .filter(([id, r]) => (r.receivedAt > since || rejected.has(id)) && !(id in accepted))
+    .filter(([id, r]) => (r.receivedAt > since - OVERLAP_MS || rejected.has(id)) && !(id in accepted))
     .map(([id, r]) => ({ id, updatedAt: r.updatedAt, task: r.task }));
 
-  return json({ serverTime, records, total: Object.keys(merged).length });
+  // Sans relecture complète, le repère de l'appareil n'avance pas : la prochaine relecture reprendra d'ici
+  return json({ serverTime: upToDate ? since : serverTime, records });
 });
