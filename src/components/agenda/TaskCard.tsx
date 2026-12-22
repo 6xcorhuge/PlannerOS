@@ -1,6 +1,7 @@
 // Carte de tâche interactive dans la timeline (drag vertical + complétion + détail)
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useContext } from 'react';
+import { FreezeLayout } from './freeze';
 import { Check, Lock, Repeat } from 'lucide-react';
 import { SourceBadge } from '@/components/common/SourceBadge';
 import { setOverride } from '@/lib/prefs';
@@ -48,6 +49,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
 
   const { vibrateSuccess } = useHaptics();
   const [completing, setCompleting] = useState(false);
+  const freeze = useContext(FreezeLayout);
 
   const isCompleted =
     task.recurrence !== 'none'
@@ -102,7 +104,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
   if (doneEarlyPlannedEnd && isCompleted && density !== 'minimal') {
     return (
       <motion.div
-        layout
+        layout={!freeze}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         className="relative z-[1] flex items-center gap-2 px-2 py-1 select-none"
@@ -156,7 +158,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
     return (
       <motion.div
         key="minimal" // élément distinct de la vue complète : sinon son décalage d'entrée (x) restait figé
-        layout
+        layout={!freeze}
         className={`flex items-center gap-3 px-3 select-none ${isCurrent ? 'py-1.5' : 'py-0.5'}`}
         style={{ opacity: isCompleted ? 0.58 : isPast ? 0.5 : 1 }}
         onClick={() => onDetailOpen(task)}
@@ -213,7 +215,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
   return (
     <motion.div
       key="full"
-      layout
+      layout={!freeze}
       initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: 1, x: 0 }}
       // Pas de glisser-déposer : sur mobile, faire défiler la liste déplaçait

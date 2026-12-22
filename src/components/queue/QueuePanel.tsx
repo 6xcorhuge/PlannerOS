@@ -6,7 +6,7 @@
 // Sert en plein écran (iPhone, iPad en portrait) et en volet de droite dans la boîte (iPad en paysage).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, Reorder, useDragControls } from 'framer-motion';
-import { Check, ChevronsUp, CornerDownRight, GripVertical, ListEnd, MoreHorizontal, Pause, Play, Plus, SkipForward, Square, Trash2 } from 'lucide-react';
+import { Check, ChevronsUp, CornerDownRight, GripVertical, ListEnd, MoreHorizontal, Pause, Play, Plus, RotateCcw, SkipForward, Square, Trash2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useQueueStore, type Pomodoro, type QueueRun } from '@/store/useQueueStore';
@@ -158,6 +158,18 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blocOn, blocLeft <= 0]);
+  // Relancer : le temps de l'étape repart de zéro (et le minuteur / la phase pomodoro aussi), le chrono tourne
+  const restart = async () => {
+    if (!current) return;
+    vibrateMedium();
+    const t = Date.now();
+    const base = useAppStore.getState().tasks.find(x => x.id === current.task.id);
+    if (base) await updateTask(base.id, { subtasks: base.subtasks.map(x => (x.id === current.sub.id ? { ...x, timeMs: 0 } : x)) });
+    if (mode === 'pomodoro') setPomoState({ phase: 'work', endsAt: t + pomo.work * 60000, leftMs: pomo.work * 60000 });
+    if (mode === 'bloc' && blocTask && blocOn) setBloc({ ...bloc!, endsAt: bloc!.kind === 'remaining' ? blocEnd : t + blocTask.durationMinutes * 60000 });
+    setRun({ subId: current.sub.id, taskId: current.task.id, startedAt: t });
+    setNow(t);
+  };
   const resetBloc = async () => { vibrateLight(); if (run) { await addTime(run); setRun(null); } setBloc(null); };
   const stepMs = (current?.sub.timeMs ?? 0) + (run && run.subId === current?.sub.id ? Math.max(0, now - run.startedAt) : 0);
   const phaseLeft = pomoState ? (pomoState.endsAt ? Math.max(0, pomoState.endsAt - now) : pomoState.leftMs) : pomo.work * 60000;
@@ -191,7 +203,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
     q.setMode(m);
   };
   const modes = (blocTask ? ['bloc', 'chrono', 'pomodoro'] : ['chrono', 'pomodoro']) as typeof mode[];
-  const MODE_LABEL = { bloc: 'Créneau', chrono: 'Chrono', pomodoro: 'Pomodoro' } as const;
+  const MODE_LABEL = { bloc: 'Minuteur', chrono: 'Chrono', pomodoro: 'Pomodoro' } as const;
 
   // Annuler le dernier « Terminé » ou la dernière suppression
   const [undo, setUndo] = useState<{ task: TaskItem; label: string } | null>(null);
@@ -384,9 +396,15 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
               </div>
             ) : (
               <>
-                <p className="mt-3 text-[44px] font-bold leading-none tabular-nums" style={{ color: mode === 'bloc' && blocLeft < 0 ? '#FF9F0A' : running ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                <div className="mt-3 flex items-center justify-between gap-2">
+                <p className="text-[44px] font-bold leading-none tabular-nums" style={{ color: mode === 'bloc' && blocLeft < 0 ? '#FF9F0A' : running ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
                   {mode === 'bloc' ? `${blocLeft < 0 ? '+' : ''}${clock(Math.abs(blocLeft))}` : clock(mode === 'chrono' ? stepMs : phaseLeft)}
                 </p>
+                <button type="button" onClick={() => void restart()} aria-label="Relancer le chrono" title="Relancer le chrono"
+                  className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
+                  <RotateCcw size={18} />
+                </button>
+                </div>
                 <p className="mt-1.5 text-[13px]" style={{ color: pomoState?.phase === 'rest' && mode === 'pomodoro' ? '#30D158' : 'var(--text-secondary)' }}>
                   {mode === 'bloc' ? `${bloc?.kind === 'remaining' ? 'Temps restant' : 'Durée complète'} · fin ${new Date(bloc!.endsAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${fmtMs(stepMs)} sur cette étape`
                     : mode === 'chrono' ? 'Temps passé sur cette étape'
@@ -424,7 +442,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
                 <Check size={22} strokeWidth={3} /> Terminé
               </button>
               {mode === 'bloc' && blocOn ? (
-                <button type="button" onClick={() => void resetBloc()} aria-label="Arrêter le créneau" className={round} style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                <button type="button" onClick={() => void resetBloc()} aria-label="Arrêter le minuteur" className={round} style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
                   <Square size={20} />
                 </button>
               ) : mode === 'pomodoro' && pomoState ? (

@@ -32,6 +32,7 @@ import { OverflowSheet } from './OverflowSheet';
 import { AllDayRow } from './AllDayRow';
 import { useOverflow } from '@/lib/overflow';
 import { MonthCalendar } from './MonthCalendar';
+import { FreezeLayout } from './freeze';
 
 const ASKED_KEY = 'planneros:overflow:asked';
 
@@ -117,19 +118,20 @@ function DensitySelector({
 
   return (
     <div className="relative flex items-center gap-1.5">
+      {/* Vue calendrier : dans son propre encart */}
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.88 }}
+        onClick={() => { onCalendar(); setFlash(calendar ? null : 'Calendrier'); }}
+        className="flex h-10 w-10 items-center justify-center rounded-xl"
+        style={{ backgroundColor: calendar ? accentColor : 'var(--bg-secondary)' }}
+        aria-label="Vue calendrier"
+        aria-pressed={calendar}
+        title="Vue calendrier"
+      >
+        <CalendarDays size={16} color={calendar ? '#FFFFFF' : 'var(--text-secondary)'} />
+      </motion.button>
       <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.88 }}
-          onClick={() => { onCalendar(); setFlash(calendar ? null : 'Calendrier'); }}
-          className="flex h-8 w-8 items-center justify-center rounded-lg"
-          style={{ backgroundColor: calendar ? accentColor : 'transparent' }}
-          aria-label="Vue calendrier"
-          aria-pressed={calendar}
-          title="Vue calendrier"
-        >
-          <CalendarDays size={14} color={calendar ? '#FFFFFF' : 'var(--text-secondary)'} />
-        </motion.button>
         {options.map(({ value, label, icon: Icon }) => {
           const active = density === value;
           return (
@@ -217,7 +219,48 @@ export function AgendaScreen() {
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
-  const lowered = calView && !rail;
+  // iPhone : le calendrier prend le haut, la feuille des tâches reste en bas (on la glisse par sa poignée)
+  const sheetWrapRef = useRef<HTMLDivElement>(null);
+  const [wrapH, setWrapH] = useState(600);
+  useEffect(() => {
+    const el = sheetWrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWrapH(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const calTarget = Math.round(wrapH * 0.56);
+  const [dragH, setDragH] = useState<number | null>(null);
+  const calH = rail ? 0 : dragH ?? (calView ? calTarget : 0);
+  // Pendant l'ouverture / la fermeture : pas d'animation de position des cartes
+  const [freeze, setFreeze] = useState(false);
+  const freezeT = useRef<number | null>(null);
+  const freezeFor = (ms = 650) => { setFreeze(true); if (freezeT.current) window.clearTimeout(freezeT.current); freezeT.current = window.setTimeout(() => setFreeze(false), ms); };
+  const toggleCal = (v: boolean) => { freezeFor(); setCal(v); };
+  const handleDrag = useRef<{ y: number; h: number; moved: boolean } | null>(null);
+  const onHandleDown = (e: React.PointerEvent) => {
+    if (rail) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    handleDrag.current = { y: e.clientY, h: calH, moved: false };
+  };
+  const onHandleMove = (e: React.PointerEvent) => {
+    const d = handleDrag.current;
+    if (!d) return;
+    const dy = e.clientY - d.y;
+    if (!d.moved && Math.abs(dy) < 6) return;
+    d.moved = true;
+    setFreeze(true);
+    setDragH(Math.max(0, Math.min(wrapH - 150, d.h + dy)));
+  };
+  const onHandleUp = () => {
+    const d = handleDrag.current;
+    handleDrag.current = null;
+    if (!d) return;
+    // Un simple appui sur la poignée remonte la feuille ; un glisser décide selon la distance
+    const open = d.moved ? (d.h === 0 ? (dragH ?? 0) > 70 : (dragH ?? 0) > calTarget - 90) : false;
+    setDragH(null);
+    toggleCal(open);
+  };
   const nowIndicatorRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -525,7 +568,9 @@ export function AgendaScreen() {
   useEffect(() => {
     if (!isTodaySelected) return;
     const id = window.setTimeout(() => {
-      nowIndicatorRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      // Défile seulement la feuille des tâches (scrollIntoView déplaçait aussi l'écran entier, vue calendrier comprise)
+      const tl = timelineRef.current, el = nowIndicatorRef.current;
+      if (tl && el) tl.scrollTo({ top: el.getBoundingClientRect().top - tl.getBoundingClientRect().top + tl.scrollTop - tl.clientHeight / 2, behavior: 'smooth' });
     }, 300);
     return () => window.clearTimeout(id);
   }, [isTodaySelected, selectedDate]);
@@ -573,7 +618,7 @@ export function AgendaScreen() {
             filterCount={filter.length}
             onFilter={() => setFilterOpen(true)}
             calendar={calView}
-            onCalendar={() => setCal(!calView)}
+            onCalendar={() => toggleCal(!calView)}
           />
         </div>
 
@@ -588,7 +633,7 @@ export function AgendaScreen() {
         )}
 
         {/* Bandeau 7 jours */}
-        <WeekStrip />
+        {!calView && <WeekStrip />}
 
         {/* Moniteur d'énergie */}
         {settings.energyMonitorEnabled && (
@@ -653,37 +698,41 @@ export function AgendaScreen() {
         )}
       </div>
 
-      <div className="relative flex min-h-0 flex-1 rail:gap-3">
-      {/* Vue calendrier : sous la feuille (iPhone) ou à gauche (iPad) */}
-      {calView && (
-        <MonthCalendar
-          onPick={d => { setSelectedDate(d); if (!rail) setCal(false); }}
-          className={rail ? 'w-[min(26rem,44%)] flex-shrink-0 pb-10' : 'absolute inset-0 pb-[230px]'}
-        />
+      <div ref={sheetWrapRef} className="relative flex min-h-0 flex-1 flex-col rail:flex-row rail:gap-3">
+      {/* Vue calendrier : au-dessus de la feuille (iPhone) ou à gauche (iPad) */}
+      {rail ? (calView && (
+        <MonthCalendar onPick={d => setSelectedDate(d)} className="w-[min(26rem,44%)] flex-shrink-0 pb-10" />
+      )) : (
+        <div className="flex-shrink-0 overflow-hidden" style={{ height: calH, transition: dragH === null ? 'height .36s cubic-bezier(.2,.8,.2,1)' : 'none' }}>
+          {(calView || dragH !== null) && <MonthCalendar onPick={d => setSelectedDate(d)} className="h-full pb-2" />}
+        </div>
       )}
-      {/* Feuille des tâches ; baissée (iPhone, vue calendrier) : seul son haut dépasse, on l'attrape pour la remonter */}
-      <div className="relative flex min-w-0 flex-1 flex-col"
-        style={{ transform: lowered ? 'translateY(calc(100% - 200px))' : 'none', transition: 'transform .38s cubic-bezier(.2,.8,.2,1)' }}>
-      {lowered && (
-        <button type="button" onClick={() => setCal(false)} aria-label="Remonter les tâches"
-          className="absolute inset-x-0 top-0 z-20 flex h-[200px] flex-col items-center gap-2 rounded-t-[28px] pt-2.5"
-          style={{ backgroundColor: 'var(--bg-card)' }}>
-          <span className="h-1 w-10 rounded-full opacity-40" style={{ backgroundColor: 'var(--text-secondary)' }} />
-          <span className="text-[14px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>
+      {/* Feuille des tâches : sa poignée se glisse (bas = calendrier, haut = vue classique) */}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-[28px]" style={{ backgroundColor: 'var(--bg-card)' }}>
+      <div
+        className="flex flex-shrink-0 flex-col items-center gap-1.5 pt-2.5 pb-1"
+        style={{ touchAction: 'none', cursor: rail ? undefined : 'grab' }}
+        onPointerDown={onHandleDown}
+        onPointerMove={onHandleMove}
+        onPointerUp={onHandleUp}
+        onPointerCancel={onHandleUp}
+        role={rail ? undefined : 'button'}
+        aria-label={rail ? undefined : calView ? 'Remonter les tâches' : 'Baisser les tâches (calendrier)'}
+      >
+        <div className="h-1 w-10 rounded-full opacity-30" style={{ backgroundColor: 'var(--text-secondary)' }} />
+        {calView && (
+          <span className="pb-1 text-[14px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>
             {format(parseISO(selectedDate), 'EEEE d MMMM', { locale })} · {dayTasks.length} tâche{dayTasks.length > 1 ? 's' : ''}
           </span>
-        </button>
-      )}
+        )}
+      </div>
       {/* Feuille Timeline arrondie (style Structured) */}
       <div
         ref={timelineRef}
-        className="flex-1 overflow-y-auto scroll-touch rounded-t-[28px] pb-32 relative"
+        className="min-h-0 flex-1 overflow-y-auto scroll-touch pb-32 relative"
         style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none' }}
       >
-        {/* Poignée discrète */}
-        <div className="flex justify-center pt-2.5 pb-1">
-          <div className="h-1 w-10 rounded-full opacity-25" style={{ backgroundColor: 'var(--text-secondary)' }} />
-        </div>
+        <FreezeLayout.Provider value={freeze}>
 
           {/* Tâches toute la journée / sans horaire */}
           {allDayOrUnscheduled.length > 0 && (
@@ -776,6 +825,7 @@ export function AgendaScreen() {
               )}
             </div>
           )}
+        </FreezeLayout.Provider>
       </div>
       </div>
       </div>
