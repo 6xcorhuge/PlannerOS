@@ -228,7 +228,7 @@ export function InboxScreen() {
                             type="button"
                             whileTap={{ scale: 0.85 }}
                             onClick={e => { e.stopPropagation(); if (openId) { setOpenId(null); return; } void completeInbox(task); }}
-                            className="-ml-1 flex h-10 w-10 flex-shrink-0 items-center justify-center"
+                            className="tap44 -ml-1 flex h-10 w-10 flex-shrink-0 items-center justify-center"
                             aria-label={task.completed ? 'Marquer comme non faite' : 'Marquer comme faite'}
                           >
                             <span className="flex h-6 w-6 items-center justify-center rounded-full border-2"
@@ -264,7 +264,7 @@ export function InboxScreen() {
                               if (openId) { setOpenId(null); return; }
                               handleScheduleTask(task.id);
                             }}
-                            className="flex w-10 flex-shrink-0 items-center justify-center rounded-full min-h-[40px]"
+                            className="tap44 flex w-10 flex-shrink-0 items-center justify-center rounded-full min-h-[40px]"
                             style={{ backgroundColor: `${settings.accentColor}22` }}
                             aria-label="Planifier"
                           >
@@ -383,7 +383,7 @@ export function InboxScreen() {
               {/* Faites cette semaine (repliées) */}
               {!selecting && doneInbox.length > 0 && (
                 <div>
-                  <button type="button" onClick={() => setShowDone(v => !v)} className="px-1 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                  <button type="button" onClick={() => setShowDone(v => !v)} className="-my-3 flex min-h-11 items-center px-1 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                     {showDone ? '▾' : '▸'} Faites cette semaine · {doneInbox.length}
                   </button>
                   {showDone && <div className="mt-2 space-y-2">{doneInbox.slice(0, 30).map(t => row(t, true))}</div>}
@@ -512,7 +512,7 @@ function ListCard({ task, today, accent, onOpen, onPlay, onSchedule, onComplete 
         </span>
       </button>
       <button type="button" onClick={e => { e.stopPropagation(); onSchedule(); }} aria-label={`Planifier ${task.title}`}
-        className="flex h-11 w-10 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>
+        className="tap44 flex h-11 w-10 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>
         <Calendar size={16} />
       </button>
       {!full && <button type="button" onClick={e => { e.stopPropagation(); onPlay(); }} aria-label={`Lancer la file sur ${task.title}`}

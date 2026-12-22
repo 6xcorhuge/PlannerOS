@@ -32,11 +32,11 @@ export function LateItems({ items, categories }: { items: PlannedState[]; catego
               </p>
             </div>
             <button type="button" onClick={() => openEditor({ prefill: draft })} aria-label="Modifier avant d'enregistrer"
-              className="flex h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
+              className="tap44 flex h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
               <Pencil size={15} />
             </button>
             <button type="button" onClick={() => { vibrateSuccess(); saveMovement(draft); }}
-              className="flex h-9 items-center gap-1 rounded-full px-3 text-[14px] font-bold" style={{ backgroundColor: '#FF9F0A', color: onColor('#FF9F0A') }}>
+              className="tap44 flex h-9 items-center gap-1 rounded-full px-3 text-[14px] font-bold" style={{ backgroundColor: '#FF9F0A', color: onColor('#FF9F0A') }}>
               <Check size={15} strokeWidth={3} /> Oui
             </button>
           </div>

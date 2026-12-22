@@ -125,7 +125,7 @@ function DensitySelector({
         type="button"
         whileTap={{ scale: 0.88 }}
         onClick={() => { onCalendar(); setFlash(calendar ? null : 'Calendrier'); }}
-        className="flex h-10 w-10 items-center justify-center rounded-xl"
+        className="tap44 flex h-10 w-10 items-center justify-center rounded-xl"
         style={{ backgroundColor: calendar ? accentColor : 'var(--bg-secondary)' }}
         aria-label="Vue calendrier"
         aria-pressed={calendar}
@@ -142,7 +142,7 @@ function DensitySelector({
               type="button"
               whileTap={{ scale: 0.88 }}
               onClick={() => { onChange(value); setFlash(label); }}
-              className="flex h-8 w-8 items-center justify-center rounded-lg"
+              className="tap44 flex h-8 w-8 items-center justify-center rounded-lg"
               style={{ backgroundColor: active ? accentColor : 'transparent' }}
               aria-label={label}
               title={label}
@@ -157,7 +157,7 @@ function DensitySelector({
         type="button"
         whileTap={{ scale: 0.88 }}
         onClick={onFilter}
-        className="relative flex h-10 w-10 items-center justify-center rounded-xl"
+        className="tap44 flex h-10 w-10 items-center justify-center rounded-xl"
         style={{ backgroundColor: filterCount ? accentColor : 'var(--bg-secondary)' }}
         aria-label="Filtrer par catégorie"
         title="Filtrer"
@@ -754,7 +754,7 @@ export function AgendaScreen() {
       <div ref={sheetRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-[28px] will-change-transform" style={{ backgroundColor: 'var(--bg-card)' }}>
       {/* Poignée par-dessus la liste, en fondu : les tâches défilent derrière */}
       <div
-        className="absolute inset-x-0 top-0 z-10 flex flex-col items-center gap-1.5 pt-2.5 pb-4"
+        className="absolute inset-x-0 top-0 z-10 flex min-h-11 flex-col items-center gap-1.5 pt-2.5 pb-4"
         style={{ touchAction: 'none', cursor: rail ? undefined : 'grab', background: 'linear-gradient(var(--bg-card) 0%, var(--bg-card) 45%, transparent)' }}
         onPointerDown={onHandleDown}
         onPointerMove={onHandleMove}
@@ -774,7 +774,7 @@ export function AgendaScreen() {
       <div
         ref={timelineRef}
         className="min-h-0 flex-1 overflow-y-auto scroll-touch pb-32 relative"
-        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none', paddingBottom: phoneOpen ? calTarget + 128 : undefined, paddingTop: calView ? 44 : 20 }}
+        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none', paddingBottom: phoneOpen ? calTarget + 128 : undefined, paddingTop: calView ? 44 : 26 }}
       >
         <FreezeLayout.Provider value={freeze}>
 

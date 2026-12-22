@@ -369,9 +369,9 @@ function TxListSheet({ data }: { data: Data }) {
           )}
           {!txList?.advance && (
             <div className="mt-1 flex items-center justify-center gap-3">
-              <button type="button" onClick={() => nav(-1)} aria-label="Mois précédent" className="p-1" style={{ color: 'var(--text-secondary)' }}><ChevronLeft size={20} /></button>
+              <button type="button" onClick={() => nav(-1)} aria-label="Mois précédent" className="tap44 p-1" style={{ color: 'var(--text-secondary)' }}><ChevronLeft size={20} /></button>
               <span className="text-[16px] font-semibold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>{txList?.date ? format(parseISO(txList.date), 'd MMMM', { locale: fr }) : txList && monthLabel(txList.month)}</span>
-              <button type="button" onClick={() => nav(1)} aria-label="Mois suivant" className="p-1" style={{ color: 'var(--text-secondary)' }}><ChevronRight size={20} /></button>
+              <button type="button" onClick={() => nav(1)} aria-label="Mois suivant" className="tap44 p-1" style={{ color: 'var(--text-secondary)' }}><ChevronRight size={20} /></button>
             </div>
           )}
         </div>

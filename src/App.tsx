@@ -5,7 +5,7 @@ import { getFeeds, usePrefs } from '@/lib/prefs';
 import type { CalendarFeed } from '@/types';
 import { AIBubble } from '@/components/layout/AIBubble';
 import { useEffect, lazy, Suspense } from 'react';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { AgendaScreen } from '@/components/agenda/AgendaScreen';
@@ -195,6 +195,8 @@ export function App() {
   }, [activeTab]);
 
   return (
+    // « Réduire les animations » d'iOS respecté aussi par les animations JS (audit ui-ux-pro-max)
+    <MotionConfig reducedMotion="user">
     <div
       className="fixed top-0 left-0 right-0 w-full mx-auto max-w-md overflow-hidden flex flex-col rail:left-[88px] rail:w-auto"
       style={{ backgroundColor: 'var(--bg-app)', height: '100%' }}
@@ -246,6 +248,7 @@ export function App() {
         <FocusTimer />
       </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }
 

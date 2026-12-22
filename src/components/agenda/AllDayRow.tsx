@@ -36,7 +36,7 @@ export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string
           if (!done) { vibrateSuccess(); if (settings.soundEnabled) playCompletionSound(settings.soundPreset); } else vibrateLight();
           void toggle(task.id, date);
         }}
-        className="flex h-9 w-9 flex-shrink-0 items-center justify-center">
+        className="tap44 flex h-9 w-9 flex-shrink-0 items-center justify-center">
         <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2"
           style={{ borderColor: task.color, backgroundColor: done ? task.color : 'transparent' }}>
           {done && <Check size={12} color={onColor(task.color)} strokeWidth={3} />}

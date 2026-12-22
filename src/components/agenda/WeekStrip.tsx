@@ -80,7 +80,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
         type="button"
         whileTap={{ scale: 0.85 }}
         onClick={() => setWeekOffset(w => w - 1)}
-        className="flex h-9 w-7 items-center justify-center rounded-full flex-shrink-0"
+        className="tap44 flex h-9 w-7 items-center justify-center rounded-full flex-shrink-0"
         aria-label="Semaine précédente"
       >
         <ChevronLeft size={16} style={{ color: 'var(--text-secondary)' }} />
@@ -170,7 +170,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
         type="button"
         whileTap={{ scale: 0.85 }}
         onClick={() => setWeekOffset(w => w + 1)}
-        className="flex h-9 w-7 items-center justify-center rounded-full flex-shrink-0"
+        className="tap44 flex h-9 w-7 items-center justify-center rounded-full flex-shrink-0"
         aria-label="Semaine suivante"
       >
         <ChevronRight size={16} style={{ color: 'var(--text-secondary)' }} />

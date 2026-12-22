@@ -139,3 +139,7 @@ select {
 @keyframes qk-halo { 0% { transform: scale(.7); opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
 @keyframes qk-ripple { 0% { transform: scale(.3); opacity: 1; } 100% { transform: scale(2.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .qk-track, .qk-shape { transition: none; } .qk-node.active::after { animation: none; } }
+
+/* Zone tactile d'au moins 44 × 44 px (audit ui-ux-pro-max) sans changer le dessin du bouton */
+.tap44 { position: relative; }
+.tap44::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }

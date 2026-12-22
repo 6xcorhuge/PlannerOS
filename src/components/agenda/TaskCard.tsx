@@ -139,7 +139,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
           <button
             type="button"
             onClick={handleComplete}
-            className="-mr-2 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
+            className="tap44 -mr-2 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
             aria-label="Marquer comme non terminée"
           >
             <div className="flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: task.color }}>
@@ -198,7 +198,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
           <button
             type="button"
             onClick={handleComplete}
-            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
+            className="tap44 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
             aria-label={isCompleted ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
           >
             <div

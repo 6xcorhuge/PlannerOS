@@ -494,7 +494,7 @@ export function TaskModal() {
                               colorTouchedRef.current = true;
                               setTaskDraft({ color });
                             }}
-                            className="h-9 w-9 rounded-full border-2 transition-transform"
+                            className="tap44 h-9 w-9 rounded-full border-2 transition-transform"
                             style={{
                               backgroundColor: color,
                               borderColor: taskDraft.color === color ? '#FFFFFF' : 'transparent',
@@ -625,7 +625,7 @@ export function TaskModal() {
                     <button
                       type="button"
                       onClick={() => setModalStep(1)}
-                      className="flex items-center gap-1.5 self-start py-1"
+                      className="flex min-h-11 items-center gap-1.5 self-start py-1"
                     >
                       <ChevronLeft size={16} style={{ color: 'var(--text-secondary)' }} />
                       <span className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
@@ -649,7 +649,7 @@ export function TaskModal() {
                             type="button"
                             whileTap={{ scale: 0.94 }}
                             onClick={() => setTaskDraft({ date: value })}
-                            className="rounded-xl px-3.5 py-2 min-h-[40px]"
+                            className="rounded-xl px-3.5 py-2 min-h-11"
                             style={{
                               backgroundColor: taskDraft.date === value ? taskDraft.color : 'var(--bg-secondary)',
                             }}
@@ -666,6 +666,7 @@ export function TaskModal() {
 
                       <input
                         type="date"
+                        aria-label="Date"
                         value={taskDraft.date ?? ''}
                         onChange={e => setTaskDraft({ date: e.target.value || null })}
                         className="w-full rounded-xl px-3 py-2.5 outline-none"
@@ -686,8 +687,11 @@ export function TaskModal() {
                       </div>
                       <button
                         type="button"
+                        role="switch"
+                        aria-checked={taskDraft.isAllDay}
+                        aria-label="Toute la journée"
                         onClick={() => setTaskDraft({ isAllDay: !taskDraft.isAllDay })}
-                        className="h-7 w-12 rounded-full p-1 transition-colors"
+                        className="tap44 h-7 w-12 rounded-full p-1 transition-colors"
                         style={{ backgroundColor: taskDraft.isAllDay ? taskDraft.color : 'var(--border-subtle)' }}
                       >
                         <div
@@ -709,10 +713,11 @@ export function TaskModal() {
                         </div>
                         <button
                           type="button"
+                          role="switch"
                           aria-label="Horaire fixe"
-                          aria-pressed={!!taskDraft.fixedTime}
+                          aria-checked={!!taskDraft.fixedTime}
                           onClick={() => setTaskDraft({ fixedTime: !taskDraft.fixedTime })}
-                          className="h-7 w-12 flex-shrink-0 rounded-full p-1 transition-colors"
+                          className="tap44 h-7 w-12 flex-shrink-0 rounded-full p-1 transition-colors"
                           style={{ backgroundColor: taskDraft.fixedTime ? taskDraft.color : 'var(--border-subtle)' }}
                         >
                           <div className="h-5 w-5 rounded-full bg-white transition-transform" style={{ transform: taskDraft.fixedTime ? 'translateX(20px)' : 'translateX(0)' }} />
@@ -730,6 +735,7 @@ export function TaskModal() {
                             </h4>
                             <input
                               type="time"
+                              aria-label="Heure de début"
                               value={taskDraft.startTime ?? ''}
                               onChange={e => setTaskDraft({ startTime: e.target.value || null })}
                               className="w-full rounded-xl px-3 py-2.5 outline-none"
@@ -743,6 +749,7 @@ export function TaskModal() {
                             </h4>
                             <input
                               type="time"
+                              aria-label="Heure de fin"
                               value={endTimeValue}
                               onChange={e => handleEndTimeChange(e.target.value)}
                               className="w-full rounded-xl px-3 py-2.5 outline-none"
@@ -781,7 +788,7 @@ export function TaskModal() {
                                 type="button"
                                 whileTap={{ scale: 0.92 }}
                                 onClick={() => handleDurationSelect(preset.value)}
-                                className="rounded-xl py-2.5 min-h-[42px] flex items-center justify-center"
+                                className="rounded-xl py-2.5 min-h-11 flex items-center justify-center"
                                 style={{
                                   backgroundColor:
                                     taskDraft.durationMinutes === preset.value ? taskDraft.color : 'var(--bg-secondary)',
@@ -857,7 +864,7 @@ export function TaskModal() {
                                     type="button"
                                     whileTap={{ scale: 0.92 }}
                                     onClick={() => chooseOption(opt.value)}
-                                    className="rounded-xl px-3 py-2 min-h-[40px]"
+                                    className="rounded-xl px-3 py-2 min-h-11"
                                     style={{ backgroundColor: active ? taskDraft.color : 'var(--bg-secondary)' }}
                                   >
                                     <span
@@ -922,7 +929,7 @@ export function TaskModal() {
                               type="button"
                               whileTap={{ scale: 0.92 }}
                               onClick={() => handleToggleAlert(preset.value)}
-                              className="rounded-xl px-3 py-2 min-h-[40px]"
+                              className="rounded-xl px-3 py-2 min-h-11"
                               style={{ backgroundColor: active ? taskDraft.color : 'var(--bg-secondary)' }}
                             >
                               <span
@@ -950,7 +957,7 @@ export function TaskModal() {
                               type="button"
                               whileTap={{ scale: 0.92 }}
                               onClick={() => setTaskDraft({ energyLevel: opt.value })}
-                              className="rounded-xl px-3 py-2 min-h-[40px]"
+                              className="rounded-xl px-3 py-2 min-h-11"
                               style={{
                                 backgroundColor:
                                   taskDraft.energyLevel === opt.value ? taskDraft.color : 'var(--bg-secondary)',
@@ -999,6 +1006,7 @@ export function TaskModal() {
                           <button
                             type="button"
                             onClick={() => handleRemoveSubtask(subtask.id)}
+                            aria-label={`Supprimer l'étape ${subtask.title}`}
                             className="flex h-11 w-11 items-center justify-center rounded-xl"
                             style={{ backgroundColor: 'var(--bg-secondary)' }}
                           >

@@ -306,7 +306,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
   const card = 'rounded-3xl p-4';
   const doneList = doneSteps.length > 0 && (
               <div className="mt-3">
-                <button type="button" onClick={() => setShowDone(v => !v)} className="px-1 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
+                <button type="button" onClick={() => setShowDone(v => !v)} className="-my-2 flex min-h-11 items-center px-1 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
                   {showDone ? '▾' : '▸'} Faites · {doneSteps.length}
                 </button>
                 {showDone && (

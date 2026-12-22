@@ -88,10 +88,12 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
       <div className="space-y-4 wide:sticky wide:top-2">
       <div className="rounded-2xl pt-2" style={{ backgroundColor: 'var(--bg-card)' }}>
         <Carousel index={page} onChange={i => { vibrateLight(); setPage(i); }}>{pages}</Carousel>
-        <div className="flex justify-center gap-2 pb-3">
+        <div className="flex justify-center pb-3">
           {pages.map((_, i) => (
-            <button key={i} type="button" aria-label={`Page ${i + 1}`} onClick={() => setPage(i)} className="h-2 rounded-full transition-all"
-              style={{ width: page === i ? 18 : 8, backgroundColor: page === i ? accent : 'var(--text-secondary)', opacity: page === i ? 1 : 0.35 }} />
+            // Zone tactile 44 px autour du point (le point garde sa taille)
+            <button key={i} type="button" aria-label={`Page ${i + 1}`} aria-current={page === i || undefined} onClick={() => setPage(i)} className="-my-3 flex h-11 w-7 items-center justify-center">
+              <span className="h-2 rounded-full transition-all" style={{ width: page === i ? 18 : 8, backgroundColor: page === i ? accent : 'var(--text-secondary)', opacity: page === i ? 1 : 0.35 }} />
+            </button>
           ))}
         </div>
       </div>

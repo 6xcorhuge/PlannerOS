@@ -65,24 +65,24 @@ export function BudgetScreen() {
         <div className="flex items-center justify-between gap-2">
           {/* Même forme que l'Agenda : petite ligne en couleur d'accent, mois en gros ; toucher le mois = choisir un mois */}
           <div className="flex min-w-0 items-center">
-            <button type="button" onClick={() => shift(-1)} className="flex h-11 w-7 flex-shrink-0 items-center justify-center" style={{ color: 'var(--accent-ink)' }} aria-label="Mois précédent"><ChevronLeft size={24} strokeWidth={2.5} /></button>
+            <button type="button" onClick={() => shift(-1)} className="tap44 flex h-11 w-7 flex-shrink-0 items-center justify-center" style={{ color: 'var(--accent-ink)' }} aria-label="Mois précédent"><ChevronLeft size={24} strokeWidth={2.5} /></button>
             <div className="min-w-0">
               {month === thisMonth
                 ? <span className="block text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>Ce mois-ci</span>
                 : <button type="button" onClick={() => { vibrateLight(); setMonth(thisMonth); }} className="block text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>Revenir à ce mois-ci</button>}
               <button type="button" onClick={() => { vibrateLight(); setPickYear(Number(month.slice(0, 4))); setPicker(true); }} aria-label="Choisir un mois"
-                className="flex items-center gap-1 whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                className="tap44 flex items-center gap-1 whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>
                 <span className="first-letter:uppercase">{format(parseISO(`${month}-01`), 'MMMM', { locale: fr })}</span>
                 {month.slice(0, 4) !== thisMonth.slice(0, 4) && <span style={{ color: 'var(--text-secondary)' }}>{month.slice(0, 4)}</span>}
                 <ChevronDown size={20} strokeWidth={3} style={{ color: 'var(--accent-ink)' }} />
               </button>
             </div>
-            <button type="button" onClick={() => canNext && shift(1)} disabled={!canNext} className="flex h-11 w-7 flex-shrink-0 items-center justify-center disabled:opacity-30" style={{ color: 'var(--accent-ink)' }} aria-label="Mois suivant"><ChevronRight size={24} strokeWidth={2.5} /></button>
+            <button type="button" onClick={() => canNext && shift(1)} disabled={!canNext} className="tap44 flex h-11 w-7 flex-shrink-0 items-center justify-center disabled:opacity-30" style={{ color: 'var(--accent-ink)' }} aria-label="Mois suivant"><ChevronRight size={24} strokeWidth={2.5} /></button>
           </div>
           <div className="flex flex-shrink-0 items-center gap-1 rounded-full p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             {VIEWS.map(({ id, label, Icon }, i) => (
               <button key={id} type="button" onClick={() => go(i)} aria-label={label} aria-pressed={view === i}
-                className="flex h-10 w-11 items-center justify-center rounded-full transition-colors"
+                className="tap44 flex h-10 w-11 items-center justify-center rounded-full transition-colors"
                 style={{ backgroundColor: view === i ? accent : 'transparent', color: view === i ? 'var(--on-accent)' : 'var(--text-secondary)' }}>
                 <Icon size={20} />
               </button>

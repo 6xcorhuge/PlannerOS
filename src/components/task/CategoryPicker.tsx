@@ -38,7 +38,7 @@ export function CategoryPicker({ categories, selected, accent, onSelect, onCreat
           return (
             <motion.button key={c.id} type="button" whileTap={{ scale: 0.92 }}
               onClick={() => onSelect(on ? null : c)} aria-pressed={on}
-              className="flex flex-shrink-0 items-center gap-1.5 rounded-full py-2 pl-2.5 pr-3.5 text-sm font-semibold"
+              className="tap44 flex flex-shrink-0 items-center gap-1.5 rounded-full py-2 pl-2.5 pr-3.5 text-sm font-semibold"
               style={{ backgroundColor: on ? c.color : 'var(--bg-secondary)', color: on ? onColor(c.color) : 'var(--text-primary)' }}>
               <DynamicIcon name={c.icon} size={15} color={on ? '#FFFFFF' : c.color} />
               {c.name}
@@ -47,7 +47,7 @@ export function CategoryPicker({ categories, selected, accent, onSelect, onCreat
         })}
         {!creating && (
           <motion.button type="button" whileTap={{ scale: 0.92 }} onClick={start}
-            className="flex flex-shrink-0 items-center gap-1 rounded-full px-3.5 py-2 text-sm font-semibold"
+            className="tap44 flex flex-shrink-0 items-center gap-1 rounded-full px-3.5 py-2 text-sm font-semibold"
             style={{ border: '1.5px dashed var(--border-subtle)', color: 'var(--text-secondary)' }}>
             <Plus size={15} /> Nouvelle
           </motion.button>

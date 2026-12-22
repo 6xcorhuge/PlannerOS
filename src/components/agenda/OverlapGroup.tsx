@@ -118,7 +118,7 @@ function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density 
                 <button
                   type="button"
                   onClick={e => { e.stopPropagation(); void complete(task); }}
-                  className="-mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full"
+                  className="tap44 -mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full"
                   aria-label={done ? 'Marquer comme non terminée' : 'Marquer comme terminée'}
                 >
                   <div className="flex h-5 w-5 items-center justify-center rounded-full border-2"
