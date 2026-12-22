@@ -27,7 +27,9 @@ export const QueueTrack = forwardRef<TrackHandle, { nodes: TrackNode[]; current:
     const trackRef = useRef<HTMLDivElement>(null);
     const fxRef = useRef<HTMLDivElement>(null);
     const [size, setSize] = useState({ w: 360, h: 236 });
-    const [pan, setPan] = useState(0);
+    // Décalage de la piste quand on la fait glisser : appliqué directement (pas de rendu React à chaque image)
+    const pan = useRef(0);
+    const [panned, setPanned] = useState(false);
     const [noAnim, setNoAnim] = useState(true);
 
     // Taille réelle (iPhone, iPad) : espacement des bulles et hauteur
@@ -43,18 +45,61 @@ export const QueueTrack = forwardRef<TrackHandle, { nodes: TrackNode[]; current:
     const step = Math.max(84, Math.min(150, size.w / 3.6));
     const y = Math.round(size.h * 0.44);
     const center = Math.max(0, Math.min(current, nodes.length - 1));
-    const from = Math.max(0, center - 8), to = Math.min(nodes.length, center + 14);
+    // Tout l'historique et toute la suite restent visibles en faisant défiler (bornés pour les très longues files)
+    const from = Math.max(0, center - 60), to = Math.min(nodes.length, center + 60);
     const min = (center - (to - 1)) * step, max = (center - from) * step;
-    const off = size.w / 2 - center * step + Math.max(min, Math.min(max, pan));
+    const base = size.w / 2 - center * step;
 
-    // Glisser la piste (retour automatique)
-    const drag = useRef<{ x: number; start: number; moved: boolean } | null>(null);
+    // ─── Glisser : élan (inertie), bords élastiques, retour doux à la tâche en cours après 5 s ───
+    const drag = useRef<{ x: number; start: number; moved: boolean; t: number; lx: number; v: number } | null>(null);
     const back = useRef<number | null>(null);
-    useEffect(() => {
+    const raf = useRef<number | null>(null);
+    const apply = (p: number, ease: string | null) => {
+      const el = trackRef.current;
+      if (!el) return;
+      el.style.transition = ease ?? 'none';
+      el.style.transform = `translate3d(${base + p}px,0,0)`;
+    };
+    const rubber = (p: number) => (p > max ? max + (p - max) * 0.3 : p < min ? min + (p - min) * 0.3 : p);
+    const stopFling = () => { if (raf.current) cancelAnimationFrame(raf.current); raf.current = null; };
+    const armReturn = () => {
       if (back.current) window.clearTimeout(back.current);
-      if (Math.abs(pan) > 2) back.current = window.setTimeout(() => { setNoAnim(false); setPan(0); }, RETURN_MS);
-      return () => { if (back.current) window.clearTimeout(back.current); };
-    }, [pan]);
+      back.current = window.setTimeout(() => goHome(), RETURN_MS);
+    };
+    const goHome = () => {
+      stopFling();
+      if (back.current) window.clearTimeout(back.current);
+      pan.current = 0;
+      apply(0, 'transform .9s cubic-bezier(.22, 1, .36, 1)');
+      setPanned(false);
+    };
+    const settle = (v: number) => {
+      // Élan : la vitesse du doigt décroît (frottement), puis retour dans les bornes si on a dépassé
+      stopFling();
+      let p = pan.current, vel = v, last = performance.now();
+      const tick = (now: number) => {
+        const dt = Math.min(32, now - last); last = now;
+        p += vel * dt;
+        vel *= Math.pow(0.995, dt);
+        if (p > max || p < min) vel *= Math.pow(0.9, dt);
+        pan.current = p;
+        apply(rubber(p), null);
+        if (Math.abs(vel) > 0.02) { raf.current = requestAnimationFrame(tick); return; }
+        raf.current = null;
+        const c = Math.max(min, Math.min(max, p));
+        if (c !== p) { pan.current = c; apply(c, 'transform .45s cubic-bezier(.22, 1, .36, 1)'); }
+        if (Math.abs(pan.current) > 2) armReturn(); else setPanned(false);
+      };
+      raf.current = requestAnimationFrame(tick);
+    };
+    useEffect(() => () => { stopFling(); if (back.current) window.clearTimeout(back.current); }, []);
+    // La piste avance (étape validée) ou change de taille : on recentre sur la tâche en cours
+    useLayoutEffect(() => {
+      if (drag.current) return;
+      stopFling();
+      pan.current = 0; setPanned(false);
+      apply(0, noAnim ? 'none' : '');
+    }, [center, base, noAnim]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useImperativeHandle(ref, () => ({
       // Étincelle vers la suivante, onde, particules ; la piste avance ensuite d'elle-même
@@ -66,7 +111,7 @@ export const QueueTrack = forwardRef<TrackHandle, { nodes: TrackNode[]; current:
         const cur = nodes[center];
         if (!fx || !cur || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
         try {
-          setPan(0);
+          goHome();
           const sc = cur.task.color;
           const last = center + 1 >= nodes.length;
           // Dernière étape : pas de bulle suivante, on fête sur place
@@ -111,22 +156,37 @@ export const QueueTrack = forwardRef<TrackHandle, { nodes: TrackNode[]; current:
           window.setTimeout(end, dur + 60);
         } catch { finish(); }
       }),
-    }), [nodes, center, step, y]);
+    }), [nodes, center, step, y]); // eslint-disable-line react-hooks/exhaustive-deps
 
     if (!nodes.length) return null;
     return (
       <div ref={wrapRef} data-own-swipe className="qk-wrap h-[236px] rounded-3xl wide:h-[300px]" style={{ backgroundColor: 'var(--bg-card)' }}
-        onPointerDown={e => { drag.current = { x: e.clientX, start: pan, moved: false }; }}
+        onPointerDown={e => {
+          stopFling();
+          if (back.current) window.clearTimeout(back.current);
+          drag.current = { x: e.clientX, start: pan.current, moved: false, t: performance.now(), lx: e.clientX, v: 0 };
+        }}
         onPointerMove={e => {
           const d = drag.current;
           if (!d) return;
-          const dx = e.clientX - d.x;
-          if (Math.abs(dx) > 5) d.moved = true;
-          if (d.moved) { setNoAnim(true); setPan(d.start + dx); }
+          if (!d.moved && Math.abs(e.clientX - d.x) > 6) {
+            d.moved = true; setPanned(true);
+            try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ignore */ }
+          }
+          if (!d.moved) return;
+          const now = performance.now(), dt = Math.max(1, now - d.t);
+          d.v = 0.8 * ((e.clientX - d.lx) / dt) + 0.2 * d.v; d.t = now; d.lx = e.clientX;
+          pan.current = d.start + (e.clientX - d.x);
+          apply(rubber(pan.current), null);
         }}
-        onPointerUp={() => { drag.current = null; setNoAnim(false); }}
-        onPointerCancel={() => { drag.current = null; setNoAnim(false); }}>
-        <div ref={trackRef} className={`qk-track${noAnim ? ' no-anim' : ''}`} style={{ transform: `translate3d(${off}px,0,0)` }}>
+        onPointerUp={() => {
+          const d = drag.current; drag.current = null;
+          if (!d?.moved) return;
+          // Doigt resté immobile avant de lever : pas d'élan
+          settle(performance.now() - d.t > 80 ? 0 : d.v);
+        }}
+        onPointerCancel={() => { const d = drag.current; drag.current = null; if (d?.moved) settle(0); }}>
+        <div ref={trackRef} className={`qk-track${noAnim ? ' no-anim' : ''}`} style={{ transform: `translate3d(${base}px,0,0)` }}>
           {nodes.slice(from, to - 1).map((n, k) => {
             const i = from + k, nx = nodes[i + 1];
             const lit = n.done && (nx.done || i + 1 === center);
@@ -139,7 +199,7 @@ export const QueueTrack = forwardRef<TrackHandle, { nodes: TrackNode[]; current:
             const cls = ['qk-node', n.done ? 'done' : '', active ? 'active' : '', i > center + 4 ? 'far' : ''].join(' ');
             return (
               <div key={n.sub.id} className={cls} style={{ left: i * step, top: y, ['--c' as string]: n.task.color }} title={`${n.sub.title} · ${n.task.title}`}>
-                {active && <span className="qk-tag">{n.task.title}</span>}
+                {active && !n.sub.solo && <span className="qk-tag">{n.task.title}</span>}
                 <span className="qk-shape">
                   <svg className="sh-svg" viewBox="0 0 32 32" aria-hidden dangerouslySetInnerHTML={{ __html: SHAPES[shapeOf(n.task.id) % SHAPES.length] }} />
                   <span className="ic"><DynamicIcon name={n.task.icon} size={12} /></span>
@@ -150,8 +210,8 @@ export const QueueTrack = forwardRef<TrackHandle, { nodes: TrackNode[]; current:
           })}
           <div ref={fxRef} className="absolute inset-0" />
         </div>
-        {Math.abs(pan) > 2 && (
-          <button type="button" onClick={() => { setNoAnim(false); setPan(0); }} className="absolute bottom-3 right-3 z-[5] flex items-center gap-1 rounded-full px-3 py-1.5 text-[13px] font-semibold"
+        {panned && (
+          <button type="button" onClick={goHome} className="absolute bottom-3 right-3 z-[5] flex items-center gap-1 rounded-full px-3 py-1.5 text-[13px] font-semibold"
             style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
             <RotateCcw size={14} /> Tâche en cours
           </button>

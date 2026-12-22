@@ -416,7 +416,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               {/* Focus + ajouter les étapes à la file de la boîte (copie sans horaire : pas de minuteur lié à l'agenda) */}
               {(() => {
                 // Toute tâche à étapes sauf les événements importés (une tâche créée par l'IA compte aussi)
-                const canQueue = liveTask.source !== 'calendar_ics' && liveTask.subtasks.length > 0;
+                const canQueue = liveTask.source !== 'calendar_ics' && !liveTask.anchor;
                 const inQueue = canQueue && tasks.some(t => t.fromTaskId === liveTask.id && t.date === null && !t.completed && t.queued && t.subtasks.some(x => !x.completed));
                 const addToQueue = async () => {
                   if (inQueue) return;
@@ -426,7 +426,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     ...liveTask, id: generateId(), date: null, startTime: null, isAllDay: false, recurrence: 'none', recurrenceDays: undefined,
                     alerts: [], completed: false, completedDates: [], completionTimes: undefined, fixedTime: undefined, anchor: undefined,
                     externalId: undefined, feedId: undefined, focusMode: undefined, queued: true, fromTaskId: liveTask.id, source: 'user',
-                    subtasks: liveTask.subtasks.map(x => ({ id: generateId(), title: x.title, completed: false })),
+                    // Avec étapes : leurs noms ; sans étapes : une seule étape au nom de la tâche
+                    subtasks: liveTask.subtasks.length ? liveTask.subtasks.map(x => ({ id: generateId(), title: x.title, completed: false })) : [{ id: generateId(), title: liveTask.title, completed: false, solo: true }],
                     createdAt: now, updatedAt: now,
                   }]);
                 };

@@ -20,6 +20,10 @@ export function isList(t: TaskItem, today: string): boolean {
   return isStepTask(t, today) && isQueued(t, today);
 }
 
+/** Tâche sans étapes mise dans la file : une seule étape « solo » qui porte son nom */
+export const isSolo = (t: TaskItem) => t.subtasks.length === 1 && !!t.subtasks[0].solo;
+export const soloStep = (t: TaskItem, id: string): SubTask => ({ id, title: t.title, completed: false, solo: true });
+
 export function listsOf(tasks: TaskItem[], today: string): TaskItem[] {
   return tasks.filter(t => isList(t, today)).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
 }

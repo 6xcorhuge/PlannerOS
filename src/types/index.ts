@@ -17,6 +17,8 @@ export interface SubTask {
   timeMs?: number;
   /** File : moment où elle a été faite (ms) */
   doneAt?: number;
+  /** Étape qui représente la tâche elle-même (tâche sans étapes mise dans la file) */
+  solo?: boolean;
 }
 
 export interface FocusSession {

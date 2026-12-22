@@ -18,8 +18,8 @@ import { useAppStore } from '@/store/useAppStore';
 import { useQueueStore } from '@/store/useQueueStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
-import { formatDuration, minutesToTime, toLocalDateStr } from '@/lib/dateUtils';
-import { fmtMs, isList, listsOf, progressOf, queueOf } from '@/lib/queue';
+import { formatDuration, generateId, minutesToTime, toLocalDateStr } from '@/lib/dateUtils';
+import { fmtMs, isList, isSolo, listsOf, progressOf, queueOf, soloStep } from '@/lib/queue';
 import { QueuePanel } from '@/components/queue/QueuePanel';
 
 const nowMs = () => Date.now();
@@ -169,7 +169,13 @@ export function InboxScreen() {
   // ▶ sur une liste : la file sur cette liste (volet de droite sur iPad en paysage)
   const launch = (id: string | null) => { vibrateMedium(); if (wide) setQueueFilter(id); else openQueue(id); };
   // Mettre dans la file / l'en retirer (glisser vers la droite)
-  const setQueued = (t: TaskItem, queued: boolean) => { vibrateSuccess(); setOpenId(null); void updateTask(t.id, { queued }); };
+  const setQueued = (t: TaskItem, queued: boolean) => {
+    vibrateSuccess(); setOpenId(null);
+    // Sans étapes : la tâche entre dans la file comme une seule étape, à son nom (et en ressort sans)
+    if (queued && t.subtasks.length === 0) void updateTask(t.id, { queued, subtasks: [soloStep(t, generateId())] });
+    else if (!queued && isSolo(t)) void updateTask(t.id, { queued: undefined, subtasks: [] });
+    else void updateTask(t.id, { queued });
+  };
   const queueSwipe = (t: TaskItem, queued: boolean) => queued
     ? { label: 'Retirer', color: '#8E8E93', icon: <ListMinus size={20} />, onAction: () => setQueued(t, false) }
     : { label: 'Dans la file', color: accent, icon: <ListPlus size={20} />, onAction: () => setQueued(t, true) };
@@ -193,7 +199,7 @@ export function InboxScreen() {
                       disabled={selecting}
                       onDelete={() => void removeTasks([task.id])}
                       onTap={() => { if (pressFired.current) { pressFired.current = false; return; } if (selecting) toggleSelect(task.id); else openEditModal(task); }}
-                      right={!task.completed && task.subtasks.length > 0 ? queueSwipe(task, false) : undefined}
+                      right={!task.completed ? queueSwipe(task, false) : undefined}
                     >
                       <div {...longPress(task.id)}
                         className={`flex items-center gap-3 rounded-2xl cursor-pointer ${compact ? 'p-2.5' : 'p-3.5'}`}
@@ -508,7 +514,7 @@ function ListCard({ task, today, accent, onOpen, onPlay, onSchedule, onComplete 
             <span className="truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{task.title}</span>
           </span>
           <span className="block truncate text-xs" style={{ color: late ? 'var(--warning-ink)' : 'var(--text-secondary)' }}>
-            {p.done}/{p.total} étapes{p.timeMs > 0 ? ` · ${fmtMs(p.timeMs)} passées` : ''}{late ? ' · reprise d\'un jour passé' : ''}
+            {isSolo(task) ? 'Tâche sans étapes' : `${p.done}/${p.total} étapes`}{p.timeMs > 0 ? ` · ${fmtMs(p.timeMs)} passées` : ''}{late ? ' · reprise d\'un jour passé' : ''}
           </span>
         </span>
       </button>

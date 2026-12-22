@@ -8,7 +8,7 @@ import type { TaskItem, AppSettings, TabId, TaskDraft } from '@/types';
 import { ensureAnchors, ANCHOR_COLORS } from '@/lib/anchors';
 import { db, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
 import { generateId, toLocalDateStr, isSubtaskDone } from '@/lib/dateUtils';
-import { isQueued } from '@/lib/queue';
+import { isQueued, isSolo } from '@/lib/queue';
 import { guessIcon, guessColor } from '@/lib/nlp';
 
 interface AppState {
@@ -221,6 +221,12 @@ export const useAppStore = create<AppState>()(
 
     updateTask: async (id, updates) => {
       const baseId = id.includes('__') ? id.split('__')[0] : id;
+      // Tâche sans étapes mise dans la file : renommée → son étape aussi ; planifiée → elle quitte la file
+      const cur = get().tasks.find(t => t.id === baseId);
+      if (cur && isSolo(cur) && !updates.subtasks) {
+        if (updates.date) updates = { ...updates, subtasks: [], queued: undefined };
+        else if (updates.title && updates.title !== cur.title) updates = { ...updates, subtasks: [{ ...cur.subtasks[0], title: updates.title }] };
+      }
       await db.tasks.update(baseId, updates);
       set(state => ({
         tasks: state.tasks.map(t =>
@@ -405,7 +411,7 @@ export const useAppStore = create<AppState>()(
         recurrenceDays: original.recurrenceDays,
         alerts: original.alerts,
         energyLevel: original.energyLevel,
-        subtasks: original.subtasks,
+        subtasks: original.subtasks.filter(s => !s.solo),
         categoryId: original.categoryId,
         templateId: original.templateId,
         fixedTime: original.fixedTime,
@@ -456,6 +462,10 @@ export const useAppStore = create<AppState>()(
       const anchor = taskDraft.id ? get().tasks.find(t => t.id === taskDraft.id)?.anchor : undefined;
       if (anchor) color = ANCHOR_COLORS[anchor];
 
+      // Tâche seule dans la file, toujours sans étapes : elle garde son étape « solo » (renommée avec elle)
+      const orig = taskDraft.id ? get().tasks.find(t => t.id === taskDraft.id) : undefined;
+      const keepSolo = orig && isSolo(orig) && taskDraft.subtasks.length === 0 && !taskDraft.date;
+
       if (taskDraft.id) {
         await get().updateTask(taskDraft.id, {
           title: taskDraft.title,
@@ -470,7 +480,7 @@ export const useAppStore = create<AppState>()(
           recurrenceDays: taskDraft.recurrence === 'custom' ? taskDraft.recurrenceDays : undefined,
           alerts: taskDraft.alerts,
           energyLevel: taskDraft.energyLevel,
-          subtasks: taskDraft.subtasks,
+          subtasks: keepSolo ? [{ ...orig!.subtasks[0], title: taskDraft.title }] : taskDraft.subtasks,
           categoryId: taskDraft.categoryId,
           templateId: taskDraft.templateId,
           fixedTime: taskDraft.fixedTime || undefined,

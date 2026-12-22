@@ -115,7 +115,7 @@ select {
 [data-tl-now='1'] { color: var(--tl-accent) !important; opacity: 1 !important; font-weight: 700; }
 
 /* ── Cockpit de la file (piste inspirée du Cockpit EDN) ───────────────────────────── */
-.qk-wrap { position: relative; overflow: hidden; touch-action: pan-y; cursor: grab; }
+.qk-wrap { position: relative; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .qk-wrap::before, .qk-wrap::after { content: ""; position: absolute; top: 0; bottom: 0; width: 56px; z-index: 3; pointer-events: none; }
 .qk-wrap::before { left: 0; background: linear-gradient(90deg, var(--bg-card), transparent); }
 .qk-wrap::after { right: 0; background: linear-gradient(-90deg, var(--bg-card), transparent); }

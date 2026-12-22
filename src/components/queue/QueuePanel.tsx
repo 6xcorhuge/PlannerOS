@@ -512,7 +512,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
         {undo && (
           <motion.div key={undo.label} initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }} role="status"
             className="fixed inset-x-4 z-[70] mx-auto flex max-w-md items-center gap-3 rounded-2xl px-4 py-3 shadow-xl"
-            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 96px)', backgroundColor: '#2C2C2E' }}>
+            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 12px)', backgroundColor: '#2C2C2E' }}>
             <span className="min-w-0 flex-1 truncate text-sm text-white">{undo.label}</span>
             <button type="button" onClick={() => void undoLast()} className="text-sm font-bold" style={{ color: 'var(--accent-ink)' }}>Annuler</button>
           </motion.div>
@@ -539,7 +539,7 @@ function Row({ x, onDrop, showList, menuOpen, onMenu, onMove, onRemove }: {
           <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: x.task.color }} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[15px] font-medium" style={{ color: 'var(--text-primary)' }}>{x.sub.title}</span>
-            {showList && <span className="block truncate text-[12px]" style={{ color: 'var(--text-secondary)' }}>{x.task.title}</span>}
+            {showList && !x.sub.solo && <span className="block truncate text-[12px]" style={{ color: 'var(--text-secondary)' }}>{x.task.title}</span>}
           </span>
           {(x.sub.timeMs ?? 0) > 0 && <span className="flex-shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>{fmtMs(x.sub.timeMs ?? 0)}</span>}
           <button type="button" onClick={onMenu} aria-label="Options de l'étape" className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
