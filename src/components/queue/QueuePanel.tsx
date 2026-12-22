@@ -18,7 +18,7 @@ const nowMs = () => Date.now();
 const WHERE: [Where, string][] = [['now', 'Maintenant'], ['next', 'Juste après'], ['end', 'À la fin']];
 
 function clock(ms: number) {
-  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
   return `${h ? `${h}:` : ''}${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
@@ -68,7 +68,8 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
   }, [current?.sub.id]);
 
   const running = !!run && run.subId === current?.sub.id;
-  const elapsed = (current?.sub.timeMs ?? 0) + (running && run ? now - run.startedAt : 0);
+  // L'heure affichée peut avoir 1 s de retard sur un chrono qui vient de (re)partir : jamais de temps négatif
+  const elapsed = (current?.sub.timeMs ?? 0) + (running && run ? Math.max(0, now - run.startedAt) : 0);
 
   const toggleRun = async () => {
     if (!current) return;

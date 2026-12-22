@@ -4,7 +4,7 @@ import { hiddenEvents, setOverride, usePrefs } from '@/lib/prefs';
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  RefreshCw, Bell, Paintbrush, Settings2, Forward, Flame, Target,
+  RefreshCw, Bell, Paintbrush, Forward, Flame, Target,
   AlarmClock, Calendar, ListChecks, LayoutTemplate,
   Sparkles, ChevronRight, ChevronLeft, Upload, Download,
   Trash2, Check, Copy, Plus,
@@ -28,7 +28,7 @@ import { CalendarFeedCard } from './CalendarFeedCard';
 import { HevyCard } from './HevyCard';
 import { GarminCard } from './GarminCard';
 import { AIProfileField } from '@/components/ai/AIProfileField';
-import type { SoundPreset, AppIconTheme, DisplayDensity, TaskItem } from '@/types';
+import type { SoundPreset, TaskItem } from '@/types';
 
 type SubPage =
   | null
@@ -58,14 +58,6 @@ const ACCENT_PRESETS = [
   { name: 'Bordeaux', color: '#991B1B' },
 ];
 
-const APP_ICONS: { id: AppIconTheme; label: string; bg: string; glyph: string }[] = [
-  { id: 'day', label: 'Jour', bg: '#F2F2F7', glyph: '☀️' },
-  { id: 'night', label: 'Nuit', bg: '#1C1C1E', glyph: '🌙' },
-  { id: 'nature', label: 'Nature', bg: '#10B981', glyph: '🌿' },
-  { id: 'alpha', label: 'α', bg: '#F27979', glyph: 'α' },
-  { id: 'beta', label: 'β', bg: '#3B82F6', glyph: 'β' },
-  { id: 'gamma', label: 'γ', bg: '#EAB308', glyph: 'γ' },
-];
 
 function Toggle({
   checked,
@@ -375,6 +367,44 @@ export function SettingsScreen() {
           </div>
 
           <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-32 space-y-6">
+            {/* Outils : en haut, on s'en sert souvent */}
+            <section>
+              <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                Outils
+              </h3>
+              <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+                <SettingsRow
+                  icon={ListChecks}
+                  iconBg="#22C55E"
+                  label="Ajouter plusieurs tâches d'un coup"
+                  onClick={() => setSubPage('reminders')}
+                  isLast
+                />
+              </div>
+            </section>
+
+            {/* Application : réglages qui valent pour toute l'app */}
+            <section>
+              <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                Application
+              </h3>
+              <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+                <SettingsRow
+                  icon={Paintbrush}
+                  iconBg="#4ADE80"
+                  label="Présentation"
+                  value={
+                    <span
+                      className="inline-block h-3.5 w-3.5 rounded-full align-middle"
+                      style={{ backgroundColor: settings.accentColor }}
+                    />
+                  }
+                  onClick={() => setSubPage('presentation')}
+                  isLast
+                />
+              </div>
+            </section>
+
             {/* Connexions : tout ce qui relie l'app à l'extérieur */}
             <section>
               <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
@@ -400,6 +430,13 @@ export function SettingsScreen() {
                   iconBg="#8B5CF6"
                   label="Sport · Hevy et Garmin"
                   onClick={() => setSubPage('sport')}
+                />
+                <SettingsRow
+                  icon={Sparkles}
+                  iconBg="#A855F7"
+                  label="IA"
+                  value={settings.labsEnabled ? 'Activée' : 'Désactivée'}
+                  onClick={() => setSubPage('advanced')}
                   isLast
                 />
               </div>
@@ -412,16 +449,11 @@ export function SettingsScreen() {
               </h3>
               <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
                 <SettingsRow
-                  icon={Paintbrush}
-                  iconBg="#4ADE80"
-                  label="Présentation"
-                  value={
-                    <span
-                      className="inline-block h-3.5 w-3.5 rounded-full align-middle"
-                      style={{ backgroundColor: settings.accentColor }}
-                    />
-                  }
-                  onClick={() => setSubPage('presentation')}
+                  icon={LayoutTemplate}
+                  iconBg="#F59E0B"
+                  label="Modèles de tâches"
+                  value={String((settings.templates ?? []).length)}
+                  onClick={() => setSubPage('templates')}
                 />
                 <SettingsRow
                   icon={Bell}
@@ -473,36 +505,6 @@ export function SettingsScreen() {
                   value={budgetSyncing ? '…' : budgetSyncError ? 'Erreur' : undefined}
                   onClick={() => { if (settings.syncCode) void useBudgetStore.getState().sync(settings.syncCode); else setSubPage('sync'); }} />
                 <BudgetResetRow />
-              </div>
-            </section>
-
-            {/* Outils */}
-            <section>
-              <h3 className="px-2 pb-1.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                Outils
-              </h3>
-              <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
-                <SettingsRow
-                  icon={LayoutTemplate}
-                  iconBg="#F59E0B"
-                  label="Modèles de tâches"
-                  value={String((settings.templates ?? []).length)}
-                  onClick={() => setSubPage('templates')}
-                />
-                <SettingsRow
-                  icon={ListChecks}
-                  iconBg="#22C55E"
-                  label="Ajouter plusieurs tâches d'un coup"
-                  onClick={() => setSubPage('reminders')}
-                />
-                <SettingsRow
-                  icon={Settings2}
-                  iconBg="#38BDF8"
-                  label="Avancé"
-                  value={settings.labsEnabled ? 'Fonctions 2.0' : undefined}
-                  onClick={() => setSubPage('advanced')}
-                  isLast
-                />
               </div>
             </section>
 
@@ -728,32 +730,6 @@ export function SettingsScreen() {
                   </div>
                 </div>
 
-                {/* Mode d'affichage */}
-                <div className="rounded-2xl p-4 space-y-2.5" style={{ backgroundColor: 'var(--bg-card)' }}>
-                  <span className="text-sm font-semibold block" style={{ color: 'var(--text-primary)' }}>
-                    Affichage
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {([
-                      { id: 'complete', label: 'Complet' },
-                      { id: 'minimal', label: 'Minimaliste' },
-                    ] as { id: DisplayDensity; label: string }[]).map(opt => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => void updateSettings({ displayDensity: opt.id })}
-                        className="rounded-xl py-2.5 text-xs font-semibold"
-                        style={{
-                          backgroundColor: (settings.displayDensity === 'simplified' ? 'complete' : settings.displayDensity) === opt.id ? settings.accentColor : 'var(--bg-secondary)',
-                          color: (settings.displayDensity === 'simplified' ? 'complete' : settings.displayDensity) === opt.id ? '#FFFFFF' : 'var(--text-primary)',
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
                 {/* Thème & Police */}
                 <div className="rounded-2xl p-4 space-y-4" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <div>
@@ -828,85 +804,6 @@ export function SettingsScreen() {
                   </div>
                 </div>
 
-                {/* Icône PWA */}
-                <div className="rounded-2xl p-4 space-y-2.5" style={{ backgroundColor: 'var(--bg-card)' }}>
-                  <span className="text-sm font-semibold block" style={{ color: 'var(--text-primary)' }}>
-                    Icône de l'app PWA
-                  </span>
-                  <div className="grid grid-cols-6 gap-2">
-                    {APP_ICONS.map(ic => (
-                      <button
-                        key={ic.id}
-                        type="button"
-                        onClick={() => {
-                          void updateSettings({ appIconTheme: ic.id });
-                          flashStatus(`Thème d'icône "${ic.label}" sélectionné.`);
-                        }}
-                        className="flex flex-col items-center gap-1"
-                      >
-                        <div
-                          className="flex h-11 w-11 items-center justify-center rounded-xl text-base font-bold border-2"
-                          style={{
-                            backgroundColor: ic.bg,
-                            color: ic.id === 'day' ? '#000' : '#FFF',
-                            borderColor: settings.appIconTheme === ic.id ? settings.accentColor : 'var(--border-subtle)',
-                          }}
-                        >
-                          {ic.glyph}
-                        </div>
-                        <span className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>{ic.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* === SOUS-PAGE : AVANCÉ === */}
-          {subPage === 'advanced' && (
-            <>
-              {renderSubHeader('Avancé')}
-              <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
-                {/* IA Cloud API */}
-                <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
-                  <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
-                    Clé API IA (Optionnelle)
-                  </h4>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(['gemini', 'openai'] as const).map(p => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => void updateSettings({ apiProvider: p })}
-                        className="rounded-xl py-2 text-xs font-semibold uppercase"
-                        style={{
-                          backgroundColor: settings.apiProvider === p ? settings.accentColor : 'var(--bg-secondary)',
-                          color: settings.apiProvider === p ? '#FFFFFF' : 'var(--text-primary)',
-                        }}
-                      >
-                        {p}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    type="password"
-                    value={settings.apiKey}
-                    onChange={e => void updateSettings({ apiKey: e.target.value })}
-                    placeholder={settings.apiProvider === 'gemini' ? 'AIza...' : 'sk-...'}
-                    className="w-full rounded-xl px-3 py-2.5 outline-none"
-                    style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
-                  />
-                </div>
-
-                {/* Profil utilisé par l'IA pour personnaliser plannings et étapes */}
-                <div className="rounded-2xl p-4 space-y-2" style={{ backgroundColor: 'var(--bg-card)' }}>
-                  <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
-                    Ce que l'IA doit savoir sur toi
-                  </h4>
-                  <AIProfileField />
-                </div>
-
                 {/* Calendrier & Langue */}
                 <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <div className="flex items-center justify-between">
@@ -949,6 +846,67 @@ export function SettingsScreen() {
                   </div>
                 </div>
 
+                {/* Réinitialiser */}
+                <button
+                  type="button"
+                  onClick={() => void handleReset()}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 font-semibold"
+                  style={{
+                    backgroundColor: confirmResetStep === 1 ? '#EF4444' : 'rgba(239, 68, 68, 0.15)',
+                    color: confirmResetStep === 1 ? '#FFFFFF' : '#EF4444',
+                  }}
+                >
+                  <Trash2 size={18} />
+                  {confirmResetStep === 1 ? "Confirmer la réinitialisation complète" : "Réinitialiser l'application"}
+                </button>
+              </div>
+            </>
+          )}
+
+          {/* === SOUS-PAGE : AVANCÉ === */}
+          {subPage === 'advanced' && (
+            <>
+              {renderSubHeader('IA')}
+              <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-4">
+                {/* IA Cloud API */}
+                <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
+                    Clé API IA (Optionnelle)
+                  </h4>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['gemini', 'openai'] as const).map(p => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => void updateSettings({ apiProvider: p })}
+                        className="rounded-xl py-2 text-xs font-semibold uppercase"
+                        style={{
+                          backgroundColor: settings.apiProvider === p ? settings.accentColor : 'var(--bg-secondary)',
+                          color: settings.apiProvider === p ? '#FFFFFF' : 'var(--text-primary)',
+                        }}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="password"
+                    value={settings.apiKey}
+                    onChange={e => void updateSettings({ apiKey: e.target.value })}
+                    placeholder={settings.apiProvider === 'gemini' ? 'AIza...' : 'sk-...'}
+                    className="w-full rounded-xl px-3 py-2.5 outline-none"
+                    style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                  />
+                </div>
+
+                {/* Profil utilisé par l'IA pour personnaliser plannings et étapes */}
+                <div className="rounded-2xl p-4 space-y-2" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <h4 className="text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
+                    Ce que l'IA doit savoir sur toi
+                  </h4>
+                  <AIProfileField />
+                </div>
+
                 {/* Fonctionnalités 2.0 : IA et analyses, mises de côté tant qu'elles ne sont pas au point */}
                 <div className="rounded-2xl px-4 py-3.5" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <div className="flex items-center justify-between gap-3">
@@ -985,19 +943,6 @@ export function SettingsScreen() {
                   ))}
                 </div>
 
-                {/* Réinitialiser */}
-                <button
-                  type="button"
-                  onClick={() => void handleReset()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 font-semibold"
-                  style={{
-                    backgroundColor: confirmResetStep === 1 ? '#EF4444' : 'rgba(239, 68, 68, 0.15)',
-                    color: confirmResetStep === 1 ? '#FFFFFF' : '#EF4444',
-                  }}
-                >
-                  <Trash2 size={18} />
-                  {confirmResetStep === 1 ? "Confirmer la réinitialisation complète" : "Réinitialiser l'application"}
-                </button>
               </div>
             </>
           )}
