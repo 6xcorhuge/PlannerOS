@@ -35,6 +35,7 @@ const AIScreen = lazyWithReload(() => import('@/components/ai/AIScreen'), m => m
 const SettingsScreen = lazyWithReload(() => import('@/components/settings/SettingsScreen'), m => m.SettingsScreen);
 const RescheduleScreen = lazyWithReload(() => import('@/components/reschedule/RescheduleScreen'), m => m.RescheduleScreen);
 import { BottomNav, SideRail } from '@/components/layout/BottomNav';
+import { QueueScreen } from '@/components/queue/QueueScreen';
 import { TaskModal } from '@/components/task/TaskModal';
 import { FocusTimer } from '@/components/focus/FocusTimer';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
@@ -232,6 +233,9 @@ export function App() {
 
       {/* Bravo quand une tâche est finie en avance */}
       <CelebrationToast />
+
+      {/* Mode File (micro-tâches une par une) */}
+      <QueueScreen />
 
       {/* Minuteur Focus plein écran */}
       <AnimatePresence>

@@ -11,6 +11,12 @@ export interface SubTask {
   id: string;
   title: string;
   completed: boolean;
+  /** File : place dans la file globale (plus petit = plus tôt). Absent = ordre par défaut */
+  rank?: number;
+  /** File : temps réellement passé (ms) */
+  timeMs?: number;
+  /** File : moment où elle a été faite (ms) */
+  doneAt?: number;
 }
 
 export interface FocusSession {

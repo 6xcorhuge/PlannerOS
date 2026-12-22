@@ -1,10 +1,11 @@
 // Écran Paramètres complet – reproduction fidèle iOS + toutes fonctions PRO débloquées
+import { TemplatesManager } from '@/components/inbox/TemplatesManager';
 import { hiddenEvents, setOverride, usePrefs } from '@/lib/prefs';
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   RefreshCw, Bell, Paintbrush, Settings2, Forward, Flame, Target,
-  AlarmClock, Calendar, ListChecks,
+  AlarmClock, Calendar, ListChecks, LayoutTemplate,
   Sparkles, ChevronRight, ChevronLeft, Upload, Download,
   Trash2, Check, Copy, Plus,
   Clapperboard, Dumbbell, Smartphone, Wallet, PieChart, Tags,
@@ -41,6 +42,7 @@ type SubPage =
   | 'awake'
   | 'calendars'
   | 'reminders'
+  | 'templates'
   | 'sport'
   | 'tutos'
   | 'shortcuts'
@@ -480,6 +482,13 @@ export function SettingsScreen() {
                 Outils
               </h3>
               <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+                <SettingsRow
+                  icon={LayoutTemplate}
+                  iconBg="#F59E0B"
+                  label="Modèles de tâches"
+                  value={String((settings.templates ?? []).length)}
+                  onClick={() => setSubPage('templates')}
+                />
                 <SettingsRow
                   icon={ListChecks}
                   iconBg="#22C55E"
@@ -1299,6 +1308,15 @@ export function SettingsScreen() {
                 )}
                 {/* Dans l'autre sens : l'agenda PlannerOS visible dans Calendrier Apple */}
                 <CalendarFeedCard onStatus={flashStatus} />
+              </div>
+            </>
+          )}
+
+          {subPage === 'templates' && (
+            <>
+              {renderSubHeader('Modèles de tâches')}
+              <div className="flex-1 overflow-y-auto px-4 pb-32">
+                <TemplatesManager />
               </div>
             </>
           )}

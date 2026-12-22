@@ -4,7 +4,9 @@
 // exact même si le téléphone se verrouille ou si l'app passe en arrière-plan.
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { X, Play, Pause, Check } from 'lucide-react';
+import { X, Play, Pause, Check, ListOrdered } from 'lucide-react';
+import { useQueueStore } from '@/store/useQueueStore';
+import { listsOf, queueOf } from '@/lib/queue';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { playFocusEndSound } from '@/lib/audio';
@@ -43,6 +45,8 @@ export function FocusTimer() {
   );
   const { vibrateSuccess } = useHaptics();
   const task = tasks.find(t => t.id === focusTaskId);
+  const openQueue = useQueueStore(st => st.openQueue);
+  const queueCount = queueOf(listsOf(tasks, toLocalDateStr())).length;
 
   const [phase, setPhase] = useState<FocusPhase>('breathing');
   const [mode, setMode] = useState<FocusMode>('full');
@@ -268,6 +272,14 @@ export function FocusTimer() {
       >
         <X size={20} color="#8E8E93" />
       </motion.button>
+
+      {/* Un bloc de l'agenda (ex. « Travail 14 h–18 h ») : on y enchaîne les micro-tâches de la file */}
+      {queueCount > 0 && (
+        <button type="button" onClick={() => openQueue()} className="absolute top-safe left-6 flex h-11 items-center gap-2 rounded-full px-4 text-[15px] font-semibold"
+          style={{ backgroundColor: '#1C1C1E', color: '#FFFFFF' }} aria-label="Ouvrir la file">
+          <ListOrdered size={18} /> File · {queueCount}
+        </button>
+      )}
 
       <div className="mb-10 text-center px-8">
         <div

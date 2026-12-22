@@ -2,6 +2,7 @@
 import { recoverFocusLogs, republishFocusLogs, useFocusTotals, type FocusLog } from '@/lib/focusLogs';
 import { getOverride } from '@/lib/prefs';
 import { create } from 'zustand';
+import { useQueueStore } from './useQueueStore';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { TaskItem, AppSettings, TabId, TaskDraft } from '@/types';
 import { db, initDemoData, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
@@ -500,6 +501,11 @@ export const useAppStore = create<AppState>()(
       const baseId = taskId.includes('__') ? taskId.split('__')[0] : taskId;
       const occurrenceDate = date ?? (taskId.includes('__') ? taskId.split('__')[1] : null);
       const task = get().tasks.find(t => t.id === baseId);
+      // Tâche à étapes (pas récurrente) : le Focus devient le mode File, une étape à la fois
+      if (task && task.recurrence === 'none' && task.subtasks.some(st => !st.completed)) {
+        useQueueStore.getState().openQueue(null, task.id);
+        return;
+      }
       set({
         focusTaskId: baseId,
         focusDate: occurrenceDate ?? task?.date ?? toLocalDateStr(),
