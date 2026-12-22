@@ -1,5 +1,5 @@
 // Écran principal Agenda – timeline heure par heure avec Drag & Drop et sélecteur mensuel
-import { useState, useRef, useEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
 import { useDaySwipe } from '@/hooks/useDaySwipe';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -101,7 +101,8 @@ function DensitySelector({
   onFilter: () => void;
   /** Vue calendrier (mois qui défilent) : bouton à gauche des deux vues */
   calendar: boolean;
-  onCalendar: () => void;
+  /** Absent sur iPhone : on y glisse la poignée de la feuille */
+  onCalendar?: () => void;
 }) {
   const options: { value: DisplayDensity; label: string; icon: React.ComponentType<{ size?: number; color?: string }> }[] = [
     { value: 'complete', label: 'Complet', icon: AlignJustify },
@@ -118,8 +119,8 @@ function DensitySelector({
 
   return (
     <div className="relative flex items-center gap-1.5">
-      {/* Vue calendrier : dans son propre encart */}
-      <motion.button
+      {/* Vue calendrier : dans son propre encart (iPad seulement) */}
+      {onCalendar && <motion.button
         type="button"
         whileTap={{ scale: 0.88 }}
         onClick={() => { onCalendar(); setFlash(calendar ? null : 'Calendrier'); }}
@@ -130,7 +131,7 @@ function DensitySelector({
         title="Vue calendrier"
       >
         <CalendarDays size={16} color={calendar ? '#FFFFFF' : 'var(--text-secondary)'} />
-      </motion.button>
+      </motion.button>}
       <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
         {options.map(({ value, label, icon: Icon }) => {
           const active = density === value;
@@ -219,47 +220,80 @@ export function AgendaScreen() {
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
-  // iPhone : le calendrier prend le haut, la feuille des tâches reste en bas (on la glisse par sa poignée)
-  const sheetWrapRef = useRef<HTMLDivElement>(null);
-  const [wrapH, setWrapH] = useState(600);
+  // iPhone : le calendrier prend le haut, la feuille des tâches glisse dessous (par sa poignée uniquement).
+  // Pour la fluidité, la feuille ne change jamais de taille : elle se translate (GPU), et pendant le geste
+  // on écrit directement dans le style (pas de rendu React à chaque mouvement du doigt).
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const calBoxRef = useRef<HTMLDivElement>(null);
+  const [vh, setVh] = useState(() => window.innerHeight);
+  useEffect(() => { const on = () => setVh(window.innerHeight); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
+  const calTarget = Math.round(vh * 0.47);
+  const phoneOpen = calView && !rail;
+  // Le calendrier est monté une fois (en tâche de fond) puis gardé : l'ouvrir ne recalcule rien
+  const [calMounted, setCalMounted] = useState(calView);
   useEffect(() => {
-    const el = sheetWrapRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setWrapH(el.clientHeight));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const calTarget = Math.round(wrapH * 0.56);
-  const [dragH, setDragH] = useState<number | null>(null);
-  const calH = rail ? 0 : dragH ?? (calView ? calTarget : 0);
+    if (calMounted || rail) return;
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    const id = ric ? ric(() => setCalMounted(true)) : window.setTimeout(() => setCalMounted(true), 800);
+    return () => { if (!ric) window.clearTimeout(id); };
+  }, [calMounted, rail]);
   // Pendant l'ouverture / la fermeture : pas d'animation de position des cartes
   const [freeze, setFreeze] = useState(false);
   const freezeT = useRef<number | null>(null);
   const freezeFor = (ms = 650) => { setFreeze(true); if (freezeT.current) window.clearTimeout(freezeT.current); freezeT.current = window.setTimeout(() => setFreeze(false), ms); };
-  const toggleCal = (v: boolean) => { freezeFor(); setCal(v); };
-  const handleDrag = useRef<{ y: number; h: number; moved: boolean } | null>(null);
+  // (iPad seulement : sur iPhone la feuille ne change pas de taille, rien à geler — et ça éviterait un rendu de toutes les cartes)
+  const toggleCal = (v: boolean) => { if (rail) freezeFor(); if (v) setCalMounted(true); setCal(v); };
+  const EASE = 'cubic-bezier(.22,.9,.24,1)';
+  // Position de la feuille (et fondu du calendrier) écrite directement dans le DOM
+  const place = (y: number, animate: boolean) => {
+    const sh = sheetRef.current, cb = calBoxRef.current;
+    if (sh) { sh.style.transition = animate ? `transform .34s ${EASE}` : 'none'; sh.style.transform = `translate3d(0,${y}px,0)`; }
+    if (cb) {
+      cb.style.transition = animate ? `opacity .3s ${EASE}` : 'none';
+      cb.style.opacity = String(Math.min(1, y / (calTarget * 0.7)));
+      cb.style.pointerEvents = y > 0 ? 'auto' : 'none';
+    }
+  };
+  useLayoutEffect(() => { if (!rail) place(phoneOpen ? calTarget : 0, true); else if (sheetRef.current) sheetRef.current.style.transform = ''; },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [phoneOpen, calTarget, rail]);
+  const handleDrag = useRef<{ y: number; base: number; moved: boolean; last: number; lastT: number; v: number; cur: number; raf: number } | null>(null);
   const onHandleDown = (e: React.PointerEvent) => {
     if (rail) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    handleDrag.current = { y: e.clientY, h: calH, moved: false };
+    const base = phoneOpen ? calTarget : 0;
+    handleDrag.current = { y: e.clientY, base, moved: false, last: e.clientY, lastT: e.timeStamp, v: 0, cur: base, raf: 0 };
   };
   const onHandleMove = (e: React.PointerEvent) => {
     const d = handleDrag.current;
     if (!d) return;
     const dy = e.clientY - d.y;
-    if (!d.moved && Math.abs(dy) < 6) return;
-    d.moved = true;
-    setFreeze(true);
-    setDragH(Math.max(0, Math.min(wrapH - 150, d.h + dy)));
+    if (!d.moved) {
+      if (Math.abs(dy) < 4) return;
+      d.moved = true;
+      if (!calMounted) setCalMounted(true);
+    }
+    // Vitesse (px/ms) lissée, pour les gestes rapides
+    const dt = Math.max(1, e.timeStamp - d.lastT);
+    d.v = 0.7 * ((e.clientY - d.last) / dt) + 0.3 * d.v;
+    d.last = e.clientY; d.lastT = e.timeStamp;
+    // Au-delà des bornes : résistance élastique
+    let y = d.base + dy;
+    const max = calTarget + 40;
+    if (y < 0) y = y / 4; else if (y > max) y = max + (y - max) / 4;
+    d.cur = y;
+    if (!d.raf) d.raf = requestAnimationFrame(() => { if (handleDrag.current) { handleDrag.current.raf = 0; place(handleDrag.current.cur, false); } });
   };
   const onHandleUp = () => {
     const d = handleDrag.current;
     handleDrag.current = null;
     if (!d) return;
-    // Un simple appui sur la poignée remonte la feuille ; un glisser décide selon la distance
-    const open = d.moved ? (d.h === 0 ? (dragH ?? 0) > 70 : (dragH ?? 0) > calTarget - 90) : false;
-    setDragH(null);
-    toggleCal(open);
+    if (d.raf) cancelAnimationFrame(d.raf);
+    // Appui simple : remonte la feuille si le calendrier est ouvert. Glisser : vitesse d'abord, sinon la moitié du chemin
+    const open = !d.moved ? false : Math.abs(d.v) > 0.35 ? d.v > 0 : d.cur > calTarget / 2;
+    // L'animation part tout de suite (sur le GPU) ; le rendu React vient deux images plus tard pour ne pas la retarder
+    place(open ? calTarget : 0, true);
+    if (open !== phoneOpen) requestAnimationFrame(() => requestAnimationFrame(() => toggleCal(open)));
   };
   const nowIndicatorRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -595,7 +629,7 @@ export function AgendaScreen() {
               setPickerMonth(parseISO(selectedDate));
               setMonthPickerOpen(true);
             }}
-            className="flex min-w-0 flex-col items-start text-left min-h-[44px]"
+            className="flex min-w-0 flex-1 flex-col items-start overflow-hidden text-left min-h-[44px]"
             aria-label="Choisir une date"
           >
             <span className="text-[13px] font-semibold capitalize" style={{ color: settings.accentColor }}>
@@ -618,7 +652,7 @@ export function AgendaScreen() {
             filterCount={filter.length}
             onFilter={() => setFilterOpen(true)}
             calendar={calView}
-            onCalendar={() => toggleCal(!calView)}
+            onCalendar={rail ? () => toggleCal(!calView) : undefined}
           />
         </div>
 
@@ -633,7 +667,15 @@ export function AgendaScreen() {
         )}
 
         {/* Bandeau 7 jours */}
-        {!calView && <WeekStrip />}
+        {/* Bandeau des semaines : masqué en vue calendrier, en fondu */}
+        {/* (CSS seul, sans JS par image : la hauteur se replie via grid-template-rows, le contenu reste monté) */}
+        <div aria-hidden={calView || undefined} style={{
+          display: 'grid', gridTemplateRows: calView ? '0fr' : '1fr', opacity: calView ? 0 : 1,
+          transition: 'grid-template-rows .34s cubic-bezier(.22,.9,.24,1), opacity .26s ease',
+          pointerEvents: calView ? 'none' : undefined,
+        }}>
+          <div className="min-h-0 overflow-hidden"><WeekStrip /></div>
+        </div>
 
         {/* Moniteur d'énergie */}
         {settings.energyMonitorEnabled && (
@@ -698,17 +740,17 @@ export function AgendaScreen() {
         )}
       </div>
 
-      <div ref={sheetWrapRef} className="relative flex min-h-0 flex-1 flex-col rail:flex-row rail:gap-3">
-      {/* Vue calendrier : au-dessus de la feuille (iPhone) ou à gauche (iPad) */}
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rail:flex-row rail:gap-3 rail:overflow-visible">
+      {/* Vue calendrier : sous la feuille (iPhone, en fondu) ou à gauche (iPad) */}
       {rail ? (calView && (
-        <MonthCalendar onPick={d => setSelectedDate(d)} className="w-[min(26rem,44%)] flex-shrink-0 pb-10" />
-      )) : (
-        <div className="flex-shrink-0 overflow-hidden" style={{ height: calH, transition: dragH === null ? 'height .36s cubic-bezier(.2,.8,.2,1)' : 'none' }}>
-          {(calView || dragH !== null) && <MonthCalendar onPick={d => setSelectedDate(d)} className="h-full pb-2" />}
+        <MonthCalendar onPick={setSelectedDate} className="w-[min(26rem,44%)] flex-shrink-0 pb-10" />
+      )) : calMounted && (
+        <div ref={calBoxRef} className="absolute inset-x-0 top-0" style={{ height: calTarget, opacity: phoneOpen ? 1 : 0, pointerEvents: phoneOpen ? 'auto' : 'none' }}>
+          <MonthCalendar onPick={setSelectedDate} open={phoneOpen} className="h-full pb-2" />
         </div>
       )}
       {/* Feuille des tâches : sa poignée se glisse (bas = calendrier, haut = vue classique) */}
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-[28px]" style={{ backgroundColor: 'var(--bg-card)' }}>
+      <div ref={sheetRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-[28px] will-change-transform" style={{ backgroundColor: 'var(--bg-card)' }}>
       <div
         className="flex flex-shrink-0 flex-col items-center gap-1.5 pt-2.5 pb-1"
         style={{ touchAction: 'none', cursor: rail ? undefined : 'grab' }}
@@ -717,7 +759,7 @@ export function AgendaScreen() {
         onPointerUp={onHandleUp}
         onPointerCancel={onHandleUp}
         role={rail ? undefined : 'button'}
-        aria-label={rail ? undefined : calView ? 'Remonter les tâches' : 'Baisser les tâches (calendrier)'}
+        aria-label={rail ? undefined : phoneOpen ? 'Remonter les tâches' : 'Baisser les tâches (calendrier)'}
       >
         <div className="h-1 w-10 rounded-full opacity-30" style={{ backgroundColor: 'var(--text-secondary)' }} />
         {calView && (
@@ -730,7 +772,7 @@ export function AgendaScreen() {
       <div
         ref={timelineRef}
         className="min-h-0 flex-1 overflow-y-auto scroll-touch pb-32 relative"
-        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none' }}
+        style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none', paddingBottom: phoneOpen ? calTarget + 128 : undefined }}
       >
         <FreezeLayout.Provider value={freeze}>
 

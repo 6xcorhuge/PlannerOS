@@ -1,3 +1,4 @@
+import { memo } from 'react';
 // Tâches qui se chevauchent : une seule carte pleine largeur, une ligne par tâche (heure · titre · rond).
 // Les titres restent lisibles (plus de colonnes étroites) ; la carte garde la hauteur du créneau couvert.
 import { motion } from 'framer-motion';
@@ -28,7 +29,7 @@ function isDone(task: TaskItem, date: string): boolean {
 
 const LABEL_H = 22;
 
-export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, density = 'complete', currentIds }: OverlapGroupProps) {
+function OverlapGroupView({ tasks, date, onDetailOpen, compact = false, density = 'complete', currentIds }: OverlapGroupProps) {
   const minimal = density === 'minimal';
   const toggleTaskComplete = useAppStore(state => state.toggleTaskComplete);
   const settings = useAppStore(state => state.settings);
@@ -132,3 +133,7 @@ export function OverlapGroup({ tasks, date, onDetailOpen, compact = false, densi
     </div>
   );
 }
+
+
+// Mémorisée : ouvrir / fermer le calendrier ou changer d'onglet ne re-rend pas chaque carte
+export const OverlapGroup = memo(OverlapGroupView);

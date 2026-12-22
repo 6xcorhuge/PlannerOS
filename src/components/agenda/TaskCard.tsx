@@ -1,6 +1,6 @@
 // Carte de tâche interactive dans la timeline (drag vertical + complétion + détail)
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState, useCallback, useMemo, useContext } from 'react';
+import { useState, useCallback, useMemo, useContext, memo } from 'react';
 import { FreezeLayout } from './freeze';
 import { Check, Lock, Repeat } from 'lucide-react';
 import { SourceBadge } from '@/components/common/SourceBadge';
@@ -39,7 +39,7 @@ interface TaskCardProps {
 }
 
 
-export function TaskCard({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd, collapsedLabel, overlapMinutes, isCurrent = false }: TaskCardProps) {
+function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneEarlyPlannedEnd, collapsedLabel, overlapMinutes, isCurrent = false }: TaskCardProps) {
   const { toggleTaskComplete, settings } = useAppStore(
     useShallow(state => ({
       toggleTaskComplete: state.toggleTaskComplete,
@@ -361,3 +361,7 @@ export function TaskCard({ task, date, density, onDetailOpen, isPast = false, do
     </motion.div>
   );
 }
+
+
+// Mémorisée : ouvrir / fermer le calendrier ou changer d'onglet ne re-rend pas chaque carte
+export const TaskCard = memo(TaskCardView);
