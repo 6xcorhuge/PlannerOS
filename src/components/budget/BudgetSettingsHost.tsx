@@ -55,7 +55,7 @@ function AccountsManager({ open, onClose }: { open: boolean; onClose: () => void
                         {a.kind === 'card' && <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>{a.deferred ? `Différé · le ${a.debitDay === 'last' ? 'dernier jour' : a.debitDay ?? '?'}` : 'Débit immédiat'}{a.limit ? ` · plafond ${a.limit} €` : ''}</span>}
                         {a.kind === 'checking' && a.limit ? <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Découvert autorisé {a.limit} €</span> : null}
                       </span>
-                      <span className="whitespace-nowrap text-[15px] font-semibold tabular-nums" style={{ color: ledger.balance(a.id) < 0 ? '#FF453A' : 'var(--text-primary)' }}>{euroShort(ledger.balance(a.id))}</span>
+                      <span className="whitespace-nowrap text-[15px] font-semibold tabular-nums" style={{ color: ledger.balance(a.id) < 0 ? 'var(--danger-ink)' : 'var(--text-primary)' }}>{euroShort(ledger.balance(a.id))}</span>
                       {a.hidden && <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)' }}>Masqué</span>}
                       {a.isDefault && <span className="rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>Par défaut</span>}
                       <ChevronRight size={17} style={{ color: 'var(--text-secondary)' }} />

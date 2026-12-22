@@ -130,7 +130,7 @@ function CardEditor({ card, accent, onSave, onDelete }: { card: Card; accent: st
         className="w-full rounded-2xl py-3.5 text-[16px] font-bold text-[color:var(--on-accent)] disabled:opacity-40" style={{ backgroundColor: accent }}>Enregistrer</button>
       {onDelete && (
         <button type="button" onClick={onDelete} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-semibold"
-          style={{ backgroundColor: 'var(--bg-secondary)', color: '#FF453A' }}><Trash2 size={17} /> Supprimer la carte</button>
+          style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--danger-ink)' }}><Trash2 size={17} /> Supprimer la carte</button>
       )}
     </div>
   );

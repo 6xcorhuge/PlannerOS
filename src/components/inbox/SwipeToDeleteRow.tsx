@@ -2,6 +2,7 @@
 // Glisser loin (plus de la moitié de la ligne) supprime directement.
 // Le scroll vertical reste prioritaire (verrouillage de direction).
 // Option : glisser vers la droite déclenche une autre action (ex. mettre dans la file / retirer de la file).
+import { DUR } from '@/lib/motion';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useMotionValue, useTransform, animate, type PanInfo } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
@@ -56,7 +57,7 @@ export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, on
 
   const remove = () => {
     const width = rowRef.current?.offsetWidth ?? 360;
-    animate(x, -width - 40, { duration: 0.18, ease: 'easeIn' }).then(() => onDelete());
+    animate(x, -width - 40, { duration: DUR.fast, ease: 'easeIn' }).then(() => onDelete());
   };
 
   const handleDragEnd = (_: unknown, info: PanInfo) => {
@@ -65,7 +66,7 @@ export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, on
     if (right && offset > 0) {
       if (offset > rightAt()) {
         const width = rowRef.current?.offsetWidth ?? 360;
-        animate(x, width + 40, { duration: 0.18, ease: 'easeIn' }).then(() => { right.onAction(); x.set(0); });
+        animate(x, width + 40, { duration: DUR.fast, ease: 'easeIn' }).then(() => { right.onAction(); x.set(0); });
       } else animate(x, 0, SPRING);
       return;
     }
@@ -96,11 +97,11 @@ export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, on
       {/* Action révélée derrière la ligne */}
       <motion.div
         className="absolute inset-0 flex justify-end rounded-2xl"
-        style={{ opacity: actionOpacity, backgroundColor: '#FF3B30' }}
+        style={{ opacity: actionOpacity, backgroundColor: 'var(--danger-bg)' }}
       >
         <motion.button
           type="button"
-          style={{ width: actionWidth, backgroundColor: '#FF3B30' }}
+          style={{ width: actionWidth, backgroundColor: 'var(--danger-bg)' }}
           className="flex h-full items-center justify-end"
           onClick={(e) => { e.stopPropagation(); remove(); }}
           aria-label="Supprimer"

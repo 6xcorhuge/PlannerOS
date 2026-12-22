@@ -171,7 +171,7 @@ export function TemplateSheet({ template, onClose, onPlan }: {
             <button type="button" onClick={() => setConfirm(false)} className="rounded-xl px-3 py-2 text-sm font-semibold"
               style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>Annuler</button>
             <button type="button" onClick={() => { void updateSettings({ templates: templates.filter(x => x.id !== t.id) }); onClose(); }}
-              className="rounded-xl px-3 py-2 text-sm font-bold text-white" style={{ backgroundColor: '#E5484D' }}>Supprimer</button>
+              className="rounded-xl px-3 py-2 text-sm font-bold text-white" style={{ backgroundColor: 'var(--danger-bg)' }}>Supprimer</button>
           </div>
         ) : (
           <button type="button" onClick={() => setConfirm(true)} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"

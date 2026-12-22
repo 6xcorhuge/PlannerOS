@@ -49,7 +49,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
       ) : monthOver ? (
         <div className="py-12 text-center">
           <p className="text-[19px] font-bold" style={{ color: 'var(--text-primary)' }}>Budget quotidien indisponible</p>
-          <p className="mt-1 text-[15px]" style={{ color: '#FF453A' }}>Budget mensuel dépassé</p>
+          <p className="mt-1 text-[15px]" style={{ color: 'var(--danger-ink)' }}>Budget mensuel dépassé</p>
         </div>
       ) : (
         <ArcGauge ratio={res.dailyBudget > 0 ? res.spentToday / res.dailyBudget : res.spentToday > 0 ? 2 : 0}
@@ -114,7 +114,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
           </span>
           <span className="flex-shrink-0 text-right">
             <span className="block whitespace-nowrap text-[12px]" style={{ color: 'var(--text-secondary)' }}>Point bas {format(parseISO(mainProj.low.date), 'd MMM', { locale: fr })}</span>
-            <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>{euroShort(mainProj.low.amount)}</span>
+            <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: 'var(--danger-ink)' }}>{euroShort(mainProj.low.amount)}</span>
           </span>
         </button>
       )}
@@ -129,7 +129,7 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
             <span className="block text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>Avances à récupérer</span>
             {advancesTotal === 0 && <span className="block text-[12px]" style={{ color: 'var(--text-secondary)' }}>Tout est remboursé</span>}
           </span>
-          <span className="text-[16px] font-bold tabular-nums" style={{ color: advancesTotal > 0 ? '#FF9F0A' : 'var(--text-secondary)' }}>{euroShort(advancesTotal)}</span>
+          <span className="text-[16px] font-bold tabular-nums" style={{ color: advancesTotal > 0 ? 'var(--warning-ink)' : 'var(--text-secondary)' }}>{euroShort(advancesTotal)}</span>
         </button>
       )}
 
@@ -323,7 +323,7 @@ function CategoryBoard({ data, month, accent }: { data: Data; month: string; acc
 interface TileData { c: Category; spent: number; variable: number; fixed: number; offBudget: number; budget: number; strict: boolean; advance: number; fixedPlanned: number; target: number; active: boolean;
   /** Tuile spéciale (Avances) : ses deux lignes de texte */ special?: [string, string] }
 
-const ADV_CAT: Category = { id: '__advances', kind: 'expense', name: 'Avances', icon: 'HandCoins', color: '#FF9F0A', subcategories: [] };
+const ADV_CAT: Category = { id: '__advances', kind: 'expense', name: 'Avances', icon: 'HandCoins', color: 'var(--warning-ink)', subcategories: [] };
 
 function Tile({ t, editing, first, last, onMove, onClick, ...handlers }: {
   t: TileData; editing: boolean; first: boolean; last: boolean; onMove: (d: -1 | 1) => void; onClick: () => void;

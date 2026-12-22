@@ -22,6 +22,10 @@
   --text-primary: #FFFFFF;
   --text-secondary: #98989E;
   --nav-pill-bg: rgba(28, 28, 30, 0.88);
+  /* Couleurs de sens (audit : jetons partagés au lieu de codes en dur) ; « -ink » = lisible en texte */
+  --success: #30D158; --warning: #FF9F0A; --danger: #FF453A;
+  --success-ink: #30D158; --warning-ink: #FF9F0A; --danger-ink: #FF6961;
+  --danger-bg: #D70015;
   --font-app: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
 }
 
@@ -33,6 +37,7 @@ html[data-theme="light"] {
   --text-primary: #000000;
   --text-secondary: #636366;
   --nav-pill-bg: rgba(255, 255, 255, 0.88);
+  --success-ink: #248A3D; --warning-ink: #B25000; --danger-ink: #D70015;
 }
 
 html[data-font="opendyslexic"] {
@@ -143,3 +148,10 @@ select {
 /* Zone tactile d'au moins 44 × 44 px (audit ui-ux-pro-max) sans changer le dessin du bouton */
 .tap44 { position: relative; }
 .tap44::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+
+/* Focus clavier visible (iPad + clavier ; audit ui-ux-pro-max) — seulement au clavier, jamais au doigt.
+   Les champs texte gardent leur style (sinon un anneau apparaîtrait à chaque appui). */
+:is(button, a, [role="button"], [role="switch"], [role="tab"], [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-ink) !important;
+  outline-offset: 2px !important;
+}

@@ -398,7 +398,7 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
             ) : (
               <>
                 <div className="mt-3 flex items-center justify-between gap-2">
-                <p className="text-[44px] font-bold leading-none tabular-nums" style={{ color: mode === 'bloc' && blocLeft < 0 ? '#FF9F0A' : running ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                <p className="text-[44px] font-bold leading-none tabular-nums" style={{ color: mode === 'bloc' && blocLeft < 0 ? 'var(--warning-ink)' : running ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
                   {mode === 'bloc' ? `${blocLeft < 0 ? '+' : ''}${clock(Math.abs(blocLeft))}` : clock(mode === 'chrono' ? stepMs : phaseLeft)}
                 </p>
                 <button type="button" onClick={() => void restart()} aria-label="Relancer le chrono" title="Relancer le chrono"
@@ -541,7 +541,7 @@ function Row({ x, onDrop, showList, menuOpen, onMenu, onMove, onRemove }: {
               </button>
             ))}
             <button type="button" onClick={onRemove} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[12px] font-semibold"
-              style={{ backgroundColor: 'rgba(255,69,58,.15)', color: '#FF453A' }}>
+              style={{ backgroundColor: 'rgba(255,69,58,.15)', color: 'var(--danger-ink)' }}>
               <Trash2 size={15} /> Supprimer
             </button>
           </div>

@@ -148,19 +148,19 @@ export function MovementSheet() {
         <div key={t} className="space-y-5 px-5 pb-10 pt-2">
           {/* Montant */}
           <div className="flex items-baseline justify-center gap-1">
-            <span className="text-[34px] font-bold" style={{ color: t === 'income' ? '#30D158' : 'var(--text-primary)' }}>
+            <span className="text-[34px] font-bold" style={{ color: t === 'income' ? 'var(--success-ink)' : 'var(--text-primary)' }}>
               {t === 'income' ? '+' : t === 'expense' ? '−' : ''}
             </span>
             <input ref={t === type ? amountRef : undefined} value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d,.\s]/g, ''))}
               inputMode="decimal" placeholder="0,00" aria-label="Montant"
               className="bg-transparent text-center text-[44px] font-bold tabular-nums outline-none"
-              style={{ fontSize: 44, width: `${Math.max(4, amount.length) * 0.62 + 0.3}em`, maxWidth: '70vw', color: t === 'income' ? '#30D158' : 'var(--text-primary)' }} />
+              style={{ fontSize: 44, width: `${Math.max(4, amount.length) * 0.62 + 0.3}em`, maxWidth: '70vw', color: t === 'income' ? 'var(--success-ink)' : 'var(--text-primary)' }} />
             <span className="text-[28px] font-bold" style={{ color: 'var(--text-secondary)' }}>€</span>
           </div>
-          {badAmount && <p className="-mt-3 text-center text-[13px]" style={{ color: '#FF453A' }}>Montant invalide (ex. 1 234,56)</p>}
+          {badAmount && <p className="-mt-3 text-center text-[13px]" style={{ color: 'var(--danger-ink)' }}>Montant invalide (ex. 1 234,56)</p>}
           {!badAmount && value != null && amount.includes('.') && (
             /* Un point peut vouloir dire décimale ou milliers : on montre ce qui sera enregistré */
-            <p className="-mt-3 text-center text-[14px] font-semibold tabular-nums" style={{ color: '#FF9F0A' }}>= {euro(value)}{/^\d{1,3}\.\d{3}$/.test(amount.trim()) ? ' · pour des milliers, écris ' + amount.trim().replace('.', ' ') : ''}</p>
+            <p className="-mt-3 text-center text-[14px] font-semibold tabular-nums" style={{ color: 'var(--warning-ink)' }}>= {euro(value)}{/^\d{1,3}\.\d{3}$/.test(amount.trim()) ? ' · pour des milliers, écris ' + amount.trim().replace('.', ' ') : ''}</p>
           )}
 
           <input value={title} onChange={e => setTitle(e.target.value)}
@@ -245,7 +245,7 @@ export function MovementSheet() {
                   <>
                     <p className="pb-2 pt-3 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Vers</p>
                     <AccountPicker accounts={accounts.filter(a => a.id !== accountId)} value={toAccountId} onChange={setToAccountId} accent={accent} />
-                    {!toAccountId && <p className="pt-2 text-[13px]" style={{ color: '#FF9F0A' }}>Choisis le compte d'arrivée.</p>}
+                    {!toAccountId && <p className="pt-2 text-[13px]" style={{ color: 'var(--warning-ink)' }}>Choisis le compte d'arrivée.</p>}
                   </>
                 )}
               </div>
@@ -273,7 +273,7 @@ export function MovementSheet() {
           {editing && (
             <button type="button" onClick={() => { if (!confirmDel) { setConfirmDel(true); return; } deleteMovement(editing.id); const gone = editing; useUndo.getState().show(`Supprimé · ${gone.title || 'opération'} · ${euro(gone.amount)}`, () => saveMovement(gone)); close(); }}
               className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
-              style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : '#FF453A' }}>
+              style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : 'var(--danger-ink)' }}>
               <Trash2 size={18} /> {confirmDel ? 'Confirmer la suppression' : 'Supprimer'}
             </button>
           )}

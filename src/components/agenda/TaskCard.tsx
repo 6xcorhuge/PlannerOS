@@ -264,7 +264,7 @@ function TaskCardView({ task, date, density, onDetailOpen, isPast = false, doneE
               {task.fixedTime && <Lock size={11} style={{ color: 'var(--text-secondary)' }} aria-label="Horaire fixe" />}
               {isICS && <SourceBadge task={task} />}
               {trainToConfirm && (
-                <span className="rounded-full px-1.5 py-px text-[11px] font-bold" style={{ backgroundColor: '#FF9F0A26', color: '#FF9F0A' }}>TGV Max à confirmer</span>
+                <span className="rounded-full px-1.5 py-px text-[11px] font-bold" style={{ backgroundColor: '#FF9F0A26', color: 'var(--warning-ink)' }}>TGV Max à confirmer</span>
               )}
               {showDuration && (
                 <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>

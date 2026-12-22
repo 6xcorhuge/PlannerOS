@@ -41,7 +41,7 @@ export function MatchDialog({ question, onAnswer }: { question: MatchQuestion | 
             <button type="button" onClick={() => onAnswer(false)} className="rounded-2xl py-3.5 text-[15px] font-semibold"
               style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>Non</button>
             <button type="button" onClick={() => onAnswer(true)} className="rounded-2xl py-3.5 text-[15px] font-semibold"
-              style={{ backgroundColor: question.bonus ? '#FF9F0A' : accent, color: onColor(question.bonus ? '#FF9F0A' : accent) }}>{question.bonus ? 'Oui, pièce joker' : 'Oui'}</button>
+              style={{ backgroundColor: question.bonus ? '#FF9F0A' : accent, color: onColor(question.bonus ? 'var(--warning-ink)' : accent) }}>{question.bonus ? 'Oui, pièce joker' : 'Oui'}</button>
           </div>
         </div>
       )}

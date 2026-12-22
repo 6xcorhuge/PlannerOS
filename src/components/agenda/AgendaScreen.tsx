@@ -1,4 +1,5 @@
 // Écran principal Agenda – timeline heure par heure avec Drag & Drop et sélecteur mensuel
+import { EASE_OUT_CSS } from '@/lib/motion';
 import { onColor } from '@/lib/contrast';
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
 import { useDaySwipe } from '@/hooks/useDaySwipe';
@@ -244,7 +245,7 @@ export function AgendaScreen() {
   const freezeFor = (ms = 650) => { setFreeze(true); if (freezeT.current) window.clearTimeout(freezeT.current); freezeT.current = window.setTimeout(() => setFreeze(false), ms); };
   // (iPad seulement : sur iPhone la feuille ne change pas de taille, rien à geler — et ça éviterait un rendu de toutes les cartes)
   const toggleCal = (v: boolean) => { if (rail) freezeFor(); if (v) setCalMounted(true); setCal(v); };
-  const EASE = 'cubic-bezier(.22,.9,.24,1)';
+  const EASE = EASE_OUT_CSS;
   // Position de la feuille (et fondu du calendrier) écrite directement dans le DOM
   const place = (y: number, animate: boolean) => {
     const sh = sheetRef.current, cb = calBoxRef.current;

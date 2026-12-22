@@ -86,7 +86,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
           <section key={kind} className="@container">
             <button type="button" onClick={() => fold(kind)} className="mb-2 flex w-full items-center justify-between px-1">
               <span className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>{KIND_GROUP[kind]}</span>
-              <span className="flex items-center gap-1.5 text-[16px] font-semibold tabular-nums" style={{ color: sum < 0 ? '#FF453A' : 'var(--text-secondary)' }}>
+              <span className="flex items-center gap-1.5 text-[16px] font-semibold tabular-nums" style={{ color: sum < 0 ? 'var(--danger-ink)' : 'var(--text-secondary)' }}>
                 {money(sum)}<ChevronDown size={17} style={{ transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .2s' }} />
               </span>
             </button>
@@ -101,14 +101,14 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
                       <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }} className="block w-full text-left">
                         <AccountLogo account={a} size={38} />
                         <span className="mt-2 block truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{a.name}</span>
-                        <span className="block truncate whitespace-nowrap text-[22px] font-bold tabular-nums" style={{ color: b < 0 ? '#FF453A' : 'var(--text-primary)' }}>{money(b)}</span>
+                        <span className="block truncate whitespace-nowrap text-[22px] font-bold tabular-nums" style={{ color: b < 0 ? 'var(--danger-ink)' : 'var(--text-primary)' }}>{money(b)}</span>
                       </button>
                       {up && (
                         <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }}
                           className="mt-2 block w-full rounded-xl px-2.5 py-1.5 text-left"
                           style={{ backgroundColor: up.danger ? '#FF453A26' : `${accent}1F` }}>
-                          <span className="block whitespace-nowrap text-[12px] font-semibold" style={{ color: up.danger ? '#FF453A' : accent }}>{up.danger ? 'Point bas ' : ''}{format(parseISO(up.date), 'd MMM', { locale: fr })}</span>
-                          <span className="block truncate whitespace-nowrap text-[15px] font-bold tabular-nums" style={{ color: up.danger ? '#FF453A' : 'var(--text-primary)' }}>{hide ? '••' : euroShort(up.amount)}</span>
+                          <span className="block whitespace-nowrap text-[12px] font-semibold" style={{ color: up.danger ? 'var(--danger-ink)' : accent }}>{up.danger ? 'Point bas ' : ''}{format(parseISO(up.date), 'd MMM', { locale: fr })}</span>
+                          <span className="block truncate whitespace-nowrap text-[15px] font-bold tabular-nums" style={{ color: up.danger ? 'var(--danger-ink)' : 'var(--text-primary)' }}>{hide ? '••' : euroShort(up.amount)}</span>
                         </button>
                       )}
                     </div>

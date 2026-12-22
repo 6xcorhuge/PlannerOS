@@ -191,7 +191,7 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
             <div className="sticky top-0 z-10 -mx-5 px-5 pb-2 pt-1" style={{ backgroundColor: 'var(--bg-card)' }}>
               <div className="flex items-baseline justify-between rounded-2xl px-4 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                 <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>Reste pour l'épargne{startDay > 1 ? ` (du ${startDay} au ${dim})` : ''}</span>
-                <span className="text-[19px] font-bold tabular-nums" style={{ color: savings < 0 ? '#FF453A' : '#30D158' }}>{euro(savings)}</span>
+                <span className="text-[19px] font-bold tabular-nums" style={{ color: savings < 0 ? 'var(--danger-ink)' : 'var(--success-ink)' }}>{euro(savings)}</span>
               </div>
               <button type="button" onClick={() => { vibrateLight(); set({ budgets: Object.fromEntries(expenseCats.map(c => [c.id, d.budgets[c.id] || txt(Math.round((avg3[c.id] ?? 0) / 10) * 10)])) }); }}
                 className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>
@@ -211,7 +211,7 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
                     </p>
                   </div>
                   <button type="button" onClick={() => set({ strict: strict ? d.strict.filter(x => x !== c.id) : [...d.strict, c.id] })}
-                    aria-label={strict ? 'Plafond strict' : 'Pas de plafond strict'} className="p-1.5" style={{ color: strict ? '#FF9F0A' : 'var(--text-secondary)', opacity: strict ? 1 : 0.5 }}>
+                    aria-label={strict ? 'Plafond strict' : 'Pas de plafond strict'} className="p-1.5" style={{ color: strict ? 'var(--warning-ink)' : 'var(--text-secondary)', opacity: strict ? 1 : 0.5 }}>
                     {strict ? <Lock size={17} /> : <LockOpen size={17} />}
                   </button>
                   <input value={d.budgets[c.id] ?? ''} onChange={e => set({ budgets: { ...d.budgets, [c.id]: e.target.value.replace(/[^\d,.]/g, '') } })}
@@ -246,7 +246,7 @@ export function PlanWizard({ month, open, onClose, initialStep = 0 }: { month: s
               <Recap label="− Budget variable" value={-variableTotal} />
               <Recap label="= Épargne prévue" value={savings} bold color={savings < 0 ? '#FF453A' : '#30D158'} />
             </div>
-            {savings < 0 && <p className="text-sm" style={{ color: '#FF453A' }}>Tes dépenses prévues dépassent tes recettes de {euro(-savings)}. Baisse un budget ou valide quand même.</p>}
+            {savings < 0 && <p className="text-sm" style={{ color: 'var(--danger-ink)' }}>Tes dépenses prévues dépassent tes recettes de {euro(-savings)}. Baisse un budget ou valide quand même.</p>}
           </div>
         )}
       </div>
@@ -313,11 +313,11 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
             </div>
             <div className="mt-2 flex items-center justify-between gap-2 pl-[46px]">
               <button type="button" onClick={() => setOpenPicker(openPicker?.id === l.id && openPicker.what === 'day' ? null : { id: l.id, what: 'day' })}
-                className="flex-shrink-0 whitespace-nowrap text-[13px] font-semibold" style={{ color: l.day || !l.on ? 'var(--accent-ink)' : '#FF453A' }}>{l.day ? `${dayLabel} le ${l.day}` : `${dayLabel} le … (choisis le jour)`}</button>
+                className="flex-shrink-0 whitespace-nowrap text-[13px] font-semibold" style={{ color: l.day || !l.on ? 'var(--accent-ink)' : 'var(--danger-ink)' }}>{l.day ? `${dayLabel} le ${l.day}` : `${dayLabel} le … (choisis le jour)`}</button>
               {last && c && last[c.id] != null && <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Mois dernier {euro(last[c.id])}</span>}
               {annual && (
                 <select value={l.month ?? 0} onChange={e => upd(l.id, { month: Number(e.target.value) || undefined })} aria-label="Fréquence"
-                  className="min-w-0 max-w-[60%] truncate rounded-lg bg-transparent px-1 py-0.5 text-right font-medium outline-none" style={{ color: l.month ? '#FF9F0A' : 'var(--text-secondary)', fontSize: 12 }}>
+                  className="min-w-0 max-w-[60%] truncate rounded-lg bg-transparent px-1 py-0.5 text-right font-medium outline-none" style={{ color: l.month ? 'var(--warning-ink)' : 'var(--text-secondary)', fontSize: 12 }}>
                   <option value={0}>chaque mois</option>
                   {MONTHS.map((m, i) => <option key={m} value={i + 1}>chaque année en {m}</option>)}
                 </select>
@@ -337,7 +337,7 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
               <label className="mt-1.5 flex items-center gap-1.5 pl-[46px] text-[13px]" style={{ color: 'var(--text-secondary)' }}>
                 <span className="whitespace-nowrap">Sous-catégorie</span>
                 <select value={l.subcategory ?? ''} onChange={e => upd(l.id, { subcategory: e.target.value || undefined })} aria-label="Sous-catégorie"
-                  className="min-w-0 flex-1 truncate bg-transparent font-semibold outline-none" style={{ color: l.subcategory ? 'var(--text-primary)' : '#FF9F0A', fontSize: 13 }}>
+                  className="min-w-0 flex-1 truncate bg-transparent font-semibold outline-none" style={{ color: l.subcategory ? 'var(--text-primary)' : 'var(--warning-ink)', fontSize: 13 }}>
                   <option value="">à choisir</option>
                   {c.subcategories.map(x => <option key={x} value={x}>{x}</option>)}
                 </select>
@@ -346,7 +346,7 @@ function Lines({ lines, onChange, categories, last, accent, addLabel, dayLabel, 
             <label className="mt-1.5 flex items-center gap-1.5 pl-[46px] text-[13px]" style={{ color: 'var(--text-secondary)' }}>
               <span className="whitespace-nowrap">Jusqu'à</span>
               <select value={l.until ?? ''} onChange={e => upd(l.id, { until: e.target.value || undefined })} aria-label="Date de fin"
-                className="min-w-0 flex-1 truncate bg-transparent font-semibold outline-none" style={{ color: l.until ? '#FF9F0A' : 'var(--text-primary)', fontSize: 13 }}>
+                className="min-w-0 flex-1 truncate bg-transparent font-semibold outline-none" style={{ color: l.until ? 'var(--warning-ink)' : 'var(--text-primary)', fontSize: 13 }}>
                 <option value="">sans date de fin</option>
                 {Array.from({ length: 24 }, (_, i) => format(addMonths(parseISO(`${month}-01`), i), 'yyyy-MM')).map(m => (
                   <option key={m} value={m}>{format(parseISO(`${m}-01`), 'MMMM yyyy', { locale: fr })}{m === month ? ' (ce mois-ci)' : ''}</option>

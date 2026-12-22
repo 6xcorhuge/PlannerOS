@@ -132,7 +132,7 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
                 <button type="button" onClick={() => setConfirm(null)} className="rounded-xl px-3 py-2 text-sm font-semibold"
                   style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>Annuler</button>
                 <button type="button" onClick={() => void remove(c.id)} aria-label={`Confirmer la suppression de ${c.name}`}
-                  className="rounded-xl px-3 py-2 text-sm font-bold text-white" style={{ backgroundColor: '#E5484D' }}>Supprimer</button>
+                  className="rounded-xl px-3 py-2 text-sm font-bold text-white" style={{ backgroundColor: 'var(--danger-bg)' }}>Supprimer</button>
               </div>
             )}
             {editing === c.id && manage && <CategoryEditor cat={c} onDone={patch => save(c.id, patch)} />}

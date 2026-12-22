@@ -57,11 +57,11 @@ export function TransactionsView({ data, month, accent }: { data: Data; month: s
             <div className={`grid grid-cols-3 text-center ${calOpen ? 'mt-3 border-t pt-3' : ''}`} style={{ borderColor: 'var(--border-subtle)' }}>
               <button type="button" onClick={() => setFlow(f => (f === 'income' ? null : 'income'))} className="rounded-xl py-1" style={{ backgroundColor: flow === 'income' ? '#30D1581F' : 'transparent' }}>
                 <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Entrées</span>
-                <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#30D158' }}>{euroShort(inn)}</span>
+                <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: 'var(--success-ink)' }}>{euroShort(inn)}</span>
               </button>
               <button type="button" onClick={() => setFlow(f => (f === 'expense' ? null : 'expense'))} className="rounded-xl py-1" style={{ backgroundColor: flow === 'expense' ? '#FF453A1F' : 'transparent' }}>
                 <span className="block whitespace-nowrap text-[13px]" style={{ color: 'var(--text-secondary)' }}>Toutes les sorties</span>
-                <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: '#FF453A' }}>{euroShort(out)}</span>
+                <span className="block whitespace-nowrap text-[16px] font-bold tabular-nums" style={{ color: 'var(--danger-ink)' }}>{euroShort(out)}</span>
                 {advances > 0 && <span className="block whitespace-nowrap text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>dont avances {euroShort(advances)}</span>}
               </button>
               <div className="py-1">
@@ -112,8 +112,8 @@ function MonthCalendar({ month, list, focus, onPick }: { month: string; list: Mo
             <button key={d} type="button" onClick={() => s && onPick(d)} className="flex h-[52px] flex-col items-center rounded-lg pt-1"
               style={{ backgroundColor: focus === d ? 'var(--bg-secondary)' : 'transparent', outline: d === today ? '1.5px solid var(--text-secondary)' : 'none' }}>
               <span className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>{i + 1}</span>
-              {s && s.i > 0 && <span className="text-[11px] font-semibold leading-tight" style={{ color: '#30D158' }}>{short(s.i)}</span>}
-              {s && s.o > 0 && <span className="text-[11px] font-semibold leading-tight" style={{ color: '#FF453A' }}>{short(s.o)}</span>}
+              {s && s.i > 0 && <span className="text-[11px] font-semibold leading-tight" style={{ color: 'var(--success-ink)' }}>{short(s.i)}</span>}
+              {s && s.o > 0 && <span className="text-[11px] font-semibold leading-tight" style={{ color: 'var(--danger-ink)' }}>{short(s.o)}</span>}
             </button>
           );
         })}
@@ -166,7 +166,7 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
     return [
       { id: 'variable', label: 'Variables', value: sum(m => !m.fixed && !m.offBudget), color: '#0A84FF' },
       { id: 'fixed', label: 'Fixes passées', value: sum(m => !!m.fixed), color: '#8E8E93' },
-      { id: 'off', label: 'Hors budget', value: sum(m => !m.fixed && !!m.offBudget), color: '#FF9F0A' },
+      { id: 'off', label: 'Hors budget', value: sum(m => !m.fixed && !!m.offBudget), color: 'var(--warning-ink)' },
     ].filter(x => x.value > 0);
   }, [list, today]);
 
@@ -203,7 +203,7 @@ function Stats({ data, month, accent }: { data: Data; month: string; accent: str
           <h3 className="text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Catégories</h3>
           <Seg value={unit} options={[['pct', '%'], ['eur', '€']]} onChange={setUnit} />
         </div>
-        <Donut mode={unit} slices={byCat.map(([id, e]) => ({ id, value: e.v, color: id === ADV ? '#FF9F0A' : catOf(id)?.color ?? '#8E8E93', label: id === ADV ? 'Avances' : catOf(id)?.name ?? 'Autre' }))} onPick={open} />
+        <Donut mode={unit} slices={byCat.map(([id, e]) => ({ id, value: e.v, color: id === ADV ? 'var(--warning-ink)' : catOf(id)?.color ?? '#8E8E93', label: id === ADV ? 'Avances' : catOf(id)?.name ?? 'Autre' }))} onPick={open} />
       </div>
 
       {/* Fixes / variables : la part du mois déjà engagée d'office */}

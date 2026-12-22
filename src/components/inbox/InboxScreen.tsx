@@ -5,6 +5,7 @@
 // - Pastilles de catégorie pour filtrer ; « Faites cette semaine » replié en bas.
 // iPad en paysage : la file est toujours visible dans le volet de droite.
 // Les modèles sont dans le bouton + (rangée « Modèles ») et se gèrent dans Paramètres › Modèles de tâches.
+import { DUR } from '@/lib/motion';
 import { onColor } from '@/lib/contrast';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -183,7 +184,7 @@ export function InboxScreen() {
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                    transition={{ duration: 0.2 }}
+                    transition={{ duration: DUR.fast }}
                   >
                     <SwipeToDeleteRow
                       id={task.id}
@@ -433,7 +434,7 @@ export function InboxScreen() {
                 void removeTasks(ids);
               }}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-40"
-              style={{ backgroundColor: '#FF3B30' }}
+              style={{ backgroundColor: 'var(--danger-bg)' }}
             >
               <Trash2 size={15} />
               Supprimer{selected.size > 0 ? ` (${selected.size})` : ''}
@@ -506,7 +507,7 @@ function ListCard({ task, today, accent, onOpen, onPlay, onSchedule, onComplete 
             <DynamicIcon name={task.icon} size={15} color={task.color} />
             <span className="truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{task.title}</span>
           </span>
-          <span className="block truncate text-xs" style={{ color: late ? '#FF9F0A' : 'var(--text-secondary)' }}>
+          <span className="block truncate text-xs" style={{ color: late ? 'var(--warning-ink)' : 'var(--text-secondary)' }}>
             {p.done}/{p.total} étapes{p.timeMs > 0 ? ` · ${fmtMs(p.timeMs)} passées` : ''}{late ? ' · reprise d\'un jour passé' : ''}
           </span>
         </span>

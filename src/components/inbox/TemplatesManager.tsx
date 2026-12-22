@@ -96,7 +96,7 @@ export function TemplatesManager() {
                               <button type="button" onClick={() => setTplConfirm(null)} className="rounded-xl px-2.5 py-2 text-xs font-semibold"
                                 style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>Annuler</button>
                               <button type="button" onClick={() => deleteTemplate(tpl)} aria-label={`Confirmer la suppression du modèle ${tpl.title}`}
-                                className="rounded-xl px-2.5 py-2 text-xs font-bold text-white" style={{ backgroundColor: '#E5484D' }}>Supprimer</button>
+                                className="rounded-xl px-2.5 py-2 text-xs font-bold text-white" style={{ backgroundColor: 'var(--danger-bg)' }}>Supprimer</button>
                             </div>
                           ) : (
                             <div className="flex flex-shrink-0 gap-1.5">

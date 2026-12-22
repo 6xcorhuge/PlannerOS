@@ -59,7 +59,7 @@ export function ImportedEventPanel({ task, date, onClose }: { task: TaskItem; da
 
       {isTrain && (
         <div className="rounded-2xl p-3.5" style={{ backgroundColor: task.trainConfirmed ? '#30D1581A' : '#FF9F0A1A' }}>
-          <p className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: task.trainConfirmed ? '#30D158' : '#FF9F0A' }}>
+          <p className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: task.trainConfirmed ? 'var(--success-ink)' : 'var(--warning-ink)' }}>
             <TrainFront size={16} />
             {task.trainConfirmed ? 'TGV Max confirmé' : open ? 'Confirme ton TGV Max' : 'Rappel TGV Max prévu'}
           </p>
