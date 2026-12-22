@@ -107,57 +107,6 @@ export const db = new RoutineDB();
 // Initialise les données de démo au tout premier lancement uniquement.
 // Les paramètres sont créés au premier lancement : s'ils existent, l'utilisateur
 // a déjà utilisé l'app, et une base vide signifie qu'il a tout supprimé.
-export async function initDemoData(force = false): Promise<void> {
-  if (!force) {
-    const [taskCount, settingsCount] = await Promise.all([db.tasks.count(), db.settings.count()]);
-    if (taskCount > 0 || settingsCount > 0) return;
-  }
-
-  const today = toLocalDateStr();
-
-  const demoTasks: TaskItem[] = [
-    {
-      id: 'demo-wake-up',
-      title: 'Heure de se lever',
-      notes: 'Commencer la journée en douceur avec un grand verre d\'eau.',
-      date: today,
-      startTime: '08:00',
-      durationMinutes: 15,
-      isAllDay: false,
-      completed: false,
-      completedDates: [],
-      color: '#F27979',
-      icon: 'AlarmClock',
-      recurrence: 'daily',
-      alerts: [0],
-      energyLevel: 1,
-      subtasks: [],
-      source: 'user',
-      createdAt: Date.now(),
-    },
-    {
-      id: 'demo-relax',
-      title: 'Détente',
-      notes: 'Couper les écrans et préparer le sommeil.',
-      date: today,
-      startTime: '22:00',
-      durationMinutes: 60,
-      isAllDay: false,
-      completed: false,
-      completedDates: [],
-      color: '#60A5FA',
-      icon: 'Moon',
-      recurrence: 'daily',
-      alerts: [],
-      energyLevel: -1,
-      subtasks: [],
-      source: 'user',
-      createdAt: Date.now(),
-    },
-  ];
-
-  await db.tasks.bulkAdd(demoTasks);
-}
 
 // Récupère ou crée les paramètres par défaut (fusionne avec les nouveaux champs)
 export async function getSettings(): Promise<AppSettings> {

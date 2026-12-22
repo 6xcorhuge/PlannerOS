@@ -1,4 +1,5 @@
 // Bandeau 7 jours avec swipe horizontal et indicateurs colorés des tâches
+import { dotColors } from '@/lib/anchors';
 import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Puzzle } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -93,7 +94,7 @@ export function WeekStrip({ sport }: { sport?: SportStripProps } = {}) {
           const isSelected = !sport && dateStr === selectedDate;
           const isTodayDay = isToday(day);
           const dayTasks = sport ? [] : getTasksForDate(tasks, dateStr).filter(t => passesFilter(t, settings.agendaFilter));
-          const taskColors = [...new Set(dayTasks.slice(0, 3).map(t => t.color))];
+          const taskColors = dotColors(dayTasks, settings.dotsRoutines);
           const state = sport?.states[dateStr] ?? 'none';
           const accent = settings.accentColor;
           const circle = !sport

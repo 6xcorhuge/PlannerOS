@@ -1,4 +1,5 @@
 // Modale de création/édition de tâches (bottom sheet 2 étapes, fidèle aux captures Structured)
+import { isReservedColor } from '@/lib/anchors';
 import { EnergyIcon } from '@/components/common/EnergyIcon';
 import { onColor, ink } from '@/lib/contrast';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
@@ -92,6 +93,7 @@ export function TaskModal() {
       updateSettings: state.updateSettings,
     }))
   );
+  const isAnchor = useAppStore(s => !!(s.taskDraft?.id && s.tasks.find(t => t.id === s.taskDraft!.id)?.anchor));
 
   const { vibrateMedium } = useHaptics();
   const dragControls = useDragControls();
@@ -480,13 +482,13 @@ export function TaskModal() {
                       }}
                     />
 
-                    {/* Couleurs rapides */}
-                    <div>
+                    {/* Couleurs rapides (le lever et le coucher gardent leur couleur réservée) */}
+                    {!isAnchor && <div>
                       <h4 className="text-xs font-semibold uppercase mb-2.5" style={{ color: 'var(--text-secondary)' }}>
                         Couleur
                       </h4>
                       <div className="flex gap-2.5 flex-wrap">
-                        {[...new Set([...COLOR_PALETTE, ...(settings.customPalette ?? [])])].map(color => (
+                        {[...new Set([...COLOR_PALETTE, ...(settings.customPalette ?? [])])].filter(c => !isReservedColor(c)).map(color => (
                           <motion.button
                             key={color}
                             type="button"
@@ -505,7 +507,7 @@ export function TaskModal() {
                           />
                         ))}
                       </div>
-                    </div>
+                    </div>}
 
                     {/* Suggestions : tâches en attente dans la Boîte de réception */}
                     {settings.smartSuggestionsEnabled && !taskDraft.title && !taskDraft.id && taskDraft.date && (

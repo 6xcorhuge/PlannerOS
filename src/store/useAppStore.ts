@@ -5,7 +5,8 @@ import { create } from 'zustand';
 import { useQueueStore } from './useQueueStore';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { TaskItem, AppSettings, TabId, TaskDraft } from '@/types';
-import { db, initDemoData, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
+import { ensureAnchors, ANCHOR_COLORS } from '@/lib/anchors';
+import { db, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
 import { generateId, toLocalDateStr, isSubtaskDone } from '@/lib/dateUtils';
 import { isQueued } from '@/lib/queue';
 import { guessIcon, guessColor } from '@/lib/nlp';
@@ -451,6 +452,10 @@ export const useAppStore = create<AppState>()(
         if (guessed !== '#3B82F6') color = guessed;
       }
 
+      // Réveil / coucher : leur couleur leur est réservée
+      const anchor = taskDraft.id ? get().tasks.find(t => t.id === taskDraft.id)?.anchor : undefined;
+      if (anchor) color = ANCHOR_COLORS[anchor];
+
       if (taskDraft.id) {
         await get().updateTask(taskDraft.id, {
           title: taskDraft.title,
@@ -593,14 +598,14 @@ export const useAppStore = create<AppState>()(
         // ignore
       }
       await saveSettings(DEFAULT_SETTINGS);
-      await initDemoData(true);
+      await ensureAnchors();
       const tasks = await db.tasks.toArray();
       set({ tasks, settings: DEFAULT_SETTINGS, selectedDate: toLocalDateStr() });
       document.documentElement.style.setProperty('--accent-color', DEFAULT_SETTINGS.accentColor);
     },
 
     initialize: async () => {
-      await initDemoData();
+      await ensureAnchors().catch(() => { /* base indisponible : on continue */ });
       // Sessions Focus restées ouvertes (app fermée ou rechargée) : on les clôt
       await recoverFocusLogs().catch(() => { /* journal indisponible : on continue */ });
       await get().loadTasks();

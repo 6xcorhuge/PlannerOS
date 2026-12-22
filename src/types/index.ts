@@ -95,6 +95,8 @@ export interface TaskItem {
   templateId?: string;
   /** Horaire fixe : ne se décale jamais quand une autre tâche déborde */
   fixedTime?: boolean;
+  /** Heure de se lever / de se coucher, gérées par l'app (couleur réservée, jamais dans les points) */
+  anchor?: 'wake' | 'sleep';
   createdAt: number; // timestamp ms
 }
 
@@ -148,6 +150,8 @@ export interface AppSettings {
   categories: TaskCategory[];
   /** Filtre de l'agenda : ids de catégories affichées ('none' = sans catégorie) ; vide = tout */
   agendaFilter: string[];
+  /** Points du calendrier : compter aussi les tâches de tous les jours (désactivé par défaut) */
+  dotsRoutines?: boolean;
   /** Modèles de tâches */
   templates: TaskTemplate[];
   /** Fonctionnalités 2.0 (IA, analyses) : désactivées par défaut, à activer dans les Réglages */

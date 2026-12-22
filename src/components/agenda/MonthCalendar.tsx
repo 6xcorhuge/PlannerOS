@@ -2,6 +2,7 @@
 // avec des points de couleur pour les jours qui ont des tâches. Un appui choisit le jour.
 // Quand le jour change ailleurs (« Revenir à aujourd'hui », sélecteur de date, bandeau), le calendrier s'y rend.
 // iPhone : révélé sous la feuille des tâches baissée ; iPad : à gauche des tâches.
+import { dotColors } from '@/lib/anchors';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, startOfMonth, startOfWeek, subMonths } from 'date-fns';
 import { fr } from 'date-fns/locale';
@@ -92,7 +93,7 @@ export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '
         {heads.map((h, i) => <span key={i}>{h}</span>)}
       </div>
       {months.map(m => (
-        <Month key={key(m)} month={m} weekStartsOn={weekStartsOn} tasks={tasks} filter={filter}
+        <Month key={key(m)} month={m} weekStartsOn={weekStartsOn} tasks={tasks} filter={filter} routines={settings.dotsRoutines}
           selectedDate={selectedDate.slice(0, 7) === key(m) ? selectedDate : ''} today={today.slice(0, 7) === key(m) ? today : ''} accent={accent} onPick={pick} />
       ))}
     </div>
@@ -100,8 +101,8 @@ export const MonthCalendar = memo(function MonthCalendar({ onPick, className = '
 });
 
 /** Un mois, mémorisé : ses points ne sont calculés qu'une fois (les mois ajoutés ne recalculent pas les autres) */
-const Month = memo(function Month({ month, weekStartsOn, tasks, filter, selectedDate, today, accent, onPick }: {
-  month: Date; weekStartsOn: 0 | 1; tasks: TaskItem[]; filter: string[] | undefined;
+const Month = memo(function Month({ month, weekStartsOn, tasks, filter, routines, selectedDate, today, accent, onPick }: {
+  month: Date; weekStartsOn: 0 | 1; tasks: TaskItem[]; filter: string[] | undefined; routines?: boolean;
   /** Jour choisi / aujourd'hui, seulement s'ils sont dans ce mois (sinon '') : les autres mois ne se redessinent pas */
   selectedDate: string; today: string; accent: string; onPick: (d: string) => void;
 }) {
@@ -112,10 +113,10 @@ const Month = memo(function Month({ month, weekStartsOn, tasks, filter, selected
     for (const d of days) {
       if (!isSameMonth(d, month)) continue;
       const ds = toLocalDateStr(d);
-      out.set(ds, [...new Set(getTasksForDate(tasks, ds).filter(t => passesFilter(t, filter)).map(t => t.color))].slice(0, 3));
+      out.set(ds, dotColors(getTasksForDate(tasks, ds).filter(t => passesFilter(t, filter)), routines));
     }
     return out;
-  }, [days, month, tasks, filter]);
+  }, [days, month, tasks, filter, routines]);
   return (
     <section data-month={key(month)} className="scroll-mt-8 pb-3">
       <h3 className="px-1 pb-1 pt-2 text-[17px] font-bold first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>

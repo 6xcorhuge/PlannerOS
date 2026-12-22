@@ -1,3 +1,4 @@
+import { ensureAnchors } from '@/lib/anchors';
 // Synchro des tâches entre appareils via un code secret partagé (/api/sync).
 // Chaque tâche porte updatedAt ; les suppressions laissent une trace (table
 // deletions). Le serveur garde la version la plus récente de chaque tâche.
@@ -146,6 +147,9 @@ async function runSync(code: string): Promise<SyncResult> {
       }
     }
   });
+
+  // Anciennes tâches d'exemple reçues d'un autre appareil : remplacées par le réveil / coucher
+  if (await ensureAnchors().catch(() => false)) received++;
 
   saveState({ lastMark: mark, lastServerTime: serverTime, lastSyncedAt: Date.now() });
   return { sent: changes.length, received, total };

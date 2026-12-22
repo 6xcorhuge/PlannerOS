@@ -30,6 +30,7 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
     return () => window.clearTimeout(id);
   }, [undo]);
   const filter = settings.agendaFilter ?? [];
+  const dotsRoutines = settings.dotsRoutines;
   const categories = settings.categories ?? [];
   const accent = settings.accentColor;
 
@@ -147,6 +148,17 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
             </button>
           </div>
         )}
+        {/* Points sous les jours (bandeau des semaines et vue calendrier) : la liste des tâches ne change pas */}
+        <button type="button" role="switch" aria-checked={!!dotsRoutines} onClick={() => void updateSettings({ dotsRoutines: !dotsRoutines })}
+          className="mt-3 flex min-h-[50px] w-full items-center gap-3 rounded-2xl px-3 py-3 text-left" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>Routines dans les points</span>
+            <span className="block text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>Montrer aussi les tâches de tous les jours sous les dates (jamais le lever ni le coucher).</span>
+          </span>
+          <span className="relative h-[31px] w-[51px] flex-shrink-0 rounded-full transition-colors" style={{ backgroundColor: dotsRoutines ? '#34C759' : 'var(--border-subtle)' }}>
+            <span className="absolute top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-[left]" style={{ left: dotsRoutines ? 22 : 2 }} />
+          </span>
+        </button>
         <p className="px-1 pt-2 text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
           Rien de coché : toutes les tâches s'affichent. Une catégorie se crée depuis une tâche (Catégorie › Nouvelle), « Modifier » permet de changer une catégorie (nom, couleur, icône) ou de la supprimer.
         </p>
