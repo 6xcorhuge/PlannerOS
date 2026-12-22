@@ -4,7 +4,7 @@ import { onColor } from '@/lib/contrast';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, Check, ChevronDown, ChevronRight, Flame, Pencil, Puzzle, RefreshCw, X } from 'lucide-react';
-import { addWeeks, differenceInCalendarWeeks, format, parseISO } from 'date-fns';
+import { addDays, addWeeks, differenceInCalendarWeeks, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -261,7 +261,12 @@ export function SportScreen() {
   const ctx: GlanceCtx = { plan, week: weekWorkouts, all: workouts, sessionsDone, plannedCount, unitsAll: units, today, dates, health, regularity };
 
   const weekLabel = weekOffset === 0 ? 'Cette semaine' : weekOffset === -1 ? 'La semaine dernière'
-    : weekOffset === 1 ? 'La semaine prochaine' : `Semaine du ${format(weekStart, 'd MMM', { locale: fr })}`;
+    : weekOffset === 1 ? 'La semaine prochaine' : weekOffset < 0 ? `Il y a ${-weekOffset} semaines` : `Dans ${weekOffset} semaines`;
+  // Titre comme l'Agenda (date) et le Budget (mois) : les jours de la semaine affichée
+  const weekEnd = addDays(weekStart, 6);
+  const weekTitle = weekStart.getMonth() === weekEnd.getMonth()
+    ? `${format(weekStart, 'd')} – ${format(weekEnd, 'd MMMM', { locale: fr })}`
+    : `${format(weekStart, 'd MMM', { locale: fr }).replace('.', '')} – ${format(weekEnd, 'd MMM', { locale: fr }).replace('.', '')}`;
 
   const answer = (yes: boolean) => {
     if (!question) return;
@@ -351,7 +356,7 @@ export function SportScreen() {
   const header = (
     <div className="flex min-w-0 flex-col items-start justify-center min-h-[44px]">
       {connected && <span className="text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>{weekLabel}</span>}
-      <span className="text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>Sport</span>
+      <span className="whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>{connected ? weekTitle : 'Sport'}</span>
     </div>
   );
 

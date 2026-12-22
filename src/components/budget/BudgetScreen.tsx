@@ -1,7 +1,7 @@
 // Onglet Budget : 3 vues qu'on fait glisser (Budget · Comptes · Transactions), le mois avec ‹ ›.
 // Tout le détail s'ouvre au toucher (feuilles « poupées russes », voir BudgetSheets).
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, ListOrdered, Wallet } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CircleDollarSign, ListOrdered, Wallet } from 'lucide-react';
 import { addMonths, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
@@ -53,9 +53,7 @@ export function BudgetScreen() {
   }, [month, thisMonth, data.plan]);
 
   const go = (i: number) => { vibrateLight(); setView(i); try { localStorage.setItem(VIEW_KEY, String(i)); } catch { /* */ } };
-  const shift = (n: number) => { vibrateLight(); setMonth(m => format(addMonths(parseISO(`${m}-01`), n), 'yyyy-MM')); };
   const maxMonth = format(addMonths(new Date(), 1), 'yyyy-MM');
-  const canNext = month < maxMonth;
   const [picker, setPicker] = useState(false);
   const [pickYear, setPickYear] = useState(() => Number(thisMonth.slice(0, 4)));
 
@@ -63,28 +61,28 @@ export function BudgetScreen() {
     <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
       <div className="flex-shrink-0 px-4 pt-safe pb-2">
         <div className="flex items-center justify-between gap-2">
-          {/* Même forme que l'Agenda : petite ligne en couleur d'accent, mois en gros ; toucher le mois = choisir un mois */}
-          <div className="flex min-w-0 items-center">
-            <button type="button" onClick={() => shift(-1)} className="tap44 flex h-11 w-7 flex-shrink-0 items-center justify-center" style={{ color: 'var(--accent-ink)' }} aria-label="Mois précédent"><ChevronLeft size={24} strokeWidth={2.5} /></button>
-            <div className="min-w-0">
-              {month === thisMonth
-                ? <span className="block text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>Ce mois-ci</span>
-                : <button type="button" onClick={() => { vibrateLight(); setMonth(thisMonth); }} className="block text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>Revenir à ce mois-ci</button>}
-              <button type="button" onClick={() => { vibrateLight(); setPickYear(Number(month.slice(0, 4))); setPicker(true); }} aria-label="Choisir un mois"
-                className="tap44 flex items-center gap-1 whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>
-                <span className="first-letter:uppercase">{format(parseISO(`${month}-01`), 'MMMM', { locale: fr })}</span>
-                {month.slice(0, 4) !== thisMonth.slice(0, 4) && <span style={{ color: 'var(--text-secondary)' }}>{month.slice(0, 4)}</span>}
-                <ChevronDown size={20} strokeWidth={3} style={{ color: 'var(--accent-ink)' }} />
-              </button>
-            </div>
-            <button type="button" onClick={() => canNext && shift(1)} disabled={!canNext} className="tap44 flex h-11 w-7 flex-shrink-0 items-center justify-center disabled:opacity-30" style={{ color: 'var(--accent-ink)' }} aria-label="Mois suivant"><ChevronRight size={24} strokeWidth={2.5} /></button>
+          {/* Même forme que l'Agenda : petite ligne en couleur d'accent, mois en gros (année si ce n'est pas celle-ci) ;
+              toucher le mois = choisir un mois (plus de flèches : on change de mois par le sélecteur) */}
+          <div className="min-w-0 flex-1">
+            {month === thisMonth
+              ? <span className="block text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>Ce mois-ci</span>
+              : <button type="button" onClick={() => { vibrateLight(); setMonth(thisMonth); }} className="block text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>Revenir à ce mois-ci</button>}
+            <button type="button" onClick={() => { vibrateLight(); setPickYear(Number(month.slice(0, 4))); setPicker(true); }} aria-label="Choisir un mois"
+              className="tap44 flex max-w-full items-center gap-1 text-left" style={{ color: 'var(--text-primary)' }}>
+              <span className="truncate whitespace-nowrap text-[24px] font-bold leading-tight tracking-tight">
+                <span className="first-letter:uppercase inline-block">{format(parseISO(`${month}-01`), 'MMMM', { locale: fr })}</span>
+                {month.slice(0, 4) !== thisMonth.slice(0, 4) && <span style={{ color: 'var(--text-secondary)' }}> {month.slice(0, 4)}</span>}
+              </span>
+              <ChevronRight size={20} strokeWidth={3} className="flex-shrink-0" style={{ color: 'var(--accent-ink)' }} />
+            </button>
           </div>
-          <div className="flex flex-shrink-0 items-center gap-1 rounded-full p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          {/* Mêmes boutons de vue que l'Agenda */}
+          <div className="flex flex-shrink-0 items-center gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             {VIEWS.map(({ id, label, Icon }, i) => (
               <button key={id} type="button" onClick={() => go(i)} aria-label={label} aria-pressed={view === i}
-                className="tap44 flex h-10 w-11 items-center justify-center rounded-full transition-colors"
+                className="tap44 flex h-8 w-8 items-center justify-center rounded-lg transition-colors"
                 style={{ backgroundColor: view === i ? accent : 'transparent', color: view === i ? 'var(--on-accent)' : 'var(--text-secondary)' }}>
-                <Icon size={20} />
+                <Icon size={16} />
               </button>
             ))}
           </div>
