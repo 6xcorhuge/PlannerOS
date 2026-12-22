@@ -93,6 +93,27 @@ export const QueueTrack = forwardRef<TrackHandle, { nodes: TrackNode[]; current:
       raf.current = requestAnimationFrame(tick);
     };
     useEffect(() => () => { stopFling(); if (back.current) window.clearTimeout(back.current); }, []);
+    // Un seul mouvement à la fois : dès que le doigt part sur le côté, la page ne défile plus (et inversement)
+    const axis = useRef<'x' | 'y' | null>(null);
+    useEffect(() => {
+      const el = wrapRef.current;
+      if (!el) return;
+      let sx = 0, sy = 0;
+      const start = (e: TouchEvent) => { axis.current = null; sx = e.touches[0].clientX; sy = e.touches[0].clientY; };
+      const move = (e: TouchEvent) => {
+        const t = e.touches[0];
+        if (!axis.current) {
+          // Décidé au tout premier mouvement : c'est là que le navigateur choisit de faire défiler la page ou non
+          const dx = Math.abs(t.clientX - sx), dy = Math.abs(t.clientY - sy);
+          axis.current = dx >= dy ? 'x' : 'y';
+        }
+        if (axis.current === 'x' && e.cancelable) e.preventDefault();
+      };
+      el.addEventListener('touchstart', start, { passive: true });
+      el.addEventListener('touchmove', move, { passive: false });
+      return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); };
+    }, [nodes.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
     // La piste avance (étape validée) ou change de taille : on recentre sur la tâche en cours
     useLayoutEffect(() => {
       if (drag.current) return;
@@ -169,6 +190,7 @@ export const QueueTrack = forwardRef<TrackHandle, { nodes: TrackNode[]; current:
         onPointerMove={e => {
           const d = drag.current;
           if (!d) return;
+          if (axis.current === 'y') return;
           if (!d.moved && Math.abs(e.clientX - d.x) > 6) {
             d.moved = true; setPanned(true);
             try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ignore */ }
