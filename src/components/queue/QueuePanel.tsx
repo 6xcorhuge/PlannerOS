@@ -211,14 +211,19 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
   useEffect(() => { if (!undo) return; const id = window.setTimeout(() => setUndo(null), 6000); return () => window.clearTimeout(id); }, [undo]);
 
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const done = async () => {
-    if (!current || busy) return;
+    // Garde immédiate (deux appuis rapides ne valident qu'une étape)
+    if (!current || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
+    try {
     const { task, sub } = current;
     const before = task;
     vibrateSuccess();
     if (settings.soundEnabled) playCompletionSound(settings.soundPreset);
-    await trackRef.current?.celebrate();
+    // L'animation ne bloque jamais la validation (au plus 0,6 s d'attente)
+    await Promise.race([trackRef.current?.celebrate() ?? Promise.resolve(), new Promise(r => window.setTimeout(r, 600))]).catch(() => {});
     const extra = run && run.subId === sub.id ? Math.max(0, Date.now() - run.startedAt) : 0;
     const subs = task.subtasks.map(s => (s.id === sub.id ? { ...s, completed: true, doneAt: Date.now(), timeMs: (s.timeMs ?? 0) + extra } : s));
     await writeSubs(task.id, subs);
@@ -228,7 +233,10 @@ export function QueuePanel({ onlyTaskId }: { onlyTaskId?: string | null }) {
     const allDone = subs.every(s => s.completed);
     if (allDone) await toggleTaskComplete(task.id, dateOf(task));
     setUndo({ task: before, label: allDone ? `« ${task.title} » terminée 🎉` : `${sub.title} : faite` });
-    setBusy(false);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
   const undoLast = async () => {
     if (!undo) return;

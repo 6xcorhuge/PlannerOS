@@ -59,43 +59,57 @@ export const QueueTrack = forwardRef<TrackHandle, { nodes: TrackNode[]; current:
     useImperativeHandle(ref, () => ({
       // Étincelle vers la suivante, onde, particules ; la piste avance ensuite d'elle-même
       celebrate: () => new Promise<void>(resolve => {
+        // Toujours résolue (même si une animation échoue ou n'arrive pas au bout) : l'étape doit être validée quoi qu'il arrive
+        let settled = false;
+        const finish = () => { if (!settled) { settled = true; resolve(); } };
         const fx = fxRef.current;
         const cur = nodes[center];
-        if (!fx || !cur || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { resolve(); return; }
-        setPan(0);
-        const sc = cur.task.color;
-        const x0 = center * step, x1 = (center + 1) * step;
-        const spark = document.createElement('div');
-        spark.className = 'qk-spark';
-        spark.style.setProperty('--sc', sc);
-        spark.style.top = `${y}px`;
-        fx.appendChild(spark);
-        const dur = 420;
-        spark.animate([
-          { transform: `translate3d(${x0}px,0,0) scale(.6)`, opacity: .2 },
-          { transform: `translate3d(${x0 + step * 0.15}px,0,0) scale(1.2)`, opacity: 1, offset: .15 },
-          { transform: `translate3d(${x1}px,0,0) scale(1.2)`, opacity: 1 },
-        ], { duration: dur, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' });
-        window.setTimeout(() => {
-          spark.remove();
-          const rip = document.createElement('div');
-          rip.className = 'qk-ripple';
-          rip.style.left = `${x1}px`; rip.style.top = `${y}px`;
-          rip.style.setProperty('--sc', sc);
-          fx.appendChild(rip);
-          window.setTimeout(() => rip.remove(), 950);
-          for (let k = 0; k < 10; k++) {
-            const p = document.createElement('div');
-            p.className = 'qk-particle';
-            p.style.setProperty('--sc', sc);
-            p.style.left = `${x1}px`; p.style.top = `${y}px`;
-            fx.appendChild(p);
-            const a = (Math.PI * 2 * k) / 10 + Math.random() * 0.4, r = 36 + Math.random() * 40;
-            p.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * r}px,${Math.sin(a) * r}px) scale(.2)`, opacity: 0 }],
-              { duration: 700 + Math.random() * 300, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'forwards' }).onfinish = () => p.remove();
-          }
-          resolve();
-        }, dur);
+        if (!fx || !cur || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
+        try {
+          setPan(0);
+          const sc = cur.task.color;
+          const last = center + 1 >= nodes.length;
+          // Dernière étape : pas de bulle suivante, on fête sur place
+          const x0 = center * step, x1 = last ? x0 : (center + 1) * step;
+          const burst = () => {
+            const rip = document.createElement('div');
+            rip.className = 'qk-ripple';
+            rip.style.left = `${x1}px`; rip.style.top = `${y}px`;
+            rip.style.setProperty('--sc', sc);
+            fx.appendChild(rip);
+            window.setTimeout(() => rip.remove(), 950);
+            for (let k = 0; k < 10; k++) {
+              const p = document.createElement('div');
+              p.className = 'qk-particle';
+              p.style.setProperty('--sc', sc);
+              p.style.left = `${x1}px`; p.style.top = `${y}px`;
+              fx.appendChild(p);
+              const a = (Math.PI * 2 * k) / 10 + Math.random() * 0.4, r = 36 + Math.random() * 40;
+              const an = p.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * r}px,${Math.sin(a) * r}px) scale(.2)`, opacity: 0 }],
+                { duration: 700 + Math.random() * 300, easing: 'cubic-bezier(.1,.7,.3,1)' });
+              an.onfinish = () => p.remove();
+              window.setTimeout(() => p.remove(), 1200);
+            }
+          };
+          if (last) { burst(); window.setTimeout(finish, 250); return; }
+          const spark = document.createElement('div');
+          spark.className = 'qk-spark';
+          spark.style.setProperty('--sc', sc);
+          spark.style.top = `${y}px`;
+          spark.style.transform = `translate3d(${x1}px,0,0) scale(1.2)`; // position finale, même si l'animation ne joue pas
+          fx.appendChild(spark);
+          const dur = 420;
+          let ended = false;
+          const end = () => { if (ended) return; ended = true; spark.remove(); try { burst(); } finally { finish(); } };
+          const anim = spark.animate([
+            { transform: `translate3d(${x0}px,0,0) scale(.6)`, opacity: .2 },
+            { transform: `translate3d(${x0 + step * 0.15}px,0,0) scale(1.2)`, opacity: 1, offset: .15 },
+            { transform: `translate3d(${x1}px,0,0) scale(1.2)`, opacity: 1 },
+          ], { duration: dur, easing: 'cubic-bezier(.5,0,.3,1)' });
+          // Deux garde-fous indépendants : fin de l'animation et minuterie
+          anim.finished.then(end, end);
+          window.setTimeout(end, dur + 60);
+        } catch { finish(); }
       }),
     }), [nodes, center, step, y]);
 

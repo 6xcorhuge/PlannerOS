@@ -119,7 +119,7 @@ select {
 .qk-wrap::before, .qk-wrap::after { content: ""; position: absolute; top: 0; bottom: 0; width: 56px; z-index: 3; pointer-events: none; }
 .qk-wrap::before { left: 0; background: linear-gradient(90deg, var(--bg-card), transparent); }
 .qk-wrap::after { right: 0; background: linear-gradient(-90deg, var(--bg-card), transparent); }
-.qk-track { position: absolute; top: 0; left: 0; height: 100%; will-change: transform; transition: transform .75s cubic-bezier(.2, .8, .2, 1); }
+.qk-track { position: absolute; top: 0; left: 0; height: 100%; transition: transform .75s cubic-bezier(.2, .8, .2, 1); }
 .qk-track.no-anim { transition: none; }
 .qk-fil { position: absolute; height: 3px; border-radius: 3px; background: rgba(127, 127, 127, .22); }
 .qk-fil.done { background: linear-gradient(90deg, color-mix(in srgb, var(--fc) 75%, transparent), color-mix(in srgb, var(--fc2) 75%, transparent)); box-shadow: 0 0 8px color-mix(in srgb, var(--fc2) 40%, transparent); }
@@ -130,7 +130,10 @@ select {
 .qk-shape > .ic { position: relative; color: var(--c); display: grid; place-items: center; }
 .qk-node.done .qk-shape .sh { fill: var(--c); stroke: var(--c); }
 .qk-node.done .qk-shape > .ic { color: rgba(0, 0, 0, .6); }
-.qk-node.active .qk-shape { transform: scale(2.5); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 55%, transparent)); }
+/* Halo lumineux par un fond dégradé (pas de filter drop-shadow : Safari laisse des traces rectangulaires en bougeant) */
+.qk-node.active .qk-shape { transform: scale(2.5); }
+.qk-node.active::before { content: ""; position: absolute; width: 104px; height: 104px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 32%, transparent) 0%, transparent 68%); }
 .qk-node.active .qk-shape .sh { fill: var(--bg-card); stroke: var(--c); }
 .qk-node.active::after { content: ""; position: absolute; width: 118px; height: 118px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); animation: qk-halo 2.4s ease-out infinite; pointer-events: none; }
 .qk-lbl { position: absolute; top: 26px; width: 92px; text-align: center; font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
