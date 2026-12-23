@@ -1,4 +1,4 @@
-// Cagnotte (sous la jauge du jour) et carte d'un budget sans catégories.
+// Cagnotte (carte sous les jauges) et carte d'un budget sans catégories.
 import { useState } from 'react';
 import { ChevronRight, PiggyBank, Waves } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
@@ -25,14 +25,13 @@ export function PotRow({ res, month, today }: { res: MonthResult; month: string;
   };
   return (
     <>
-      <div className="mx-2 mb-3 mt-1 flex items-center gap-3 rounded-2xl px-3.5 py-2.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-        <PiggyBank size={22} className="flex-shrink-0" style={{ color: 'var(--success-ink)' }} />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[13px]" style={{ color: 'var(--text-secondary)' }}>Cagnotte</span>
-          <span className="block text-[18px] font-bold leading-tight tabular-nums" style={{ color: 'var(--text-primary)' }}>{euroShort(pot)}</span>
-        </span>
+      {/* Même carte que « Avances à récupérer », juste dessous */}
+      <div className="flex w-full items-center gap-3 rounded-2xl p-3.5" style={{ backgroundColor: 'var(--bg-card)' }}>
+        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: '#30D158' }}><PiggyBank size={20} color="#fff" /></span>
+        <span className="min-w-0 flex-1 truncate text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>Cagnotte</span>
+        <span className="text-[16px] font-bold tabular-nums" style={{ color: pot > 0 ? 'var(--success-ink)' : 'var(--text-secondary)' }}>{euroShort(pot)}</span>
         {res.smoothTo !== null && (
-          <button type="button" onClick={() => { vibrateLight(); setAsk(true); }} className="flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-[15px] font-semibold" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>
+          <button type="button" onClick={() => { vibrateLight(); setAsk(true); }} className="-my-0.5 flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-[15px] font-semibold" style={{ backgroundColor: `${accent}22`, color: 'var(--accent-ink)' }}>
             <Waves size={17} /> Lisser
           </button>
         )}

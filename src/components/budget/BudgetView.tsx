@@ -59,13 +59,10 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
           <p className="mt-1 text-[15px]" style={{ color: 'var(--danger-ink)' }}>Budget mensuel dépassé</p>
         </div>
       ) : (
-        <>
         <ArcGauge ratio={dayTotal > 0 ? res.spentToday / dayTotal : res.spentToday > 0 ? 2 : 0}
           center={dayLeft < 0 ? `−${euroShort(-dayLeft)}` : euroShort(dayLeft)} sub={dayLeft < 0 ? 'Dépassé aujourd’hui' : onPot ? 'Reste dans la cagnotte' : 'Reste aujourd’hui'}
           left={[euroShort(res.spentToday), "Dépensé aujourd'hui"]} right={[euroShort(res.dailyBudget), 'Budget du jour']}
           onClick={() => { vibrateLight(); ui({ today: true }); }} />
-        {res.pot !== null && <PotRow res={res} month={month} today={today} />}
-        </>
       )}
     </div>,
     // B — Mois : réel vs budget
@@ -130,6 +127,8 @@ export function BudgetView({ data, month, accent, onPlan }: { data: Data; month:
       )}
 
       {res && <LateItems items={res.late} categories={categories} />}
+
+      {res && res.pot !== null && isCurrent && inMonth && !monthOver && <PotRow res={res} month={month} today={today} />}
 
       {isCurrent && (advancesTotal > 0 || all.some(m => m.advance)) && (
         <button type="button" onClick={() => ui({ txList: { title: 'Avances à récupérer', month, advance: true } })}
