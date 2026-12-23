@@ -40,7 +40,7 @@ import { QueueScreen } from '@/components/queue/QueueScreen';
 import { TaskModal } from '@/components/task/TaskModal';
 import { SharedTaskSheet } from '@/components/task/SharedTaskSheet';
 import { readShareHash } from '@/lib/share';
-import { readInviteHash, startShared } from '@/lib/shared';
+import { focusTask, readInviteHash, startShared } from '@/lib/shared';
 import { useSelection } from '@/lib/selection';
 import { SharedCalendarSheet } from '@/components/agenda/SharedCalendarSheet';
 import { FocusTimer } from '@/components/focus/FocusTimer';
@@ -150,6 +150,13 @@ export function App() {
       // Lien d'une notification « Fais le point » : ouvrir directement Replanifier
       if (params.get('replanifier')) {
         setRescheduleOpen(true);
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+
+      // Notification d'un calendrier partagé : ouvrir la tâche
+      const wanted = params.get('tache'), day = params.get('jour');
+      if (wanted) {
+        focusTask(wanted, day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null);
         window.history.replaceState({}, '', window.location.pathname);
       }
 

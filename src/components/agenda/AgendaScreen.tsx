@@ -1,6 +1,7 @@
 // Écran principal Agenda – timeline heure par heure avec Drag & Drop et sélecteur mensuel
 import { EASE_OUT_CSS } from '@/lib/motion';
 import { onColor } from '@/lib/contrast';
+import { useShared } from '@/lib/shared';
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
 import { useDaySwipe } from '@/hooks/useDaySwipe';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -208,6 +209,15 @@ export function AgendaScreen() {
   );
 
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
+  // Notification touchée : le bon jour, puis la fiche
+  const focus = useShared(s => s.focus);
+  useEffect(() => {
+    if (!focus) return;
+    if (focus.date) setSelectedDate(focus.date);
+    const task = (focus.date ? getTasksForDate(tasks, focus.date) : tasks).find(t => t.id.split('__')[0] === focus.taskId) ?? tasks.find(t => t.id === focus.taskId);
+    if (task) setSelectedTask(task);
+    useShared.setState({ focus: null });
+  }, [focus, tasks, setSelectedDate]);
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [pickerMonth, setPickerMonth] = useState(() => parseISO(selectedDate));
   const [overdueDismissed, setOverdueDismissed] = useState(false);
