@@ -27,6 +27,7 @@ import { ImportedEventPanel } from './ImportedEventPanel';
 import { SHEET_LARGE } from '@/components/sport/BottomSheet';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
+import { copyForQueue, queuedCopy } from '@/lib/queue';
 import { isSportTask } from '@/sport/hevy';
 import { useSportStore } from '@/sport/useSportStore';
 import { openHevy } from '@/components/sport/sportActions';
@@ -452,19 +453,11 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               {(() => {
                 // Toute tâche à étapes sauf les événements importés (une tâche créée par l'IA compte aussi)
                 const canQueue = liveTask.source !== 'calendar_ics' && !liveTask.anchor;
-                const inQueue = canQueue && tasks.some(t => t.fromTaskId === liveTask.id && t.date === null && !t.completed && t.queued && t.subtasks.some(x => !x.completed));
+                const inQueue = canQueue && !!queuedCopy(tasks, liveTask);
                 const addToQueue = async () => {
                   if (inQueue) return;
                   vibrateLight();
-                  const now = Date.now();
-                  await useAppStore.getState().importTasksBulk([{
-                    ...liveTask, id: generateId(), date: null, startTime: null, isAllDay: false, recurrence: 'none', recurrenceDays: undefined,
-                    alerts: [], completed: false, completedDates: [], completionTimes: undefined, fixedTime: undefined, anchor: undefined, sharedCal: undefined, sharedDeleted: undefined,
-                    externalId: undefined, feedId: undefined, focusMode: undefined, queued: true, fromTaskId: liveTask.id, source: 'user',
-                    // Avec étapes : leurs noms ; sans étapes : une seule étape au nom de la tâche
-                    subtasks: liveTask.subtasks.length ? liveTask.subtasks.map(x => ({ id: generateId(), title: x.title, completed: false })) : [{ id: generateId(), title: liveTask.title, completed: false, solo: true }],
-                    createdAt: now, updatedAt: now,
-                  }]);
+                  await useAppStore.getState().importTasksBulk([copyForQueue(liveTask)]);
                 };
                 return (
                   <div className="mt-4 flex gap-2">

@@ -2,6 +2,7 @@
 // des « listes » (tâches à étapes de la boîte, ou en retard). On ne voit que la tâche en cours et les suivantes.
 // L'ordre est porté par SubTask.rank (synchronisé avec la tâche) ; sans rang : ordre de création des listes
 // puis ordre des étapes.
+import { generateId } from './dateUtils';
 import type { SubTask, TaskItem } from '@/types';
 
 export interface QueueItem { task: TaskItem; sub: SubTask; rank: number }
@@ -92,4 +93,25 @@ export function fmtMs(ms: number): string {
   if (m < 1) return ms > 0 ? '< 1 min' : '0 min';
   const h = Math.floor(m / 60);
   return h ? `${h} h ${String(m % 60).padStart(2, '0')}` : `${m} min`;
+}
+
+// ───────── Depuis l'agenda ─────────
+// La tâche garde sa place et son horaire : la file reçoit une copie sans date.
+
+const baseId = (id: string) => id.split('__')[0];
+
+/** Copie encore à faire dans la file, s'il y en a une */
+export const queuedCopy = (tasks: TaskItem[], task: TaskItem): TaskItem | undefined =>
+  tasks.find(t => !!t.fromTaskId && baseId(t.fromTaskId) === baseId(task.id) && t.date === null && !t.completed && !!t.queued && t.subtasks.some(x => !x.completed));
+
+export function copyForQueue(task: TaskItem): TaskItem {
+  const now = Date.now();
+  return {
+    ...task, id: generateId(), date: null, startTime: null, isAllDay: false, recurrence: 'none', recurrenceDays: undefined,
+    alerts: [], completed: false, completedDates: [], completionTimes: undefined, fixedTime: undefined, anchor: undefined, sharedCal: undefined, sharedDeleted: undefined,
+    externalId: undefined, feedId: undefined, focusMode: undefined, queued: true, fromTaskId: task.id, source: 'user',
+    // Avec étapes : leurs noms ; sans étapes : une seule étape au nom de la tâche
+    subtasks: task.subtasks.length ? task.subtasks.map(x => ({ id: generateId(), title: x.title, completed: false })) : [soloStep(task, generateId())],
+    createdAt: now, updatedAt: now,
+  };
 }

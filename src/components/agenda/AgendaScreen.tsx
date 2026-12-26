@@ -2,12 +2,11 @@
 import { EASE_OUT_CSS } from '@/lib/motion';
 import { onColor } from '@/lib/contrast';
 import { useShared } from '@/lib/shared';
-import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
-import { useDaySwipe } from '@/hooks/useDaySwipe';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, forwardRef, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   format, parseISO, startOfMonth, endOfMonth, startOfWeek,
-  endOfWeek, eachDayOfInterval, isSameMonth, addMonths, subMonths, addDays
+  endOfWeek, eachDayOfInterval, isSameMonth, addMonths, subMonths
 } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import {
@@ -37,6 +36,7 @@ import { useOverflow } from '@/lib/overflow';
 import { MonthCalendar } from './MonthCalendar';
 import { FreezeLayout } from './freeze';
 import { SelectionBar } from './SelectionBar';
+import { QueueSwipe } from './QueueSwipe';
 import { pickKey, selectable, usePickGestures, useSelection } from '@/lib/selection';
 import { useHaptics } from '@/hooks/useHaptics';
 
@@ -313,14 +313,7 @@ export function AgendaScreen() {
   const nowIndicatorRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Swipe gauche/droite sur la timeline : jour suivant / précédent
-  const selectedDateRef = useRef(selectedDate);
-  selectedDateRef.current = selectedDate;
-  const handleDaySwipe = useCallback((direction: 1 | -1) => {
-    setSelectedDate(toLocalDateStr(addDays(parseISO(selectedDateRef.current), direction)));
-    timelineRef.current?.scrollTo({ top: 0 });
-  }, [setSelectedDate]);
-  useDaySwipe(timelineRef, handleDaySwipe);
+  // La liste ne montre que le jour choisi : on en change par le bandeau des semaines ou le calendrier
   // Appui long : sélection de plusieurs tâches (vues complète, minimaliste et calendrier)
   const { vibrateMedium, vibrateLight } = useHaptics();
   usePickGestures(timelineRef, vibrateMedium, vibrateLight);
@@ -797,9 +790,10 @@ export function AgendaScreen() {
       {/* Feuille Timeline arrondie (style Structured) */}
       <div
         ref={timelineRef}
-        className="min-h-0 flex-1 overflow-y-auto scroll-touch pb-32 relative"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto scroll-touch pb-32 relative"
         style={{ backgroundColor: 'var(--bg-card)', touchAction: 'pan-y', overscrollBehavior: 'none', paddingBottom: phoneOpen ? calTarget + (selecting ? 160 : 128) : selecting ? 160 : undefined, WebkitTouchCallout: 'none', paddingTop: calView ? 44 : 26 }}
       >
+        <QueueSwipe listRef={timelineRef} date={selectedDate} />
         <FreezeLayout.Provider value={freeze}>
 
           {/* Tâches toute la journée / sans horaire */}

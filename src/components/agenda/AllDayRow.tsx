@@ -22,7 +22,7 @@ export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string
   const ics = task.source === 'calendar_ics';
   const pick = usePick(task, date);
   return (
-    <motion.div whileTap={{ scale: 0.98 }} onClick={() => onOpen(task)} {...pickAttrs(task, date)}
+    <motion.div whileTap={{ scale: 0.98 }} onClick={() => onOpen(task)} {...pickAttrs(task, date)} data-slide
       className="relative flex min-h-[44px] cursor-pointer select-none items-center gap-2.5 rounded-xl py-1.5 pl-3 pr-1"
       style={{
         backgroundColor: 'var(--bg-secondary)',
