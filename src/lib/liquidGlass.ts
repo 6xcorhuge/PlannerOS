@@ -32,7 +32,7 @@ void main(){
   float up=dot(g,uLight);
   // Verre : presque transparent au centre, plus dense au bord ; accent : liquide coloré
   vec3 glass=vec3(1.);float ga=.13+.13*slope+.06*max(up,0.)*(1.-depth);
-  vec3 acc=uAccent*(1.+.22*up*slope)+vec3(.10)*slope*max(up,0.);float aa=.94;
+  vec3 acc=uAccent*(1.+.22*up*slope)+vec3(.10)*slope*max(up,0.);float aa=.86;
   vec3 col=mix(glass*ga,acc*aa,hot);float al=mix(ga,aa,hot);
   // Reflet net des deux côtés, comme un vrai bord de verre, et lueur opposée à la lumière
   float edge=smoothstep(2.,.2,-d)*a,line=edge*(.16+.84*pow(abs(up),2.5))*(up>0.?1.:.62);

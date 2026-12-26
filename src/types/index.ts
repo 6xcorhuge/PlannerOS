@@ -187,8 +187,10 @@ export interface AppSettings {
   syncCode: string | null; // code secret partagé entre les appareils synchronisés
   /** Catégories de tâches (par défaut + créées par l'utilisateur) */
   categories: TaskCategory[];
-  /** Filtre de l'agenda : ids de catégories affichées ('none' = sans catégorie) ; vide = tout */
+  /** Ancien filtre (ids affichés), converti en `agendaHidden` à l'ouverture */
   agendaFilter: string[];
+  /** Calendriers décochés : ids de catégories ('none' = sans), `cal:` partagés, `feed:` abonnements */
+  agendaHidden: string[];
   /** Points du calendrier : compter aussi les tâches de tous les jours (désactivé par défaut) */
   dotsRoutines?: boolean;
   /** Modèles de tâches */

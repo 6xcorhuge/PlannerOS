@@ -1,4 +1,5 @@
 // Store global Zustand – gestion d'état de l'application
+import { hiddenFromFilter } from '@/lib/categories';
 import { recoverFocusLogs, republishFocusLogs, useFocusTotals, type FocusLog } from '@/lib/focusLogs';
 import { getOverride } from '@/lib/prefs';
 import { create } from 'zustand';
@@ -651,6 +652,9 @@ export const useAppStore = create<AppState>()(
       await recoverFocusLogs().catch(() => { /* journal indisponible : on continue */ });
       await get().loadTasks();
       await get().loadSettings();
+
+      // Ancien filtre « n'afficher que… » : devient la liste des calendriers décochés
+      if (get().settings.agendaFilter?.length) await get().updateSettings({ agendaHidden: hiddenFromFilter(get().settings), agendaFilter: [] });
 
       const { settings } = get();
       document.documentElement.style.setProperty('--accent-color', settings.accentColor);

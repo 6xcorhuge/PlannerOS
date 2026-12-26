@@ -13,7 +13,7 @@ import type { TabId } from '@/types';
 import { TABS } from './tabs';
 
 const HOLD_MS = 240;
-const FAB_R = 29, ITEM_R = 28, ACTIVE_R = 34;
+const FAB_R = 26, ITEM_R = 28, ACTIVE_R = 34;
 const DEAD = 38;       // autour du bouton : aucun onglet
 const PAD = 62;        // du centre du bouton au bord bas / droit du dessin
 const SEEN_KEY = 'planneros:wheel-seen';
@@ -38,6 +38,8 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
   const reduced = useReducedMotion();
 
   const fabRef = useRef<HTMLButtonElement>(null);
+  /** Le verre coloré du bouton : laisse la place au dessin liquide pendant la molette */
+  const skinRef = useRef<HTMLSpanElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const icons = useRef<(HTMLElement | null)[]>([]);
@@ -61,6 +63,8 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
   const eatClick = useRef(false);
   const releasedAt = useRef(0);
   const tapped = useRef(false);
+  /** Termine le geste en cours (sans effet s'il est déjà terminé) */
+  const releaseRef = useRef<(cancelled: boolean) => void>(() => undefined);
   const tapRef = useRef(onTap);
   useEffect(() => { tapRef.current = onTap; });
 
@@ -90,10 +94,12 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
     const fab = fabRef.current;
     if (!fab) return;
     const start = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
-    const end = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); if (tapped.current) { tapped.current = false; tapRef.current(); } };
+    // Filet de sécurité : iOS n'envoie pas toujours `pointerup`. Le toucher, lui, arrive toujours : il termine le geste s'il est resté en suspens.
+    const end = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); releaseRef.current(e.type === 'touchcancel'); if (tapped.current) { tapped.current = false; tapRef.current(); } };
     fab.addEventListener('touchstart', start, { passive: false });
     fab.addEventListener('touchend', end, { passive: false });
-    return () => { fab.removeEventListener('touchstart', start); fab.removeEventListener('touchend', end); };
+    fab.addEventListener('touchcancel', end, { passive: false });
+    return () => { fab.removeEventListener('touchstart', start); fab.removeEventListener('touchend', end); fab.removeEventListener('touchcancel', end); };
   }, []);
 
   const frame = useCallback((now: number) => {
@@ -154,11 +160,11 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
     if (!s.open && most < 0.02 && Math.abs(s.fab.x - FAB_R) < 0.4) {
       s.raf = 0;
       if (boxRef.current) boxRef.current.style.visibility = 'hidden';
-      if (fabRef.current) fabRef.current.style.backgroundColor = accent;
+      if (skinRef.current) skinRef.current.style.visibility = '';
       return;
     }
     s.raf = requestAnimationFrame(frame);
-  }, [accent]);
+  }, []);
 
   const open = () => {
     const fab = fabRef.current, box = boxRef.current, s = sim.current;
@@ -170,7 +176,7 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
     glass.current?.accent(accent);
     box.style.left = `${cx - (size - PAD)}px`; box.style.top = `${cy - (size - PAD)}px`;
     box.style.visibility = 'visible';
-    if (glass.current) fab.style.backgroundColor = 'transparent';
+    if (glass.current && skinRef.current) skinRef.current.style.visibility = 'hidden';
     s.open = true; s.active = -1; s.t = 0; s.last = 0; s.finger = { x: 0, y: 0 };
     s.dx = spring(size - PAD); s.dy = spring(size - PAD);
     if (!s.raf) s.raf = requestAnimationFrame(frame);
@@ -231,20 +237,50 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
     ANGLES.forEach((t, i) => { const g = Math.abs(t - deg) - (i === s.active ? 0.06 : 0); if (g < gap) { gap = g; best = i; } }); // léger maintien : pas de clignotement
     aim(best);
   };
-  const onUp = (e: React.PointerEvent) => {
+  const release = (cancelled: boolean) => {
     const p = press.current;
-    if (!p || e.pointerId !== p.id) return;
+    if (!p) return;
     press.current = null;
     window.clearTimeout(p.timer);
     setPressed(false);
-    if (!p.opened) { tapped.current = e.type === 'pointerup'; return; } // simple toucher : touchend (doigt) ou clic (souris, clavier)
+    if (!p.opened) { tapped.current = !cancelled; return; } // simple toucher : touchend (doigt) ou clic (souris, clavier)
     eatClick.current = true;
     const i = sim.current.active;
-    if (e.type === 'pointercancel') close();
+    if (cancelled) close();
     else if (i >= 0) go(TABS[i].id);
     else if (p.left) close();
     else { releasedAt.current = Date.now(); setMode('sticky'); }
   };
+  const onUp = (e: React.PointerEvent) => { if (press.current?.id === e.pointerId) release(e.type === 'pointercancel'); };
+
+  // Menu resté ouvert : on lit le doigt directement (position), sans attendre un clic du navigateur.
+  // Toucher un onglet (ou son nom) y va, toucher la croix ou ailleurs ferme ; on peut aussi glisser d'un onglet à l'autre.
+  const fresh = useRef(false);
+  const touchRef = useRef<(e: TouchEvent) => void>(() => undefined);
+  const onScreenTouch = (e: TouchEvent) => {
+    // Le doigt qui a ouvert le menu (encore posé, ou en train de se lever) ne compte pas : il faut un nouveau toucher
+    if (press.current) return;
+    if (e.type === 'touchstart') fresh.current = true; else if (!fresh.current) return;
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
+    const fab = fabRef.current;
+    if (e.type === 'touchcancel' || !fab) { close(); return; }
+    if (e.type === 'touchend') { const i = sim.current.active; if (i >= 0) go(TABS[i].id); else close(); return; }
+    const f = fab.getBoundingClientRect(), t = e.touches[0];
+    const x = t.clientX - f.left - f.width / 2, y = t.clientY - f.top - f.height / 2, d = Math.hypot(x, y), R = sim.current.R;
+    const a = Math.atan2(-y, x), deg = a < -Math.PI / 2 ? a + 2 * Math.PI : a;
+    aim(d < R - 46 || d > R + 84 ? -1 : ANGLES.findIndex(v => Math.abs(v - deg) < 0.2));
+  };
+  useEffect(() => { releaseRef.current = release; touchRef.current = onScreenTouch; });
+  useEffect(() => {
+    if (mode === 'closed') { fresh.current = false; return; }
+    const on = (e: TouchEvent) => touchRef.current(e);
+    const types = ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const;
+    types.forEach(t => document.addEventListener(t, on, { capture: true, passive: false }));
+    const away = () => { if (document.visibilityState === 'hidden') { press.current = null; setPressed(false); close(); } };
+    document.addEventListener('visibilitychange', away);
+    return () => { types.forEach(t => document.removeEventListener(t, on, { capture: true })); document.removeEventListener('visibilitychange', away); };
+  }, [mode, close]);
 
   useEffect(() => {
     if (mode !== 'sticky') return;
@@ -264,16 +300,17 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
           if (eatClick.current) { eatClick.current = false; return; }
           if (mode === 'sticky') close(); else onTap();
         }}
-        className={`pointer-events-auto relative flex h-[58px] w-[58px] flex-shrink-0 select-none items-center justify-center rounded-full ${shown ? 'z-[2]' : ''}`}
+        className={`pointer-events-auto relative flex h-[52px] w-[52px] flex-shrink-0 select-none items-center justify-center rounded-full ${shown ? 'z-[2]' : ''}`}
         style={{
-          backgroundColor: accent, boxShadow: shown ? 'none' : `0 6px 24px ${accent}55`, touchAction: 'none', WebkitTouchCallout: 'none',
-          transform: shown ? 'none' : pressed ? 'scale(1.1)' : 'none', transition: `transform ${pressed ? `${HOLD_MS}ms` : '220ms'} cubic-bezier(.3,1.5,.5,1), box-shadow .2s`,
+          touchAction: 'none', WebkitTouchCallout: 'none',
+          transform: shown ? 'none' : pressed ? 'scale(1.1)' : 'none', transition: `transform ${pressed ? `${HOLD_MS}ms` : '220ms'} cubic-bezier(.3,1.5,.5,1)`,
         }}>
-        <Plus size={28} strokeWidth={2.5} className="text-[color:var(--on-accent)] transition-transform duration-300" style={{ transform: shown ? 'rotate(135deg) scale(.72)' : undefined }} />
+        <span ref={skinRef} className="glass glass-accent !absolute inset-0 rounded-full" />
+        <Plus size={26} strokeWidth={2.5} className="relative text-[color:var(--on-accent)] transition-transform duration-300" style={{ transform: shown ? 'rotate(135deg) scale(.72)' : undefined }} />
       </button>
       {/* Tant que la molette n'a jamais servi */}
       {!seen && !shown && (
-        <span className="pointer-events-none absolute bottom-[14px] right-[72px] whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold shadow-xl" style={{ backgroundColor: 'var(--nav-pill-bg)', color: 'var(--text-primary)', border: '1px solid var(--border-subtle)' }}>
+        <span className="pointer-events-none absolute bottom-[62px] right-6 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold shadow-xl" style={{ backgroundColor: 'var(--nav-pill-bg)', color: 'var(--text-primary)', border: '1px solid var(--border-subtle)' }}>
           Reste appuyé pour changer d'onglet
         </span>
       )}

@@ -45,12 +45,12 @@ export function BottomNav() {
   const bar = !!settings.tabBar;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none flex justify-center pb-safe rail:hidden">
-      <div className="w-full max-w-[28rem] relative px-4 mb-3 flex items-center justify-end gap-2.5">
+    <div className="fixed left-0 right-0 z-40 pointer-events-none flex justify-center rail:hidden" style={{ bottom: 'var(--bar-bottom)' }}>
+      <div className={`w-full max-w-[28rem] relative flex items-center justify-end gap-2.5 ${bar ? 'px-4' : 'px-6'}`}>
         {/* Pilule de navigation gauche */}
         {bar && <nav
           aria-label="Navigation principale"
-          className="pointer-events-auto flex flex-1 items-center justify-around rounded-full px-1.5 py-1.5 shadow-2xl"
+          className="pointer-events-auto flex flex-1 items-center justify-around rounded-full px-1.5 py-0.5 shadow-2xl"
           style={{
             backgroundColor: 'var(--nav-pill-bg)',
             backdropFilter: 'blur(20px)',

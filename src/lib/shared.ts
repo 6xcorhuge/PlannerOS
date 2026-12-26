@@ -617,7 +617,7 @@ export async function leaveCalendar(cal: SharedCalendar): Promise<void> {
     const s = useAppStore.getState();
     await s.updateSettings({
       sharedCalendars: calendars().filter(c => c.id !== cal.id),
-      agendaFilter: (s.settings.agendaFilter ?? []).filter(f => f !== `cal:${cal.id}`),
+      agendaHidden: (s.settings.agendaHidden ?? []).filter(f => f !== `cal:${cal.id}`),
     });
     await cleanup();
   });

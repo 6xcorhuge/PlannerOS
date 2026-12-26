@@ -1,4 +1,5 @@
 // Écran Paramètres complet – reproduction fidèle iOS + toutes fonctions PRO débloquées
+import { takeSettingsPage } from '@/lib/settingsPage';
 import { onColor } from '@/lib/contrast';
 import { DisplayNameField } from './DisplayNameField';
 import { TemplatesManager } from '@/components/inbox/TemplatesManager';
@@ -148,7 +149,7 @@ export function SettingsScreen() {
   );
 
   const { vibrateLight, vibrateSuccess, vibrateError } = useHaptics();
-  const [subPage, setSubPage] = useState<SubPage>(null);
+  const [subPage, setSubPage] = useState<SubPage>(() => takeSettingsPage() ?? null);
   const [budgetSheet, setBudgetSheet] = useState<BudgetSettingsWhich>(null);
   const { budgetSyncing, budgetSyncError } = useBudgetStore(useShallow(s => ({ budgetSyncing: s.syncing, budgetSyncError: s.syncError })));
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
