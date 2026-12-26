@@ -63,6 +63,11 @@ body,
   overscroll-behavior-y: none;
 }
 
+/* Comme une vraie app : un appui long ne sélectionne pas l'écran (iOS prenait la page entière et coupait le geste).
+   Les champs et les textes utiles à copier (classe select-text) restent sélectionnables. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
+
 /* Empêche le zoom automatique de Safari iOS sur les champs de saisie */
 input,
 textarea,
@@ -158,3 +163,6 @@ select {
   outline: 2px solid var(--accent-ink) !important;
   outline-offset: 2px !important;
 }
+
+/* Molette ouverte : la bande du bas, hors de la page sur iOS, suit l'assombrissement */
+html.wheel-open { background-color: color-mix(in srgb, var(--bg-card) 50%, #000) !important; }

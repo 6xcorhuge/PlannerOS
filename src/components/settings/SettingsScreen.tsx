@@ -1290,7 +1290,7 @@ export function SettingsScreen() {
                     Crée un Raccourci Apple « Ajouter à PlannerOS » avec l'action « Ouvrir l'URL » vers ce lien pour ajouter des tâches à la voix via Siri :
                   </p>
                   <div
-                    className="rounded-xl p-3 text-xs break-all font-mono"
+                    className="select-text rounded-xl p-3 text-xs break-all font-mono"
                     style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                   >
                     {shortcutUrlExample}

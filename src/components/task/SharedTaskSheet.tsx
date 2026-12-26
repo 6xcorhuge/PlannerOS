@@ -112,7 +112,7 @@ function Preview({ task, link, pasted, onClose }: { task: SharedTask; link: stri
       )}
       <PlaceLines location={task.location} link={task.link} className="mt-3" />
       {task.notes && (
-        <p className="mt-3 whitespace-pre-wrap break-words rounded-2xl p-3.5 text-sm" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>{task.notes}</p>
+        <p className="select-text mt-3 whitespace-pre-wrap break-words rounded-2xl p-3.5 text-sm" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>{task.notes}</p>
       )}
 
       <div className="mt-5 space-y-2">

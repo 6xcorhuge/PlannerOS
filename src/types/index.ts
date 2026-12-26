@@ -8,6 +8,8 @@ export type SoundPreset = 'pop' | 'chime' | 'bell' | 'none';
 export type AppIconTheme = 'day' | 'night' | 'nature' | 'alpha' | 'beta' | 'gamma';
 
 export interface SubTask {
+  /** Copie dans la file : étape d'origine */
+  fromId?: string;
   id: string;
   title: string;
   completed: boolean;
@@ -100,6 +102,8 @@ export interface TaskItem {
   templateId?: string;
   /** Liste de la file créée depuis cette tâche de l'agenda (« Ajouter à la file ») */
   fromTaskId?: string;
+  /** Jour de l'agenda à cocher quand cette copie est finie (tâche qui se répète) */
+  fromDate?: string;
   /** Reçue par un lien de partage : empreinte du contenu (évite de l'ajouter deux fois) */
   sharedKey?: string;
   /** Nom donné par la personne qui l'a partagée */

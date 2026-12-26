@@ -60,6 +60,10 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
   const press = useRef<{ id: number; timer: number; cx: number; cy: number; opened: boolean; left: boolean } | null>(null);
   const eatClick = useRef(false);
   const releasedAt = useRef(0);
+  const tapped = useRef(false);
+  const tapRef = useRef(onTap);
+  useEffect(() => { tapRef.current = onTap; });
+
 
   // Le dessin est préparé une fois, au calme : l'ouvrir ne coûte rien
   useEffect(() => {
@@ -78,6 +82,18 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
       cv.removeEventListener('webglcontextlost', onLost);
       cv.removeEventListener('webglcontextrestored', make);
     };
+  }, []);
+
+  // iOS : sans bloquer le toucher lui-même, l'appui long sélectionnait la page (Copier / Chercher…) et coupait le geste.
+  // Le clic n'arrive alors plus : le toucher simple est traité ici.
+  useEffect(() => {
+    const fab = fabRef.current;
+    if (!fab) return;
+    const start = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+    const end = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); if (tapped.current) { tapped.current = false; tapRef.current(); } };
+    fab.addEventListener('touchstart', start, { passive: false });
+    fab.addEventListener('touchend', end, { passive: false });
+    return () => { fab.removeEventListener('touchstart', start); fab.removeEventListener('touchend', end); };
   }, []);
 
   const frame = useCallback((now: number) => {
@@ -130,7 +146,8 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
     });
     const dist = Math.hypot(s.dx.x - c, s.dy.x - c);
     glass.current?.draw({
-      blobs: b, k: 8 + 9 * Math.min(1, most), neck: s.dr.x > 4 ? Math.max(0, 11 * (1 - dist / 128)) : 0,
+      blobs: b, k: 8 + 9 * Math.min(1, most), // Filet : seulement une fois la goutte sortie du bouton (dedans, il y dessinait une cassure)
+      neck: s.dr.x > 4 ? Math.max(0, 11 * (1 - dist / 128)) * Math.min(1, Math.max(0, (dist - 20) / 22)) : 0,
       light: (() => { const a = -Math.PI * 0.68 + (s.finger.x + s.finger.y) * 0.0016; return [Math.cos(a), Math.sin(a)]; })(),
       fade: s.open ? 1 : Math.min(1, most * 6),
     });
@@ -158,6 +175,9 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
     s.dx = spring(size - PAD); s.dy = spring(size - PAD);
     if (!s.raf) s.raf = requestAnimationFrame(frame);
     setMode('open'); setHover(null);
+    // iOS peint le bas de l'écran avec la couleur du document : on l'assombrit avec le reste
+    document.documentElement.classList.add('wheel-open');
+    window.getSelection()?.removeAllRanges();
     vibrateMedium();
     if (sound) playTick(0);
     if (!seen) { setSeen(true); try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* privé */ } }
@@ -165,6 +185,7 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
   const close = useCallback(() => {
     const s = sim.current;
     s.open = false; s.active = -1; s.t = 0;
+    document.documentElement.classList.remove('wheel-open');
     if (!s.raf) { s.last = 0; s.raf = requestAnimationFrame(frame); }
     setMode('closed'); setHover(null);
   }, [frame]);
@@ -183,7 +204,7 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
 
   const onDown = (e: React.PointerEvent) => {
     if (!e.isPrimary || e.button !== 0) return;
-    eatClick.current = false;
+    eatClick.current = false; tapped.current = false;
     if (mode === 'sticky') return;
     const r = e.currentTarget.getBoundingClientRect();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -216,7 +237,7 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
     press.current = null;
     window.clearTimeout(p.timer);
     setPressed(false);
-    if (!p.opened) return; // simple toucher : le clic fait son travail
+    if (!p.opened) { tapped.current = e.type === 'pointerup'; return; } // simple toucher : touchend (doigt) ou clic (souris, clavier)
     eatClick.current = true;
     const i = sim.current.active;
     if (e.type === 'pointercancel') close();

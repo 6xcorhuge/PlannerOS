@@ -455,11 +455,11 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               {(() => {
                 // Toute tâche à étapes sauf les événements importés (une tâche créée par l'IA compte aussi)
                 const canQueue = liveTask.source !== 'calendar_ics' && !liveTask.anchor;
-                const inQueue = canQueue && !!queuedCopy(tasks, liveTask);
+                const inQueue = canQueue && !!queuedCopy(tasks, liveTask, occurrenceDate);
                 const addToQueue = async () => {
                   if (inQueue) return;
                   vibrateLight();
-                  await useAppStore.getState().importTasksBulk([copyForQueue(liveTask)]);
+                  await useAppStore.getState().importTasksBulk([copyForQueue(liveTask, occurrenceDate)]);
                 };
                 return (
                   <div className="mt-4 flex gap-2">
@@ -556,7 +556,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
               {/* Notes */}
               {liveTask.notes && (
                 <div className="mt-4 rounded-xl p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                  <p className="text-sm whitespace-pre-wrap" style={{ color: 'var(--text-primary)' }}>
+                  <p className="select-text text-sm whitespace-pre-wrap" style={{ color: 'var(--text-primary)' }}>
                     {liveTask.notes}
                   </p>
                 </div>

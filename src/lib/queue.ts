@@ -3,6 +3,7 @@
 // L'ordre est porté par SubTask.rank (synchronisé avec la tâche) ; sans rang : ordre de création des listes
 // puis ordre des étapes.
 import { generateId } from './dateUtils';
+import { copiesOf, stepDoneOn } from './queueLink';
 import type { SubTask, TaskItem } from '@/types';
 
 export interface QueueItem { task: TaskItem; sub: SubTask; rank: number }
@@ -98,20 +99,18 @@ export function fmtMs(ms: number): string {
 // ───────── Depuis l'agenda ─────────
 // La tâche garde sa place et son horaire : la file reçoit une copie sans date.
 
-const baseId = (id: string) => id.split('__')[0];
+/** Copie encore à faire dans la file pour ce jour-là, s'il y en a une */
+export const queuedCopy = (tasks: TaskItem[], task: TaskItem, day: string): TaskItem | undefined =>
+  copiesOf(tasks, task, day).find(t => !t.completed && t.subtasks.some(x => !x.completed));
 
-/** Copie encore à faire dans la file, s'il y en a une */
-export const queuedCopy = (tasks: TaskItem[], task: TaskItem): TaskItem | undefined =>
-  tasks.find(t => !!t.fromTaskId && baseId(t.fromTaskId) === baseId(task.id) && t.date === null && !t.completed && !!t.queued && t.subtasks.some(x => !x.completed));
-
-export function copyForQueue(task: TaskItem): TaskItem {
+export function copyForQueue(task: TaskItem, day: string): TaskItem {
   const now = Date.now();
   return {
     ...task, id: generateId(), date: null, startTime: null, isAllDay: false, recurrence: 'none', recurrenceDays: undefined,
-    alerts: [], completed: false, completedDates: [], completionTimes: undefined, fixedTime: undefined, anchor: undefined, sharedCal: undefined, sharedDeleted: undefined,
-    externalId: undefined, feedId: undefined, focusMode: undefined, queued: true, fromTaskId: task.id, source: 'user',
-    // Avec étapes : leurs noms ; sans étapes : une seule étape au nom de la tâche
-    subtasks: task.subtasks.length ? task.subtasks.map(x => ({ id: generateId(), title: x.title, completed: false })) : [soloStep(task, generateId())],
+    alerts: [], completed: false, completedDates: [], completionTimes: undefined, subtaskDates: undefined, excludedDates: undefined, fixedTime: undefined, anchor: undefined, sharedCal: undefined, sharedDeleted: undefined,
+    externalId: undefined, feedId: undefined, focusMode: undefined, queued: true, fromTaskId: task.id.split('__')[0], fromDate: day, source: 'user',
+    // Avec étapes : les mêmes, déjà cochées si elles le sont dans l'agenda ; sans étapes : une seule, au nom de la tâche
+    subtasks: task.subtasks.length ? task.subtasks.map(x => ({ id: generateId(), title: x.title, completed: stepDoneOn(task, x, day), fromId: x.id })) : [soloStep(task, generateId())],
     createdAt: now, updatedAt: now,
   };
 }

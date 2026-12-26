@@ -9,6 +9,7 @@ import { ensureAnchors, ANCHOR_COLORS } from '@/lib/anchors';
 import { db, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
 import { generateId, toLocalDateStr, isSubtaskDone } from '@/lib/dateUtils';
 import { isQueued, isSolo } from '@/lib/queue';
+import { mirrorDone, mirrorSteps } from '@/lib/queueLink';
 import { guessIcon, guessColor } from '@/lib/nlp';
 
 interface AppState {
@@ -125,7 +126,15 @@ const defaultDraft = (): TaskDraft => ({
 });
 
 export const useAppStore = create<AppState>()(
-  subscribeWithSelector((set, get) => ({
+  subscribeWithSelector((set, get) => {
+    /** Écritures directes, sans déclencher à nouveau les liens file ↔ agenda */
+    const patchTasks = async (list: { id: string; updates: Partial<TaskItem> }[]) => {
+      if (!list.length) return;
+      for (const p of list) await db.tasks.update(p.id, p.updates);
+      const by = new Map(list.map(p => [p.id, p.updates]));
+      set(state => ({ tasks: state.tasks.map(t => (by.has(t.id) ? { ...t, ...by.get(t.id) } : t)) }));
+    };
+    return ({
     activeTab: 'agenda',
     selectedDate: toLocalDateStr(),
     rescheduleOpen: false,
@@ -233,6 +242,8 @@ export const useAppStore = create<AppState>()(
           t.id === baseId ? { ...t, ...updates } : t
         ),
       }));
+      // Étape cochée dans la file ↔ dans l'agenda
+      if (cur && (updates.subtasks || updates.subtaskDates)) await patchTasks(mirrorSteps(get().tasks, cur, { ...cur, ...updates }));
     },
 
     deleteTask: async (id) => {
@@ -312,6 +323,8 @@ export const useAppStore = create<AppState>()(
           t.id === baseId ? { ...t, ...updates } : t
         ),
       }));
+      // Finie dans la file ↔ cochée dans l'agenda
+      await patchTasks(mirrorDone(get().tasks, baseId, date, !wasCompleted));
     },
 
     duplicateTask: async (id) => {
@@ -642,5 +655,5 @@ export const useAppStore = create<AppState>()(
       const { settings } = get();
       document.documentElement.style.setProperty('--accent-color', settings.accentColor);
     },
-  }))
+  });})
 );

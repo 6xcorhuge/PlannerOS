@@ -96,7 +96,7 @@ export function QueueSwipe({ listRef, date }: { listRef: RefObject<HTMLElement |
         setArmed(false);
         const b = body.getBoundingClientRect(), l = list.getBoundingClientRect();
         width = b.width;
-        setRow(why ? null : { top: b.top - l.top + list.scrollTop, left: b.left - l.left, height: b.height, remove: !!queuedCopy(tasks, task) });
+        setRow(why ? null : { top: b.top - l.top + list.scrollTop, left: b.left - l.left, height: b.height, remove: !!queuedCopy(tasks, task, live.current.date) });
       }
       if (e.cancelable) e.preventDefault(); // un seul sens à la fois : la liste ne défile plus
       dx = Math.max(0, mx - LOCK_PX);
@@ -114,12 +114,12 @@ export function QueueSwipe({ listRef, date }: { listRef: RefObject<HTMLElement |
       if (why) { setToast({ key: Date.now(), text: why }); return; }
       const store = useAppStore.getState();
       live.current.vibrateSuccess();
-      const copy = queuedCopy(store.tasks, t);
+      const copy = queuedCopy(store.tasks, t, live.current.date);
       if (copy) {
         void store.deleteTasks([copy.id]);
         setToast({ key: Date.now(), text: 'Retirée de la file', undo: () => void useAppStore.getState().restoreTasks([copy]) });
       } else {
-        const added = copyForQueue(t);
+        const added = copyForQueue(t, live.current.date);
         void store.importTasksBulk([added]);
         setToast({ key: Date.now(), text: 'Ajoutée à la file', undo: () => void useAppStore.getState().deleteTasks([added.id]) });
       }
