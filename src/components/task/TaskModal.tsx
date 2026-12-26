@@ -239,8 +239,8 @@ export function TaskModal() {
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.7 }}
             onDragEnd={(_, info) => { if (info.offset.y > 110 || info.velocity.y > 600) closeModal(); }}
-            className="fixed bottom-0 left-0 right-0 z-50 overflow-hidden rounded-t-3xl pb-safe mx-auto max-w-[var(--sheet-w)] flex flex-col"
-            style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE }}
+            className="fixed bottom-0 left-0 right-0 z-50 overflow-hidden rounded-t-3xl mx-auto max-w-[var(--sheet-w)] flex flex-col"
+            style={{ backgroundColor: 'var(--bg-card)', height: SHEET_LARGE, paddingBottom: 'max(12px, env(safe-area-inset-bottom), var(--kb, 0px))' }}
           >
             {/* En-tête plein couleur : on le tire vers le bas pour fermer (sauf l'icône et le titre) */}
             <div
