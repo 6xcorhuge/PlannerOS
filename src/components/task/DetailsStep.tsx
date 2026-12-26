@@ -83,11 +83,11 @@ function Chip({ on, color, onClick, children, className = '' }: { on: boolean; c
 }
 /** Valeur dans une pastille ; le champ natif est posé dessus, invisible. (Affiché, Safari lui donne sa propre largeur
  *  et il débordait de l'écran.) */
-function Pill({ type, value, text, label, onChange }: { type: 'date' | 'time'; value: string; text: string; label: string; onChange: (v: string) => void }) {
+function Pill({ type, value, text, label, min, onChange }: { type: 'date' | 'time'; value: string; text: string; label: string; min?: string; onChange: (v: string) => void }) {
   return (
     <span className="relative flex h-10 flex-shrink-0 items-center overflow-hidden rounded-full px-3.5 text-[16px] tabular-nums" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)' }}>
       {text}
-      <input type={type} aria-label={label} value={value} onChange={e => onChange(e.target.value)}
+      <input type={type} aria-label={label} value={value} min={min} onChange={e => onChange(e.target.value)}
         onClick={e => { try { e.currentTarget.showPicker?.(); } catch { /* déjà ouvert */ } }}
         className="absolute inset-0 h-full w-full min-w-0 cursor-pointer appearance-none opacity-0" />
     </span>
@@ -141,6 +141,10 @@ export function DetailsStep({ draft, set, settings, clash, placeAfter, suggestio
     set(list.length === 7 ? { recurrence: 'daily', recurrenceDays: undefined } : { recurrence: 'custom', recurrenceDays: list });
   };
 
+  const short = (d: string) => format(parseISO(d), d.slice(0, 4) === today.slice(0, 4) ? 'EEE d MMM' : 'd MMM yyyy', { locale: fr });
+  // Premier jour de la répétition = date de la tâche. Une fin d'avant le début n'aurait aucun jour : on l'enlève
+  const setStart = (v: string) => set({ date: v || (draft.sharedCal || draft.recurrence !== 'none' ? draft.date : null), ...(v && draft.recurrenceEnd && draft.recurrenceEnd < v ? { recurrenceEnd: undefined } : {}) });
+
   const addStep = () => {
     if (!newStep.trim()) return;
     set({ subtasks: [...draft.subtasks, { id: generateId(), title: newStep.trim(), completed: false }] });
@@ -155,12 +159,11 @@ export function DetailsStep({ draft, set, settings, clash, placeAfter, suggestio
       {/* Quand */}
       <Card>
         <Row first icon={Calendar} label="Date">
-          <Pill type="date" label="Date" value={draft.date ?? ''} onChange={v => set({ date: v || (draft.sharedCal ? draft.date : null) })}
-            text={draft.date ? format(parseISO(draft.date), draft.date.slice(0, 4) === today.slice(0, 4) ? 'EEE d MMM' : 'd MMM yyyy', { locale: fr }) : 'Choisir'} />
+          <Pill type="date" label="Date" value={draft.date ?? ''} onChange={setStart} text={draft.date ? short(draft.date) : 'Choisir'} />
         </Row>
         <div className="flex flex-wrap gap-2 px-4 pb-3">
-          <Chip on={draft.date === today} color={color} onClick={() => set({ date: today })}>Aujourd'hui</Chip>
-          <Chip on={draft.date === tomorrow} color={color} onClick={() => set({ date: tomorrow })}>Demain</Chip>
+          <Chip on={draft.date === today} color={color} onClick={() => setStart(today)}>Aujourd'hui</Chip>
+          <Chip on={draft.date === tomorrow} color={color} onClick={() => setStart(tomorrow)}>Demain</Chip>
           {/* La boîte est personnelle : pas pour une tâche partagée */}
           {!draft.sharedCal && <Chip on={draft.date === null} color={color} onClick={() => set({ date: null })}>Boîte</Chip>}
         </div>
@@ -239,6 +242,20 @@ export function DetailsStep({ draft, set, settings, clash, placeAfter, suggestio
               </div>
               {!days?.length && <p className="mt-2 text-xs" style={muted}>Touche au moins un jour</p>}
             </>
+          )}
+          {rec !== 'none' && (
+            <div className="mt-3 space-y-2">
+              <div className="flex items-center justify-between text-[16px]" style={primary}>Début
+                <Pill type="date" label="Début de la récurrence" value={draft.date ?? ''} onChange={setStart} text={draft.date ? short(draft.date) : 'Choisir'} />
+              </div>
+              <div className="flex items-center gap-1.5 text-[16px]" style={primary}><span className="flex-1">Fin</span>
+                <Pill type="date" label="Fin de la récurrence" value={draft.recurrenceEnd ?? ''} min={draft.date ?? undefined} text={draft.recurrenceEnd ? short(draft.recurrenceEnd) : 'Jamais'}
+                  onChange={v => set({ recurrenceEnd: v ? (draft.date && v < draft.date ? draft.date : v) : undefined })} />
+                {draft.recurrenceEnd && (
+                  <button type="button" aria-label="Retirer la fin" onClick={() => set({ recurrenceEnd: undefined })} className="tap44 flex h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--bg-card)' }}><X size={14} style={muted} /></button>
+                )}
+              </div>
+            </div>
           )}
         </Fold>
         <Fold icon={Bell} label="Rappels" value={alerts.length ? alerts.join(', ') : 'Aucun'}>

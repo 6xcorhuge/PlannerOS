@@ -20,11 +20,10 @@ import { WeekLetters, WeekStrip } from './WeekStrip';
 import { AgendaBar } from './AgendaBar';
 import { DayPull } from './DayPull';
 import { SearchSheet } from './SearchSheet';
-import { TL_RAIL_X } from './timeline';
 import { TaskCard } from './TaskCard';
 import { FreeTimeGap } from './FreeTimeGap';
 import { OverlapGroup } from './OverlapGroup';
-import { NowRail } from './NowRail';
+import { NowRail, TAIL } from './NowRail';
 import { TaskDetailSheet } from './TaskDetailSheet';
 import { EnergyMonitor } from './EnergyMonitor';
 import type { TaskItem, DisplayDensity } from '@/types';
@@ -874,10 +873,8 @@ export function AgendaScreen() {
               {density === 'minimal' && isTodaySelected && !currentTaskId && nowInsertIndex === displayItems.length && (
                 <CurrentTimeIndicator ref={nowIndicatorRef} accentColor={settings.accentColor} now={now} />
               )}
-              {/* La ligne ne s'arrête pas net : elle s'estompe vers la nuit */}
-              <div aria-hidden data-tl-tail className="h-14">
-                {density !== 'minimal' && <div className="h-full w-[2px]" style={{ marginLeft: TL_RAIL_X - 1, marginTop: -4, background: `linear-gradient(${isTodaySelected || selectedDate > todayStr ? 'color-mix(in srgb, var(--text-secondary) 22%, transparent)' : settings.accentColor}, #818CF8 55%, transparent)`, opacity: 0.8 }} />}
-              </div>
+              {/* Place de la ligne qui s'estompe vers la nuit (dessinée par NowRail) */}
+              <div aria-hidden data-tl-tail style={{ height: TAIL - 4 }} />
             </div>
           )}
         </FreezeLayout.Provider>

@@ -106,7 +106,7 @@ export const queuedCopy = (tasks: TaskItem[], task: TaskItem, day: string): Task
 export function copyForQueue(task: TaskItem, day: string): TaskItem {
   const now = Date.now();
   return {
-    ...task, id: generateId(), date: null, startTime: null, isAllDay: false, recurrence: 'none', recurrenceDays: undefined,
+    ...task, id: generateId(), date: null, startTime: null, isAllDay: false, recurrence: 'none', recurrenceDays: undefined, recurrenceEnd: undefined,
     alerts: [], completed: false, completedDates: [], completionTimes: undefined, subtaskDates: undefined, excludedDates: undefined, fixedTime: undefined, anchor: undefined, sharedCal: undefined, sharedDeleted: undefined,
     externalId: undefined, feedId: undefined, focusMode: undefined, queued: true, fromTaskId: task.id.split('__')[0], fromDate: day, source: 'user',
     // Avec étapes : les mêmes, déjà cochées si elles le sont dans l'agenda ; sans étapes : une seule, au nom de la tâche

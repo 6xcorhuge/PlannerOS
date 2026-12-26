@@ -30,6 +30,7 @@ export interface SharedTask {
   icon: string;
   recurrence: TaskRecurrence;
   recurrenceDays?: number[];
+  recurrenceEnd?: string;
   steps: string[];
   /** Seulement une catégorie fournie par l'app (les autres n'existent pas chez la personne) */
   categoryId?: string;
@@ -86,6 +87,7 @@ export function toShared(task: TaskItem, by: string, occurrence?: string): Share
     icon: task.icon,
     recurrence: single ? 'none' : task.recurrence,
     recurrenceDays: single ? undefined : task.recurrenceDays,
+    recurrenceEnd: single ? undefined : task.recurrenceEnd,
     steps: task.subtasks.filter(s => !s.solo).slice(0, MAX.steps).map(s => s.title.slice(0, MAX.step)),
     categoryId: DEFAULT_CATEGORIES.some(c => c.id === task.categoryId) ? task.categoryId : undefined,
     by: cleanName(by) || undefined,
@@ -99,7 +101,7 @@ const MAX_TASKS = 50;
 const pack = (t: SharedTask) => ({
     t: t.title, n: t.notes || undefined, o: t.location, u: t.link, d: t.date ?? undefined, h: t.startTime ?? undefined, m: t.durationMinutes,
     a: t.isAllDay ? 1 : undefined, c: t.color, i: t.icon, r: t.recurrence === 'none' ? undefined : t.recurrence,
-    j: t.recurrenceDays, s: t.steps.length ? t.steps : undefined, k: t.categoryId, p: t.by,
+    j: t.recurrenceDays, e: t.recurrenceEnd, s: t.steps.length ? t.steps : undefined, k: t.categoryId, p: t.by,
 });
 
 /** Une tâche : l'objet seul (lisible par les versions précédentes) ; plusieurs : { l: [...], p: nom }. null : trop long */
@@ -136,6 +138,7 @@ function unpack(x: unknown, by: unknown): SharedTask | null {
   const days = Array.isArray(o.j) ? [...new Set(o.j.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))] : [];
   let recurrence = date ? RECURRENCES.find(r => r === o.r) ?? 'none' : 'none';
   if (recurrence === 'custom' && !days.length) recurrence = 'none';
+  const until = recurrence !== 'none' && typeof o.e === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.e) && isValid(parseISO(o.e)) && o.e >= date! ? o.e : undefined;
   const color = typeof o.c === 'string' && /^#[0-9a-f]{6}$/i.test(o.c) && !isReservedColor(o.c) ? o.c : '#3B82F6';
   return {
     title, date, isAllDay, startTime: time, color, recurrence,
@@ -144,6 +147,7 @@ function unpack(x: unknown, by: unknown): SharedTask | null {
     durationMinutes: typeof o.m === 'number' && o.m >= 1 && o.m <= 1440 ? Math.round(o.m) : 30,
     icon: typeof o.i === 'string' && /^[A-Za-z0-9-]{1,40}$/.test(o.i) ? o.i : 'CheckCircle2',
     recurrenceDays: recurrence === 'custom' ? days : undefined,
+    recurrenceEnd: until,
     steps: Array.isArray(o.s) ? o.s.slice(0, MAX.steps).map(s => str(s, MAX.step).trim()).filter(Boolean) : [],
     categoryId: DEFAULT_CATEGORIES.find(c => c.id === o.k)?.id,
     by: cleanName(str(by, 200)) || undefined,
@@ -169,7 +173,7 @@ export async function parseShareLink(text: string): Promise<SharedTask[] | null>
 
 /** Empreinte du contenu : reconnaît une tâche déjà ajoutée depuis le même lien */
 export function shareKey(t: SharedTask): string {
-  const s = JSON.stringify([t.title, t.notes, t.date, t.startTime, t.durationMinutes, t.recurrence, t.recurrenceDays, t.steps]);
+  const s = JSON.stringify([t.title, t.notes, t.date, t.startTime, t.durationMinutes, t.recurrence, t.recurrenceDays, t.steps, ...(t.recurrenceEnd ? [t.recurrenceEnd] : [])]);
   let h1 = 5381, h2 = 52711;
   for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = (h1 * 33) ^ c; h2 = (h2 * 31) ^ c; }
   return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
@@ -182,7 +186,7 @@ export function fromShared(t: SharedTask, to: 'agenda' | 'inbox', categoryIds: s
     id: generateId(), title: t.title, notes: t.notes, location: t.location, link: t.link,
     date: planned ? t.date : null, startTime: planned ? t.startTime : null, isAllDay: planned && t.isAllDay,
     durationMinutes: t.durationMinutes, completed: false, completedDates: [], color: t.color, icon: t.icon,
-    recurrence: planned ? t.recurrence : 'none', recurrenceDays: planned ? t.recurrenceDays : undefined,
+    recurrence: planned ? t.recurrence : 'none', recurrenceDays: planned ? t.recurrenceDays : undefined, recurrenceEnd: planned ? t.recurrenceEnd : undefined,
     alerts: planned && t.startTime ? [0] : [], energyLevel: 1,
     subtasks: t.steps.map(title => ({ id: generateId(), title, completed: false })),
     categoryId: t.categoryId && categoryIds.includes(t.categoryId) ? t.categoryId : undefined,

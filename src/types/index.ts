@@ -83,6 +83,8 @@ export interface TaskItem {
   recurrence: TaskRecurrence;
   /** Jours choisis pour la récurrence 'custom' (0 = dimanche … 6 = samedi) */
   recurrenceDays?: number[];
+  /** Dernier jour de la répétition, inclus ; absent = sans fin. (Le premier jour est `date`.) */
+  recurrenceEnd?: string;
   alerts: number[]; // minutes avant (0 = au début)
   energyLevel: EnergyLevel;
   subtasks: SubTask[];
@@ -237,6 +239,7 @@ export interface TaskDraft {
   icon: string;
   recurrence: TaskRecurrence;
   recurrenceDays?: number[];
+  recurrenceEnd?: string;
   alerts: number[];
   energyLevel: EnergyLevel;
   subtasks: SubTask[];
