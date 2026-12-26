@@ -664,6 +664,15 @@ export function SettingsScreen() {
                 {/* Aperçu interactif en direct */}
                 <PresentationPreview settings={settings} />
 
+                {/* iPhone : la molette du bouton + remplace la barre d'onglets, sauf si on préfère la garder */}
+                <div className="flex items-center justify-between gap-3 rounded-2xl p-4 rail:hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Barre d'onglets en bas</span>
+                    <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>Sans elle, reste appuyé sur + pour changer d'onglet</span>
+                  </span>
+                  <Toggle checked={!!settings.tabBar} onChange={v => void updateSettings({ tabBar: v })} accentColor={settings.accentColor} />
+                </div>
+
                 {/* Couleur d'accentuation */}
                 <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
                   <div className="flex items-center justify-between">

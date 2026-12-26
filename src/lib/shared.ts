@@ -14,6 +14,7 @@ import { db } from './db';
 import { generateId, getTasksForDate, toLocalDateStr } from './dateUtils';
 import { generateSyncCode, normalizeSyncCode } from './sync';
 import { deviceOf, syncWatches } from './calendarPush';
+import { MAX_LINK, MAX_LOCATION } from './places';
 import { useAppStore } from '@/store/useAppStore';
 import type { SharedCalendar, TaskItem, TaskRecurrence } from '@/types';
 
@@ -27,7 +28,7 @@ export interface SharedRow {
 }
 
 interface Content {
-  title: string; notes: string; date: string | null; startTime: string | null; durationMinutes: number; isAllDay: boolean;
+  title: string; notes: string; location?: string; link?: string; date: string | null; startTime: string | null; durationMinutes: number; isAllDay: boolean;
   color: string; icon: string; recurrence: TaskRecurrence; recurrenceDays: number[]; excludedDates: string[];
   fixedTime: boolean; subtasks: { id: string; title: string }[];
 }
@@ -106,14 +107,14 @@ function memberId(syncCode: string, calCode: string): Promise<string> {
 
 function contentOf(t: TaskItem): Content {
   return {
-    title: t.title, notes: t.notes ?? '', date: t.date, startTime: t.isAllDay ? null : t.startTime, durationMinutes: t.durationMinutes, isAllDay: t.isAllDay,
+    title: t.title, notes: t.notes ?? '', location: t.location || undefined, link: t.link || undefined, date: t.date, startTime: t.isAllDay ? null : t.startTime, durationMinutes: t.durationMinutes, isAllDay: t.isAllDay,
     color: t.color, icon: t.icon, recurrence: t.recurrence, recurrenceDays: t.recurrence === 'custom' ? [...(t.recurrenceDays ?? [])] : [],
     excludedDates: t.excludedDates ? [...t.excludedDates] : [], fixedTime: !!t.fixedTime,
     subtasks: t.subtasks.filter(s => !s.solo).map(s => ({ id: s.id, title: s.title })),
   };
 }
 const contentFrom = (d: SharedTaskData): Content => ({
-  title: d.title, notes: d.notes, date: d.date, startTime: d.startTime, durationMinutes: d.durationMinutes, isAllDay: d.isAllDay,
+  title: d.title, notes: d.notes, location: d.location || undefined, link: d.link || undefined, date: d.date, startTime: d.startTime, durationMinutes: d.durationMinutes, isAllDay: d.isAllDay,
   color: d.color, icon: d.icon, recurrence: d.recurrence, recurrenceDays: d.recurrenceDays, excludedDates: d.excludedDates,
   fixedTime: d.fixedTime, subtasks: d.subtasks,
 });
@@ -165,7 +166,7 @@ function taskFrom(cal: string, d: SharedTaskData, m: Marks, old: TaskItem | unde
   return {
     ...(old ?? { energyLevel: 1 as const, source: 'user' as const, createdAt: d.createdAt }),
     id: d.id, sharedCal: cal, sharedDeleted: deletedBy,
-    title: d.title, notes: d.notes, date: d.date, startTime: d.startTime, durationMinutes: d.durationMinutes, isAllDay: d.isAllDay,
+    title: d.title, notes: d.notes, location: typeof d.location === 'string' ? d.location.slice(0, MAX_LOCATION) || undefined : undefined, link: typeof d.link === 'string' ? d.link.slice(0, MAX_LINK) || undefined : undefined, date: d.date, startTime: d.startTime, durationMinutes: d.durationMinutes, isAllDay: d.isAllDay,
     color: d.color, icon: d.icon, recurrence: d.recurrence, recurrenceDays: d.recurrenceDays.length ? d.recurrenceDays : undefined,
     excludedDates: d.excludedDates.length ? d.excludedDates : undefined, fixedTime: d.fixedTime || undefined,
     subtasks: d.subtasks.map(s => ({ ...oldSubs.get(s.id), id: s.id, title: s.title, completed: !!m.subs[s.id] })),

@@ -3,7 +3,8 @@ import { EnergyIcon } from '@/components/common/EnergyIcon';
 import { onColor } from '@/lib/contrast';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect } from 'react';
-import { addDays, parseISO } from 'date-fns';
+import { addDays, format, parseISO } from 'date-fns';
+import { fr } from 'date-fns/locale';
 import {
   X, Trash2, Copy, Inbox, Clock, Calendar, Zap,
   Edit3, ChevronRight, CheckSquare, Square, Play, Minus, Plus, ArrowRight, Sparkles, Trophy, ExternalLink, BookmarkPlus, Hourglass, ListPlus, Check, Share2
@@ -27,6 +28,7 @@ import { ImportedEventPanel } from './ImportedEventPanel';
 import { SHEET_LARGE } from '@/components/sport/BottomSheet';
 import { breakdownTask } from '@/lib/breakdown';
 import { generateId } from '@/lib/dateUtils';
+import { PlaceLines } from '@/components/common/PlaceLines';
 import { copyForQueue, queuedCopy } from '@/lib/queue';
 import { isSportTask } from '@/sport/hevy';
 import { useSportStore } from '@/sport/useSportStore';
@@ -358,7 +360,7 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                     </span>
                   )}
                   <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-                    · {formatDuration(liveTask.durationMinutes)}
+                    {liveTask.startTime ? '· ' : ''}{formatDuration(liveTask.durationMinutes)}
                   </span>
                 </div>
               </div>
@@ -527,8 +529,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                 {liveTask.sharedBy && <SharedByBadge name={liveTask.sharedBy} long />}
                 <div className="flex items-center gap-3">
                   <Calendar size={16} style={{ color: 'var(--text-secondary)' }} />
-                  <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                    {liveTask.date ?? date}
+                  <span className="text-sm first-letter:uppercase" style={{ color: 'var(--text-primary)' }}>
+                    {format(parseISO(liveTask.recurrence !== 'none' ? occurrenceDate : liveTask.date ?? date), 'EEEE d MMMM', { locale: fr })}
                   </span>
                 </div>
                 {liveTask.energyLevel !== 0 && (
@@ -548,6 +550,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
                   </div>
                 )}
               </div>
+
+              <PlaceLines location={liveTask.location} link={liveTask.link} className="mt-4" />
 
               {/* Notes */}
               {liveTask.notes && (

@@ -12,6 +12,7 @@ import { SharedCalBadge, TaskNewsDot } from '@/components/common/SharedCalBadge'
 import { pickAttrs, usePick } from '@/lib/selection';
 import { PICK_RING, SelectCircle } from '@/components/common/SelectCircle';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
+import { formatDuration } from '@/lib/dateUtils';
 import { setOverride } from '@/lib/prefs';
 
 export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string; onOpen: (t: TaskItem) => void }) {
@@ -35,6 +36,7 @@ export function AllDayRow({ task, date, onOpen }: { task: TaskItem; date: string
         style={{ color: done ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: done || task.sharedDeleted ? 'line-through' : 'none' }}>
         {task.title}
       </span>
+      {!task.isAllDay && task.durationMinutes > 0 && <span className="flex-shrink-0 text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>{formatDuration(task.durationMinutes)}</span>}
       {task.sharedCal && <TaskNewsDot task={task} />}
       {task.sharedCal && <SharedCalBadge task={task} date={date} done={done} />}
       {task.sharedBy && <SharedByBadge name={task.sharedBy} />}

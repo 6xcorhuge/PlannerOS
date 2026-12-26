@@ -5,6 +5,7 @@ import { parseISO, isValid, format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import type { TaskItem, TaskRecurrence } from '@/types';
 import { DEFAULT_CATEGORIES } from '@/lib/categories';
+import { MAX_LINK, MAX_LOCATION, safeLink } from '@/lib/places';
 import { isReservedColor } from '@/lib/anchors';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 
@@ -19,6 +20,8 @@ const RECURRENCES: TaskRecurrence[] = ['none', 'daily', 'weekdays', 'weekly', 'm
 export interface SharedTask {
   title: string;
   notes: string;
+  location?: string;
+  link?: string;
   date: string | null;
   startTime: string | null;
   durationMinutes: number;
@@ -74,6 +77,7 @@ export function toShared(task: TaskItem, by: string, occurrence?: string): Share
   return {
     title: task.title.slice(0, MAX.title),
     notes: (task.notes ?? '').slice(0, MAX.notes),
+    location: task.location?.slice(0, MAX_LOCATION) || undefined, link: task.link?.slice(0, MAX_LINK) || undefined,
     date: occurrence ?? task.date,
     startTime: task.isAllDay ? null : task.startTime,
     durationMinutes: task.durationMinutes,
@@ -93,7 +97,7 @@ const MAX_TASKS = 50;
 
 // Clés courtes et valeurs par défaut omises : lien plus court
 const pack = (t: SharedTask) => ({
-    t: t.title, n: t.notes || undefined, d: t.date ?? undefined, h: t.startTime ?? undefined, m: t.durationMinutes,
+    t: t.title, n: t.notes || undefined, o: t.location, u: t.link, d: t.date ?? undefined, h: t.startTime ?? undefined, m: t.durationMinutes,
     a: t.isAllDay ? 1 : undefined, c: t.color, i: t.icon, r: t.recurrence === 'none' ? undefined : t.recurrence,
     j: t.recurrenceDays, s: t.steps.length ? t.steps : undefined, k: t.categoryId, p: t.by,
 });
@@ -136,6 +140,7 @@ function unpack(x: unknown, by: unknown): SharedTask | null {
   return {
     title, date, isAllDay, startTime: time, color, recurrence,
     notes: str(o.n, MAX.notes),
+    location: str(o.o, MAX_LOCATION).trim() || undefined, link: safeLink(o.u) ?? undefined,
     durationMinutes: typeof o.m === 'number' && o.m >= 1 && o.m <= 1440 ? Math.round(o.m) : 30,
     icon: typeof o.i === 'string' && /^[A-Za-z0-9-]{1,40}$/.test(o.i) ? o.i : 'CheckCircle2',
     recurrenceDays: recurrence === 'custom' ? days : undefined,
@@ -174,7 +179,7 @@ export function shareKey(t: SharedTask): string {
 export function fromShared(t: SharedTask, to: 'agenda' | 'inbox', categoryIds: string[]): TaskItem {
   const planned = to === 'agenda' && t.date !== null;
   return {
-    id: generateId(), title: t.title, notes: t.notes,
+    id: generateId(), title: t.title, notes: t.notes, location: t.location, link: t.link,
     date: planned ? t.date : null, startTime: planned ? t.startTime : null, isAllDay: planned && t.isAllDay,
     durationMinutes: t.durationMinutes, completed: false, completedDates: [], color: t.color, icon: t.icon,
     recurrence: planned ? t.recurrence : 'none', recurrenceDays: planned ? t.recurrenceDays : undefined,

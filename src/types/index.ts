@@ -55,6 +55,9 @@ export interface TaskItem {
   id: string;
   title: string;
   notes?: string;
+  /** Lieu (texte libre, s'ouvre dans Plans) et lien web */
+  location?: string;
+  link?: string;
   date: string | null; // YYYY-MM-DD ou null si dans la Boîte
   startTime: string | null; // HH:mm ou null
   durationMinutes: number;
@@ -164,6 +167,8 @@ export interface AppSettings {
   smartIconsEnabled: boolean;
   smartSuggestionsEnabled: boolean;
   aiAssistantVisible: boolean;
+  /** iPhone : garder la barre d'onglets en bas (absent : molette du bouton + seulement) */
+  tabBar?: boolean;
   rescheduleReminderTime: string | null;
   includeRecurringInReschedule: boolean;
   includeAllDayInReschedule: boolean;
@@ -216,6 +221,8 @@ export interface TaskDraft {
   id?: string; // si édition
   title: string;
   notes: string;
+  location?: string;
+  link?: string;
   date: string | null;
   startTime: string | null;
   durationMinutes: number;

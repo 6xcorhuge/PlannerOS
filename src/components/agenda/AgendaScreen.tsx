@@ -2,7 +2,7 @@
 import { EASE_OUT_CSS } from '@/lib/motion';
 import { onColor } from '@/lib/contrast';
 import { useShared } from '@/lib/shared';
-import { useState, useRef, useEffect, useLayoutEffect, useMemo, forwardRef, Fragment } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   format, parseISO, startOfMonth, endOfMonth, startOfWeek,
@@ -258,6 +258,12 @@ export function AgendaScreen() {
   const freezeFor = (ms = 650) => { setFreeze(true); if (freezeT.current) window.clearTimeout(freezeT.current); freezeT.current = window.setTimeout(() => setFreeze(false), ms); };
   // (iPad seulement : sur iPhone la feuille ne change pas de taille, rien à geler — et ça éviterait un rendu de toutes les cartes)
   const toggleCal = (v: boolean) => { if (rail) freezeFor(); if (v) setCalMounted(true); setCal(v); };
+  // iPhone : jour choisi dans le mois → la feuille remonte, retour au bandeau des semaines (sur iPad, les deux restent côte à côte)
+  const pickDay = useCallback((d: string) => {
+    setSelectedDate(d);
+    setCalView(false);
+    try { localStorage.setItem('planneros:agenda-cal', '0'); } catch { /* privé */ }
+  }, [setSelectedDate]);
   const EASE = EASE_OUT_CSS;
   // Position de la feuille (et fondu du calendrier) écrite directement dans le DOM
   const place = (y: number, animate: boolean) => {
@@ -764,7 +770,7 @@ export function AgendaScreen() {
         <MonthCalendar onPick={setSelectedDate} className="w-[min(26rem,44%)] flex-shrink-0 pb-10" />
       )) : calMounted && (
         <div ref={calBoxRef} className="absolute inset-x-0 top-0" style={{ height: calTarget, opacity: phoneOpen ? 1 : 0, pointerEvents: phoneOpen ? 'auto' : 'none' }}>
-          <MonthCalendar onPick={setSelectedDate} open={phoneOpen} className="h-full pb-2" />
+          <MonthCalendar onPick={pickDay} open={phoneOpen} className="h-full pb-2" />
         </div>
       )}
       {/* Feuille des tâches : sa poignée se glisse (bas = calendrier, haut = vue classique) */}

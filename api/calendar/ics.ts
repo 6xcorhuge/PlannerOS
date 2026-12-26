@@ -8,6 +8,8 @@ interface Task {
   id: string;
   title?: string;
   notes?: string;
+  location?: string;
+  link?: string;
   date?: string | null;
   startTime?: string | null;
   durationMinutes?: number;
@@ -109,6 +111,7 @@ function firstMatching(start: string, days: number[]): string {
 function description(task: Task): string {
   const lines: string[] = [];
   if (task.notes) lines.push(task.notes);
+  if (task.link) lines.push(task.link);
   const steps = (task.subtasks ?? []).filter(s => s.title);
   if (steps.length) {
     if (lines.length) lines.push('');
@@ -149,6 +152,7 @@ function eventLines(task: Task, overrides: { date: string; done: boolean } | nul
     }
   }
   lines.push(`SUMMARY:${escapeText(`${done ? '✓ ' : ''}${task.title ?? 'Tâche'}`)}`);
+  if (task.location) lines.push(`LOCATION:${escapeText(task.location)}`);
   const desc = description(task);
   if (desc) lines.push(`DESCRIPTION:${escapeText(desc)}`);
   lines.push(`TRANSP:${done ? 'TRANSPARENT' : 'OPAQUE'}`, 'END:VEVENT');

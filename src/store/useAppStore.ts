@@ -401,6 +401,8 @@ export const useAppStore = create<AppState>()(
         id: original.id,
         title: original.title,
         notes: original.notes ?? '',
+        location: original.location,
+        link: original.link,
         date: original.date,
         startTime: original.startTime,
         durationMinutes: original.durationMinutes,
@@ -473,6 +475,8 @@ export const useAppStore = create<AppState>()(
         await get().updateTask(taskDraft.id, {
           title: taskDraft.title,
           notes: taskDraft.notes,
+          location: taskDraft.location?.trim() || undefined,
+          link: taskDraft.link?.trim() || undefined,
           date: taskDraft.date,
           startTime: taskDraft.isAllDay ? null : taskDraft.startTime,
           durationMinutes: taskDraft.durationMinutes,
@@ -500,6 +504,8 @@ export const useAppStore = create<AppState>()(
         await get().addTask({
           title: taskDraft.title,
           notes: taskDraft.notes,
+          location: taskDraft.location?.trim() || undefined,
+          link: taskDraft.link?.trim() || undefined,
           date: taskDraft.date,
           startTime: taskDraft.isAllDay ? null : taskDraft.startTime,
           durationMinutes: taskDraft.durationMinutes,
