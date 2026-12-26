@@ -17,7 +17,7 @@ import { Donut, LineChart, Seg } from './charts';
 import { splitByCategory } from '@/budget/compute';
 import { AccountLogo, CatIcon, DayGroup, DebitRow, SheetTitle, SignToggle, TxRow, groupByDay, signedAmount } from './parts';
 import { AccountEditSheet } from './AccountEditSheet';
-import { useUndo } from '@/budget/useUndo';
+import { notify } from '@/lib/notice';
 
 type Data = ReturnType<typeof useBudgetData>;
 const monthLabel = (m: string) => format(parseISO(`${m}-01`), 'MMMM yyyy', { locale: fr });
@@ -458,7 +458,7 @@ function TxDetailSheet({ data }: { data: Data }) {
             <button type="button" onClick={() => { close(); openEditor({ prefill: { ...m, id: undefined as unknown as string, createdAt: undefined as unknown as number, reimburses: undefined, date: format(new Date(), 'yyyy-MM-dd') } }); }} className="flex items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}><Copy size={17} /> Dupliquer</button>
           </div>
         )}
-        <button type="button" onClick={() => { if (!confirm) { setConfirm(true); return; } deleteMovement(m.id); const gone = m; useUndo.getState().show(`Supprimé · ${gone.title || c?.name || 'opération'} · ${euro(gone.amount)}`, () => saveMovement(gone)); close(); }}
+        <button type="button" onClick={() => { if (!confirm) { setConfirm(true); return; } deleteMovement(m.id); const gone = m; notify(`Supprimé · ${gone.title || c?.name || 'opération'} · ${euro(gone.amount)}`, { Icon: Trash2, undo: () => saveMovement(gone) }); close(); }}
           className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[16px] font-semibold" style={{ backgroundColor: confirm ? '#FF453A' : 'var(--bg-secondary)', color: confirm ? '#fff' : 'var(--danger-ink)' }}>
           <Trash2 size={17} /> {confirm ? 'Confirmer la suppression' : 'Supprimer'}
         </button>

@@ -1,14 +1,17 @@
 // Rappels dans l'app : vérifie régulièrement les alertes des tâches et prévient
 // l'utilisateur (bandeau + son + vibration, ou notification système si l'app
 // est en arrière-plan). Les notifications app fermée passent par le push serveur.
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, Play, X, Check, Forward, Sun } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bell, Check, Moon, Play, Sun, TrainFront, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { computeReminders, type Reminder } from '@/lib/reminders';
 import { playNotificationSound } from '@/lib/audio';
 import { syncPushReminders } from '@/lib/push';
+import { ink, onColor } from '@/lib/contrast';
+import { DynamicIcon } from '@/components/common/DynamicIcon';
 
 const FIRED_KEY = 'planneros.firedReminders';
 const CHECK_INTERVAL_MS = 15_000;
@@ -130,96 +133,69 @@ export function ReminderCenter() {
     overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled,
   ]);
 
-  return (
-    <div className="fixed top-safe left-0 right-0 z-[60] pointer-events-none flex flex-col items-center gap-2 px-4 pt-2">
-      <AnimatePresence>
+  // En haut, sous l'îlot : la place des messages que l'app envoie d'elle-même (comme une notification iOS).
+  return createPortal(
+    <div className="pointer-events-none fixed inset-x-0 top-safe z-[125] flex rail:left-[88px] flex-col items-center gap-2 px-3 pt-1.5">
+      <AnimatePresence mode="popLayout">
         {toasts.map(r => {
-          // Ligne d'en-tête courte, titre de la tâche en entier, puis actions nommées
-          const label = r.kind === 'late'
-            ? 'Tu as terminé ?'
-            : r.kind === 'task'
-              ? r.body
-              : r.kind === 'train' ? 'Confirme ton TGV Max'
-              : r.kind === 'morning' ? 'Plan du matin' : 'Point du soir';
-          const heading = r.subject ?? r.title;
-          const detail = r.kind === 'morning' || r.kind === 'evening' || r.kind === 'train' ? r.body.replace(`${r.subject} · `, '') : null;
+          const task = r.taskId ? tasks.find(t => t.id === r.taskId!.split('__')[0]) : undefined;
           const close = () => dismiss(r.id);
-
+          const label = r.kind === 'late' ? 'Tu as terminé ?' : r.kind === 'task' ? r.body : r.kind === 'train' ? 'Confirme ton TGV Max' : r.kind === 'morning' ? 'Plan du matin' : 'Point du soir';
+          const detail = r.kind === 'morning' || r.kind === 'evening' || r.kind === 'train' ? r.body.replace(`${r.subject} · `, '') : null;
+          // Un seul geste mis en avant, le seul en couleur ; « en retard » en propose deux, écrits en toutes lettres
+          const main = r.kind === 'task' && r.taskId ? { name: 'Lancer le Focus', Icon: Play, run: () => startFocus(r.taskId!, r.date) }
+            : r.kind === 'evening' ? { name: 'Replanifier', Icon: ArrowRight, run: () => setRescheduleOpen(true) }
+            : r.kind === 'train' ? { name: 'Ouvrir SNCF Connect', Icon: ArrowUpRight, run: () => { window.open('https://www.sncf-connect.com/', '_blank', 'noopener'); } }
+            : null;
           return (
-            <motion.div
-              key={r.id}
-              initial={{ opacity: 0, y: -24 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -24 }}
-              role="alert"
-              className="pointer-events-auto w-full max-w-md rounded-2xl px-4 pt-3 pb-3 shadow-2xl"
-              style={{ backgroundColor: settings.accentColor }}
-            >
-              <div className="flex items-start gap-3">
-                {r.kind === 'morning'
-                  ? <Sun size={20} color="#FFFFFF" className="mt-0.5 flex-shrink-0" />
-                  : <Bell size={20} color="#FFFFFF" className="mt-0.5 flex-shrink-0" />}
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-white/80">{label}</p>
-                  <p className="text-base font-bold leading-snug text-white line-clamp-2">{heading}</p>
-                  {detail && <p className="mt-0.5 text-xs text-white/85">{detail}</p>}
-                </div>
-                <button
-                  type="button"
-                  onClick={close}
-                  className="-mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-black/15"
-                  aria-label="Fermer le rappel"
-                >
-                  <X size={15} color="#FFFFFF" />
-                </button>
-              </div>
-
-              <div className="mt-3 flex gap-2">
-                {r.kind === 'late' && r.taskId && (
-                  <ToastButton accent={settings.accentColor} primary onClick={() => { void toggleTaskComplete(r.taskId!, r.date); close(); }}>
-                    <Check size={15} /> C'est fait
-                  </ToastButton>
-                )}
-                {(r.kind === 'late' || r.kind === 'evening') && (
-                  <ToastButton accent={settings.accentColor} primary={r.kind === 'evening'} onClick={() => { setRescheduleOpen(true); close(); }}>
-                    <Forward size={15} /> Replanifier
-                  </ToastButton>
-                )}
-                {r.kind === 'task' && r.taskId && (
-                  <ToastButton accent={settings.accentColor} primary onClick={() => { startFocus(r.taskId!, r.date); close(); }}>
-                    <Play size={15} /> Lancer le Focus
-                  </ToastButton>
-                )}
-                {r.kind === 'train' && (
-                  <ToastButton accent={settings.accentColor} primary onClick={() => { window.open('https://www.sncf-connect.com/', '_blank', 'noopener'); close(); }}>
-                    Ouvrir SNCF Connect
-                  </ToastButton>
-                )}
-                {r.kind !== 'late' && r.kind !== 'evening' && r.kind !== 'task' && (
-                  <ToastButton accent={settings.accentColor} primary onClick={close}>OK</ToastButton>
-                )}
-              </div>
-            </motion.div>
+            <ReminderCard key={r.id} onClose={close} color={task?.color ?? settings.accentColor} icon={task ? <DynamicIcon name={task.icon} size={21} /> : r.kind === 'morning' ? <Sun size={21} /> : r.kind === 'train' ? <TrainFront size={21} /> : r.kind === 'evening' ? <Moon size={21} /> : <Bell size={21} />}
+              label={label} title={r.subject ?? r.title} detail={detail}
+              main={main && { ...main, run: () => { main.run(); close(); } }}
+              late={r.kind === 'late' && r.taskId ? {
+                done: () => { void toggleTaskComplete(r.taskId!, r.date); close(); },
+                plan: () => { setRescheduleOpen(true); close(); },
+              } : null} />
           );
         })}
       </AnimatePresence>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
-function ToastButton({
-  children, onClick, accent: _accent, primary = false,
-}: { children: React.ReactNode; onClick: () => void; accent: string; primary?: boolean }) {
+const DROP = { type: 'spring', stiffness: 330, damping: 28, mass: 0.9 } as const;
+
+/** Carte de verre ; on la chasse en la poussant vers le haut */
+function ReminderCard({ ref, color, icon, label, title, detail, main, late, onClose }: {
+  ref?: Ref<HTMLDivElement>; color: string; icon: ReactNode; label: string; title: string; detail: string | null;
+  main: { name: string; Icon: LucideIcon; run: () => void } | null; late: { done: () => void; plan: () => void } | null; onClose: () => void;
+}) {
+  const tint = { backgroundColor: `color-mix(in srgb, ${color} 90%, transparent)`, color: onColor(color) };
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold"
-      style={primary
-        ? { backgroundColor: '#FFFFFF', color: 'var(--accent-ink)' }
-        : { backgroundColor: 'rgba(255,255,255,0.2)', color: '#FFFFFF' }}
-    >
-      {children}
-    </button>
+    <motion.div ref={ref} layout drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.8, bottom: 0.08 }}
+      onDragEnd={(_, i) => { if (i.offset.y < -24 || i.velocity.y < -350) onClose(); }}
+      initial={{ y: -70, scale: 0.6, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: -70, scale: 0.6, opacity: 0 }} transition={{ ...DROP, opacity: { duration: 0.2 } }}
+      role="alert" className="glass glass-solid pointer-events-auto w-full max-w-[28rem] touch-none p-3" style={{ borderRadius: 30, color: 'var(--text-primary)' }}>
+      <div className="flex items-center gap-3">
+        <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `color-mix(in srgb, ${color} 20%, transparent)`, color: ink(color) }} aria-hidden>{icon}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] leading-tight opacity-75">{label}</span>
+          <span className="line-clamp-2 text-[17px] font-semibold leading-snug">{title}</span>
+          {detail && <span className="line-clamp-2 text-[13px] leading-snug opacity-75">{detail}</span>}
+        </span>
+        {main && (
+          <motion.button type="button" whileTap={{ scale: 1.12 }} transition={DROP} onClick={main.run} aria-label={main.name} className="h-12 w-12 flex-shrink-0">
+            <span className="glass flex h-full w-full items-center justify-center rounded-full" style={tint}><main.Icon size={21} strokeWidth={2.4} fill={main.Icon === Play ? 'currentColor' : 'none'} className={main.Icon === Play ? 'ml-0.5' : ''} /></span>
+          </motion.button>
+        )}
+      </div>
+      {late && (
+        <div className="mt-3 flex gap-2">
+          <motion.button type="button" whileTap={{ scale: 1.04 }} transition={DROP} onClick={late.plan} className="h-11 flex-1 rounded-full text-[15px] font-semibold" style={{ backgroundColor: 'var(--glass-on)' }}>Replanifier</motion.button>
+          <motion.button type="button" whileTap={{ scale: 1.04 }} transition={DROP} onClick={late.done} className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-[15px] font-semibold" style={tint}><Check size={17} strokeWidth={2.8} />C'est fait</motion.button>
+        </div>
+      )}
+      <button type="button" onClick={onClose} className="sr-only">Fermer le rappel</button>
+    </motion.div>
   );
 }

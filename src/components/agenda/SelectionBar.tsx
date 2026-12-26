@@ -1,9 +1,10 @@
 // Sélection multiple de l'agenda : barre d'actions en bas (à la place des onglets) et ses questions.
 // Toute action se rattrape avec « Annuler » pendant quelques secondes, sauf le partage.
 import { useEffect, useState, type ReactNode } from 'react';
+import { notify } from '@/lib/notice';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CalendarDays, Plus, Repeat, Share2, Tag, Trash2, Users, X } from 'lucide-react';
+import { CalendarDays, CircleSlash, Link2, Plus, Repeat, Share2, Tag, Trash2, Users, X, type LucideIcon } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import type { SharedCalendar, TaskCategory, TaskItem } from '@/types';
@@ -19,7 +20,6 @@ import { AskNameSheet } from '@/components/task/AskNameSheet';
 
 interface Item { task: TaskItem; date: string }
 type Ask = null | 'name' | 'share' | 'delete' | 'category' | 'calendar';
-interface Toast { text: string; undo?: () => Promise<void>; key: number }
 
 const BTN = 'flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-[15px] font-semibold';
 const soft = { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' };
@@ -37,14 +37,8 @@ export function SelectionBar({ dayKeys }: { /** tâches visibles du jour affich�
   const settings = useAppStore(st => st.settings);
   const { vibrateLight, vibrateMedium } = useHaptics();
   const [ask, setAsk] = useState<Ask>(null);
-  const [toast, setToast] = useState<Toast | null>(null);
   const { setMany, stop } = useSelection.getState();
 
-  useEffect(() => {
-    if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), toast.undo ? 7000 : 4000);
-    return () => window.clearTimeout(id);
-  }, [toast]);
   // Échap (ordinateur, iPad avec clavier) ; quitter l'agenda termine la sélection
   useEffect(() => {
     if (!on) return;
@@ -68,7 +62,7 @@ export function SelectionBar({ dayKeys }: { /** tâches visibles du jour affich�
   const inShared = uniq(own.filter(i => i.task.sharedCal)).length;
   const mine = own.filter(i => !i.task.sharedCal);
 
-  const finish = (text: string, undo?: Toast['undo']) => { setAsk(null); stop(); setToast({ text, undo, key: Date.now() }); };
+  const finish = (text: string, Icon: LucideIcon, undo?: () => Promise<void>) => { setAsk(null); stop(); notify(text, { Icon, undo }); };
 
   // ───── Partager ─────
   const share = async (scope: 'occurrence' | 'series', name: string) => {
@@ -80,10 +74,10 @@ export function SelectionBar({ dayKeys }: { /** tâches visibles du jour affich�
       return [toShared(i.task, name, single ? i.date : undefined)];
     });
     const r = await shareTasks(list);
-    if (r === 'shared') finish(`${plural(list.length)} partagée${s(list.length)}`);
-    else if (r === 'copied') finish('Lien copié : colle-le dans un message.');
-    else if (r === 'toolong') setToast({ text: 'Trop de tâches pour un seul lien : partage-les en deux fois.', key: Date.now() });
-    else if (r === 'error') setToast({ text: 'Partage impossible sur cet appareil.', key: Date.now() });
+    if (r === 'shared') finish(`${plural(list.length)} partagée${s(list.length)}`, Share2);
+    else if (r === 'copied') finish('Lien copié', Link2);
+    else if (r === 'toolong') notify('Trop de tâches pour un seul lien : partage-les en deux fois.', { Icon: CircleSlash });
+    else if (r === 'error') notify('Partage impossible sur cet appareil.', { Icon: CircleSlash });
   };
   const askShare = (name = settings.displayName) => {
     vibrateLight();
@@ -105,7 +99,7 @@ export function SelectionBar({ dayKeys }: { /** tâches visibles du jour affich�
     }
     const gone = before.filter(t => scope === 'series' || t.recurrence === 'none').map(t => t.id);
     if (gone.length) await app.deleteTasks(gone);
-    finish(`${plural(count)} supprimée${s(count)}`, () => app.restoreTasks(before));
+    finish(`${plural(count)} supprimée${s(count)}`, Trash2, () => app.restoreTasks(before));
   };
 
   // ───── Catégorie (tâches perso) ─────
@@ -114,7 +108,7 @@ export function SelectionBar({ dayKeys }: { /** tâches visibles du jour affich�
     const app = useAppStore.getState();
     const before = uniq(mine);
     for (const t of before) await app.updateTask(t.id, cat ? { categoryId: cat.id, color: cat.color } : { categoryId: undefined });
-    finish(cat ? `${plural(before.length)} dans « ${cat.name} »` : `${plural(before.length)} sans catégorie`, () => app.restoreTasks(before));
+    finish(cat ? `${plural(before.length)} dans « ${cat.name} »` : `${plural(before.length)} sans catégorie`, Tag, () => app.restoreTasks(before));
   };
 
   // ───── Calendrier partagé (tâches perso) ─────
@@ -126,7 +120,7 @@ export function SelectionBar({ dayKeys }: { /** tâches visibles du jour affich�
     const moved = before.map(t => ({ ...t, id: generateId(), sharedCal: cal.id, color: meta.color, queued: undefined, updatedAt: undefined }));
     await app.importTasksBulk(moved);
     await app.deleteTasks(before.map(t => t.id));
-    finish(`${plural(before.length)} dans « ${meta.name} »`, async () => { await app.deleteTasks(moved.map(t => t.id)); await app.restoreTasks(before); });
+    finish(`${plural(before.length)} dans « ${meta.name} »`, CalendarDays, async () => { await app.deleteTasks(moved.map(t => t.id)); await app.restoreTasks(before); });
   };
 
   const actions: { label: string; icon: ReactNode; run: () => void; off: boolean; red?: boolean }[] = [
@@ -213,17 +207,6 @@ export function SelectionBar({ dayKeys }: { /** tâches visibles du jour affich�
         <Limits items={items} imported={imported} shared={inShared} what="sont déjà dans un calendrier partagé" />
         {mine.length > 0 && <CalendarList count={uniq(mine).length} onPick={moveTo} onCreate={() => { setAsk(null); openSharedSheet({ mode: 'create' }); }} />}
       </Question>
-
-      <AnimatePresence>
-        {toast && (
-          <motion.div key={toast.key} initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }} role="status"
-            className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-1.5 shadow-xl"
-            style={{ bottom: `calc(env(safe-area-inset-bottom) + ${on ? 148 : 104}px)`, backgroundColor: '#2C2C2E' }}>
-            <span className="py-2 text-sm text-white">{toast.text}</span>
-            {toast.undo && <button type="button" onClick={() => { vibrateLight(); void toast.undo?.(); setToast(null); }} className="min-h-[44px] flex-shrink-0 px-2 text-sm font-bold" style={{ color: 'var(--accent-ink)' }}>Annuler</button>}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </>,
     document.body,
   );

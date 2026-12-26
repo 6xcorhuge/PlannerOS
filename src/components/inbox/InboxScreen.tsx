@@ -7,6 +7,7 @@
 // Les modèles sont dans le bouton + (rangée « Modèles ») et se gèrent dans Paramètres › Modèles de tâches.
 import { DUR } from '@/lib/motion';
 import { onColor } from '@/lib/contrast';
+import { notify } from '@/lib/notice';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Inbox, Plus, Calendar, Check, Trash2, Play, ListOrdered, ListPlus, ListMinus } from 'lucide-react';
@@ -93,12 +94,6 @@ export function InboxScreen() {
   // Sélection : appui long sur une tâche
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [undo, setUndo] = useState<{ tasks: TaskItem[]; key: number } | null>(null);
-  useEffect(() => {
-    if (!undo) return;
-    const id = window.setTimeout(() => setUndo(null), 5000);
-    return () => window.clearTimeout(id);
-  }, [undo]);
   useEffect(() => {
     if (selecting && freeTasks.length === 0) setSelecting(false);
   }, [selecting, freeTasks.length]);
@@ -109,7 +104,7 @@ export function InboxScreen() {
     vibrateMedium();
     setOpenId(null);
     await deleteTasks(ids);
-    setUndo({ tasks: removed, key: Date.now() });
+    notify(removed.length > 1 ? `${removed.length} tâches supprimées` : 'Tâche supprimée', { Icon: Trash2, undo: () => restoreTasks(removed) });
   };
   const toggleSelect = (id: string) => {
     vibrateLight();
@@ -456,36 +451,6 @@ export function InboxScreen() {
         )}
       </AnimatePresence>
 
-      {/* Annuler la suppression */}
-      <AnimatePresence>
-        {undo && (
-          <motion.div
-            key={undo.key}
-            initial={{ y: 30, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 30, opacity: 0 }}
-            className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-xl"
-            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 104px)', backgroundColor: '#2C2C2E' }}
-            role="status"
-          >
-            <span className="text-sm text-white">
-              {undo.tasks.length > 1 ? `${undo.tasks.length} tâches supprimées` : 'Tâche supprimée'}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                vibrateLight();
-                void restoreTasks(undo.tasks);
-                setUndo(null);
-              }}
-              className="text-sm font-bold"
-              style={{ color: 'var(--accent-ink)' }}
-            >
-              Annuler
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

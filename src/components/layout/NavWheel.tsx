@@ -1,6 +1,7 @@
 // Bouton + : un toucher ajoute, un appui long ouvre la molette des onglets.
 // Sans lever le pouce, l'angle choisit l'onglet ; relâcher y va. Relâcher sans avoir bougé laisse la molette ouverte
 // (on touche alors l'onglet voulu). Tout ce qui bouge est calculé dans une seule boucle, sans rendu React par image.
+import { useNotice } from '@/lib/notice';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Plus, X } from 'lucide-react';
@@ -29,6 +30,7 @@ function step(s: Spring, to: number, k: number, c: number, dt: number) {
 }
 
 export function NavWheel({ onTap, label }: { onTap: () => void; label: string }) {
+  const noticed = useNotice(st => !!st.item);
   const accent = useAppStore(s => s.settings.accentColor);
   const english = useAppStore(s => s.settings.language === 'en');
   const sound = useAppStore(s => s.settings.soundEnabled);
@@ -308,8 +310,8 @@ export function NavWheel({ onTap, label }: { onTap: () => void; label: string })
         <span ref={skinRef} className="glass glass-accent !absolute inset-0 rounded-full" />
         <Plus size={26} strokeWidth={2.5} className="relative text-[color:var(--on-accent)] transition-transform duration-300" style={{ transform: shown ? 'rotate(135deg) scale(.72)' : undefined }} />
       </button>
-      {/* Tant que la molette n'a jamais servi */}
-      {!seen && !shown && (
+      {/* Tant que la molette n'a jamais servi ; s'efface devant une notification, à la même place */}
+      {!seen && !shown && !noticed && (
         <span className="pointer-events-none absolute bottom-[62px] right-6 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold shadow-xl" style={{ backgroundColor: 'var(--nav-pill-bg)', color: 'var(--text-primary)', border: '1px solid var(--border-subtle)' }}>
           Reste appuyé pour changer d'onglet
         </span>

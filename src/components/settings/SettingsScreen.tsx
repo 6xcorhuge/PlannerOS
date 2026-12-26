@@ -1,11 +1,11 @@
 // Écran Paramètres complet – reproduction fidèle iOS + toutes fonctions PRO débloquées
 import { takeSettingsPage } from '@/lib/settingsPage';
 import { onColor } from '@/lib/contrast';
+import { notify } from '@/lib/notice';
 import { DisplayNameField } from './DisplayNameField';
 import { TemplatesManager } from '@/components/inbox/TemplatesManager';
 import { hiddenEvents, setOverride, usePrefs } from '@/lib/prefs';
 import { useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   RefreshCw, Bell, Paintbrush, Forward, Flame, Target,
   AlarmClock, Calendar, ListChecks, LayoutTemplate,
@@ -152,7 +152,6 @@ export function SettingsScreen() {
   const [subPage, setSubPage] = useState<SubPage>(() => takeSettingsPage() ?? null);
   const [budgetSheet, setBudgetSheet] = useState<BudgetSettingsWhich>(null);
   const { budgetSyncing, budgetSyncError } = useBudgetStore(useShallow(s => ({ budgetSyncing: s.syncing, budgetSyncError: s.syncError })));
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmResetStep, setConfirmResetStep] = useState(0);
 
   // États locaux des intégrations
@@ -164,10 +163,7 @@ export function SettingsScreen() {
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const icsInputRef = useRef<HTMLInputElement>(null);
 
-  const flashStatus = (msg: string) => {
-    setStatusMsg(msg);
-    setTimeout(() => setStatusMsg(null), 3500);
-  };
+  const flashStatus = (msg: string) => notify(msg);
 
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -312,20 +308,6 @@ export function SettingsScreen() {
 
   return (
     <div className="flex h-full flex-col relative" style={{ backgroundColor: 'var(--bg-app)' }}>
-      {/* Notification toast */}
-      <AnimatePresence>
-        {statusMsg && (
-          <motion.div
-            initial={{ opacity: 0, y: -16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -16 }}
-            className="fixed top-safe left-4 right-4 z-50 mx-auto max-w-md rounded-2xl px-4 py-3 text-sm font-medium text-[color:var(--on-accent)] shadow-xl"
-            style={{ backgroundColor: settings.accentColor }}
-          >
-            {statusMsg}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {subPage === null ? (
         <>

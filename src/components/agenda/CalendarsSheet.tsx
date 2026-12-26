@@ -1,6 +1,7 @@
 // « Calendriers », comme dans l'app d'Apple : coché = affiché. Mes calendriers (les catégories des tâches),
 // ceux partagés avec des amis, et les abonnements (Google, iCloud). Créer : bouton du bas.
 import { onColor } from '@/lib/contrast';
+import { notify } from '@/lib/notice';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { TaskCategory } from '@/types';
@@ -30,19 +31,12 @@ export function CalendarsSheet({ open, onClose, onSubscribe }: { open: boolean; 
   /** Mode « Modifier » : crayons et corbeilles visibles seulement dans ce mode */
   const [manage, setManage] = useState(false);
   const [menu, setMenu] = useState(false);
-  /** Dernière suppression, annulable quelques secondes */
-  const [undo, setUndo] = useState<{ cat: TaskCategory; index: number; taskIds: string[]; wasHidden: boolean } | null>(null);
   // L'astuce de la sélection : montrée à la première ouverture, puis plus jamais
   const [tip, setTip] = useState(false);
   useEffect(() => {
     if (open) { try { if (localStorage.getItem(SEEN_KEY) !== '1') { setTip(true); localStorage.setItem(SEEN_KEY, '1'); } } catch { /* privé */ } return; }
     setManage(false); setConfirm(null); setEditing(null); setMenu(false); setTip(false);
   }, [open]);
-  useEffect(() => {
-    if (!undo) return;
-    const id = window.setTimeout(() => setUndo(null), 8000);
-    return () => window.clearTimeout(id);
-  }, [undo]);
   const hidden = settings.agendaHidden ?? [];
   const dotsRoutines = settings.dotsRoutines;
   const categories = settings.categories ?? [];
@@ -56,18 +50,15 @@ export function CalendarsSheet({ open, onClose, onSubscribe }: { open: boolean; 
     if (index < 0) return;
     // Ses tâches passent « Sans calendrier » (elles gardent couleur et icône)
     const taskIds = tasks.filter(x => x.categoryId === id).map(t => t.id);
-    setUndo({ cat: categories[index], index, taskIds, wasHidden: hidden.includes(id) });
+    const cat = categories[index], wasHidden = hidden.includes(id);
     for (const tid of taskIds) await updateTask(tid, { categoryId: undefined });
     await updateSettings({ categories: categories.filter(c => c.id !== id), agendaHidden: hidden.filter(x => x !== id) });
-  };
-  const restore = async () => {
-    if (!undo) return;
-    const { cat, index, taskIds, wasHidden } = undo;
-    setUndo(null);
-    const list = [...categories];
-    list.splice(Math.min(index, list.length), 0, cat);
-    await updateSettings({ categories: list, agendaHidden: wasHidden ? [...hidden, cat.id] : hidden });
-    for (const tid of taskIds) await updateTask(tid, { categoryId: cat.id });
+    notify('Calendrier supprimé', { Icon: Trash2, undo: async () => {
+      const now = useAppStore.getState().settings, list = [...(now.categories ?? [])];
+      list.splice(Math.min(index, list.length), 0, cat);
+      await updateSettings({ categories: list, agendaHidden: wasHidden ? [...(now.agendaHidden ?? []), cat.id] : now.agendaHidden });
+      for (const tid of taskIds) await updateTask(tid, { categoryId: cat.id });
+    } });
   };
   const save = (id: string, patch: Partial<TaskCategory> | null) => {
     setEditing(null);
@@ -170,14 +161,6 @@ export function CalendarsSheet({ open, onClose, onSubscribe }: { open: boolean; 
           )}
         </div>
       </div>
-      <AnimatePresence>
-        {undo && (
-          <motion.div initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }} role="status" className="sticky bottom-3 mx-5 flex items-center gap-3 rounded-2xl px-4 py-1 shadow-xl" style={{ backgroundColor: '#3A3A3C' }}>
-            <span className="flex-1 truncate text-sm text-white">« {undo.cat.name} » supprimé</span>
-            <button type="button" onClick={() => void restore()} className="min-h-[44px] px-2 text-sm font-bold" style={{ color: 'var(--accent-ink)' }}>Annuler</button>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </BottomSheet>
   );
 }

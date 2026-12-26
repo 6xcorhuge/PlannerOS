@@ -76,6 +76,12 @@ html.ios-app { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
   background: linear-gradient(145deg, var(--glass-rim), transparent 32%, transparent 66%, color-mix(in srgb, var(--glass-rim) 60%, transparent));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 .glass-accent { background-color: color-mix(in srgb, var(--accent-color) 82%, transparent); }
+/* Verre posé sur du texte (notifications, rappels) : plus dense, pour rester lisible */
+.glass-solid { background-color: color-mix(in srgb, var(--bg-secondary) 80%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8); }
+html[data-theme="light"] .glass-solid { background-color: rgba(255, 255, 255, .86); }
+.notice-slot { bottom: calc(var(--bar-bottom) + var(--lift) + var(--kb, 0px)); }
+@media (min-width: 700px) { .notice-slot { bottom: calc(var(--bar-bottom) + var(--lift-rail) + var(--kb, 0px)); } }
+@keyframes notice-time { to { stroke-dashoffset: 1; } }
 @media (prefers-reduced-transparency: reduce) { .glass { background-color: var(--bg-secondary); -webkit-backdrop-filter: none; backdrop-filter: none; } .glass-accent { background-color: var(--accent-color); } }
 
 /* La nuit entre deux jours (DayPull) : la ligne de temps continue, s'estompe dans l'indigo, puis l'aube */

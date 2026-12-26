@@ -4,6 +4,7 @@ import { CalendarDays, ListVideo, Search } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { format, parseISO } from 'date-fns';
 import { enUS, fr } from 'date-fns/locale';
+import { useNotice } from '@/lib/notice';
 
 export function AgendaBar({ today, english, raised, filtered, onToday, onCalendars, onQueue, onSearch }: {
   today: string; english: boolean;
@@ -14,6 +15,7 @@ export function AgendaBar({ today, english, raised, filtered, onToday, onCalenda
   onToday: () => void; onCalendars: () => void; onQueue: () => void; onSearch: () => void;
 }) {
   const d = parseISO(today), locale = english ? enUS : fr;
+  const hit = useNotice(s => s.queueHit);
   const items = [
     { label: 'Calendriers', Icon: CalendarDays, run: onCalendars, dot: filtered },
     { label: 'Ouvrir la file', Icon: ListVideo, run: onQueue, dot: false },
@@ -33,7 +35,9 @@ export function AgendaBar({ today, english, raised, filtered, onToday, onCalenda
           {items.map(({ label, Icon, run, dot }) => (
             <motion.button key={label} type="button" whileTap={{ scale: 1.18 }} onClick={run} aria-label={label}
               className="relative flex h-[52px] w-[52px] items-center justify-center" style={{ color: 'var(--text-primary)' }}>
-              <Icon size={23} strokeWidth={1.9} />
+              {/* Une tâche vient d'entrer dans la file (ou d'en sortir) : son icône rebondit, un instant dans la couleur de l'app */}
+              <motion.span key={run === onQueue ? hit : 0} className="flex" initial={run === onQueue && hit ? { scale: 1.55, color: 'var(--accent-ink)' } : false} animate={{ scale: 1, color: 'var(--text-primary)' }}
+                transition={{ type: 'spring', stiffness: 300, damping: 11, color: { duration: 0.5, delay: 0.5 } }}><Icon size={23} strokeWidth={1.9} /></motion.span>
               {dot && <span className="absolute right-[10px] top-[11px] h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--accent-ink)' }} />}
             </motion.button>
           ))}
