@@ -410,8 +410,7 @@ export function InboxScreen() {
 
         {/* iPad en paysage : la file toujours visible à droite */}
         {wide && (
-          <div className="h-full overflow-y-auto overflow-x-hidden scroll-touch px-4 pb-10">
-            <p className="mb-2 mt-1 px-1 text-[20px] font-bold" style={{ color: 'var(--text-primary)' }}>File</p>
+          <div className="h-full min-w-0 overflow-hidden">
             <QueuePanel />
           </div>
         )}
