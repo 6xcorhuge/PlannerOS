@@ -1,15 +1,15 @@
 // Rappels dans l'app : vérifie régulièrement les alertes des tâches et prévient
 // l'utilisateur (bandeau + son + vibration, ou notification système si l'app
 // est en arrière-plan). Les notifications app fermée passent par le push serveur.
-import { useEffect, useState, useCallback, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, useCallback, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowRight, ArrowUpRight, Bell, Check, Moon, Play, Sun, TrainFront, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { computeReminders, type Reminder } from '@/lib/reminders';
+import { computeReminders, reminderKey, type Reminder } from '@/lib/reminders';
 import { playNotificationSound } from '@/lib/audio';
-import { syncPushReminders } from '@/lib/push';
+import { holdReminders, syncPushReminders } from '@/lib/push';
 import { ink, onColor } from '@/lib/contrast';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 
@@ -18,6 +18,8 @@ const CHECK_INTERVAL_MS = 15_000;
 // Un rappel manqué de moins de 5 min (app rouverte juste après) est encore affiché
 const LATE_TOLERANCE_MS = 5 * 60_000;
 const TOAST_DURATION_MS = 15_000;
+// App ouverte : on réserve au serveur les rappels qui arrivent dans ce délai (le cron passe chaque minute)
+const HOLD_AHEAD_MS = 75_000;
 
 function loadFired(): Record<string, number> {
   try {
@@ -73,12 +75,20 @@ export function ReminderCenter() {
   } = settings;
   const [toasts, setToasts] = useState<Reminder[]>([]);
 
+  // Un seul émetteur par rappel. Notifications activées : le serveur envoie, sauf si l'app est à l'écran, qui l'affiche
+  // alors elle-même après l'avoir réservé. Sans notifications : l'app se débrouille seule.
+  const pushOn = settings.pushEnabled && 'Notification' in window && Notification.permission === 'granted';
+  const subscribed = useRef(true);              // faux : réglage activé, mais ce téléphone n'est plus abonné
+  const held = useRef(new Set<string>());       // réservés auprès du serveur
+
   // Push : renvoie les rappels au serveur après chaque modification des tâches
   // (avec un délai pour regrouper les modifications) et au retour sur l'app.
   useEffect(() => {
     if (!settings.pushEnabled) return;
     const options = { overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled };
-    const sync = () => void syncPushReminders(tasks, options).catch(() => undefined);
+    const sync = () => void syncPushReminders(tasks, options)
+      // La liste vient d'être remplacée sur le serveur : ce qui était réservé est à réserver de nouveau
+      .then(n => { subscribed.current = n !== null; held.current.clear(); }).catch(() => undefined);
     const timer = window.setTimeout(sync, 2000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') sync();
@@ -97,19 +107,34 @@ export function ReminderCenter() {
   useEffect(() => {
     const check = () => {
       const now = Date.now();
-      const due = computeReminders(tasks, now - LATE_TOLERANCE_MS, now, {
+      const visible = document.visibilityState === 'visible';
+      const byServer = pushOn && subscribed.current;
+      if (byServer && !visible) return; // app en arrière-plan : c'est le serveur qui envoie
+      const near = computeReminders(tasks, now - LATE_TOLERANCE_MS, now + (byServer ? HOLD_AHEAD_MS : 0), {
         overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled,
       });
-      if (due.length === 0) return;
-
+      if (near.length === 0) return;
       const fired = loadFired();
-      const fresh = due.filter(r => !(r.id in fired));
-      if (fresh.length === 0) return;
 
-      for (const r of fresh) fired[r.id] = r.fireAt;
+      if (byServer) {
+        const soon = near.filter(r => r.fireAt > now && !held.current.has(reminderKey(r)) && !(reminderKey(r) in fired));
+        if (soon.length) {
+          for (const r of soon) held.current.add(reminderKey(r));
+          // Réservation perdue (réseau) : le serveur enverra, l'app n'affiche rien
+          void holdReminders({ hold: soon }).catch(() => { for (const r of soon) held.current.delete(reminderKey(r)); });
+        }
+      }
+
+      const due = near.filter(r => r.fireAt <= now && !(reminderKey(r) in fired));
+      if (due.length === 0) return;
+      for (const r of due) fired[reminderKey(r)] = r.fireAt;
       saveFired(fired);
+      // Pas réservé (arrivé avant l'ouverture, ou réseau coupé) : le téléphone l'annonce, l'app se tait
+      const fresh = byServer ? due.filter(r => held.current.has(reminderKey(r))) : due;
+      if (fresh.length === 0) return;
+      if (byServer) void holdReminders({ seen: fresh }).catch(() => undefined);
 
-      if (document.visibilityState === 'visible') {
+      if (visible) {
         setToasts(prev => [...prev.filter(t => !fresh.some(f => f.id === t.id)), ...fresh]);
         if (settings.soundEnabled) playNotificationSound(settings.soundPreset);
         if (settings.hapticsEnabled && 'vibrate' in navigator) navigator.vibrate([80, 60, 80]);
@@ -129,7 +154,7 @@ export function ReminderCenter() {
       document.removeEventListener('visibilitychange', check);
     };
   }, [
-    tasks, settings.soundEnabled, settings.soundPreset, settings.hapticsEnabled, dismiss,
+    tasks, pushOn, settings.soundEnabled, settings.soundPreset, settings.hapticsEnabled, dismiss,
     overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled,
   ]);
 

@@ -1,9 +1,10 @@
 // POST /api/push/sync : enregistre l'abonnement push d'un appareil et remplace
 // la liste de ses rappels à venir (l'app la renvoie à chaque modification).
 import { handle, json, parseSubscription, readJson, subscriptionId } from '../push.js';
-import { getStore, type StoredReminder } from '../store.js';
+import { getStore, sentKey, type StoredReminder } from '../store.js';
 
 const MAX_REMINDERS = 500;
+const SENT_KEEP_MS = 3 * 86_400_000;
 
 function parseReminders(value: unknown, now: number): StoredReminder[] | null {
   if (!Array.isArray(value) || value.length > MAX_REMINDERS) return null;
@@ -34,7 +35,10 @@ export const POST = handle(async (req) => {
   const store = getStore();
   const subId = subscriptionId(subscription.endpoint);
   await store.saveSubscription(subId, subscription);
-  await store.replaceReminders(subId, reminders);
+  // Déjà envoyé (ou affiché par l'app) : il ne revient pas dans la liste, même si son heure a changé ou si la synchro est ancienne
+  const sent = await store.sentGet(subId);
+  await store.replaceReminders(subId, reminders.filter(r => !(sentKey(r) in sent)));
+  await store.sentForget(subId, Object.keys(sent).filter(k => sent[k] < Date.now() - SENT_KEEP_MS));
 
   return json({ ok: true, scheduled: reminders.length });
 });

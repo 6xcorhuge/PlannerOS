@@ -16,6 +16,10 @@ export interface StoredReminder {
   url?: string;
 }
 
+/** Ce qui rend un rappel unique : plan du matin et point du soir, une fois par jour ; les autres, une fois par heure prévue
+ *  (une tâche décalée est donc rappelée à nouveau). Même règle dans src/lib/reminders.ts. */
+export const sentKey = (r: { id: string; fireAt: number }) => (/^(morning|evening)\|/.test(r.id) ? r.id : `${r.id}@${r.fireAt}`);
+
 export interface DueReminder {
   subId: string;
   subscription: StoredSubscription | null;
@@ -44,6 +48,14 @@ export interface PushStore {
   replaceReminders(subId: string, reminders: StoredReminder[]): Promise<void>;
   /** Retire atomiquement et renvoie les rappels arrivés à échéance. */
   claimDue(now: number, limit: number): Promise<DueReminder[]>;
+  /** L'app est ouverte et va l'afficher elle-même : le serveur attend jusqu'à `until`, au cas où elle se fermerait */
+  holdReminder(subId: string, reminderId: string, until: number): Promise<void>;
+  /** Affiché par l'app : le serveur n'a plus à l'envoyer */
+  dropReminder(subId: string, reminderId: string): Promise<void>;
+  /** Rappels déjà vus par l'appareil (clé de sentKey → heure) */
+  sentGet(subId: string): Promise<Record<string, number>>;
+  sentAdd(subId: string, keys: string[], at: number): Promise<void>;
+  sentForget(subId: string, keys: string[]): Promise<void>;
   syncGetAll(spaceId: string): Promise<Record<string, SyncRecord>>;
   /** Seulement ces tâches (évite de relire tout l'espace) */
   syncGetMany(spaceId: string, ids: string[]): Promise<Record<string, SyncRecord>>;
@@ -84,6 +96,7 @@ const key = {
   sub: (id: string) => `planneros:sub:${id}`,
   rem: (id: string) => `planneros:rem:${id}`,
   due: 'planneros:due',
+  sent: (id: string) => `planneros:sent:${id}`,
   sync: (id: string) => `planneros:sync:${id}`,
   syncVersions: 'planneros:syncversions',
   queue: 'planneros:calqueue',
@@ -122,7 +135,29 @@ class RedisStore implements PushStore {
 
   async deleteSubscription(subId: string) {
     await this.replaceReminders(subId, []);
-    await this.redis.del(key.sub(subId));
+    await this.redis.del(key.sub(subId), key.sent(subId));
+  }
+
+  async holdReminder(subId: string, reminderId: string, until: number) {
+    // xx : seulement s'il attend encore (jamais de retour d'un rappel déjà envoyé)
+    await this.redis.zadd(key.due, { xx: true }, { score: until, member: dueMember(subId, reminderId) });
+  }
+
+  async dropReminder(subId: string, reminderId: string) {
+    await this.redis.multi().zrem(key.due, dueMember(subId, reminderId)).hdel(key.rem(subId), reminderId).exec();
+  }
+
+  async sentGet(subId: string) {
+    return (await this.redis.hgetall<Record<string, number>>(key.sent(subId))) ?? {};
+  }
+
+  async sentAdd(subId: string, keys: string[], at: number) {
+    if (!keys.length) return;
+    await this.redis.multi().hset(key.sent(subId), Object.fromEntries(keys.map(k => [k, at]))).expire(key.sent(subId), SUB_TTL_SECONDS).exec();
+  }
+
+  async sentForget(subId: string, keys: string[]) {
+    if (keys.length) await this.redis.hdel(key.sent(subId), ...keys);
   }
 
   async replaceReminders(subId: string, reminders: StoredReminder[]) {
@@ -410,9 +445,36 @@ class MemoryStore implements PushStore {
   async deleteSubscription(subId: string) {
     this.subs.delete(subId);
     this.rems.delete(subId);
+    this.sent.delete(subId);
+  }
+
+  private holds = new Map<string, number>();
+  private sent = new Map<string, Record<string, number>>();
+
+  async holdReminder(subId: string, reminderId: string, until: number) {
+    if (this.rems.get(subId)?.has(reminderId)) this.holds.set(dueMember(subId, reminderId), until);
+  }
+
+  async dropReminder(subId: string, reminderId: string) {
+    this.rems.get(subId)?.delete(reminderId);
+    this.holds.delete(dueMember(subId, reminderId));
+  }
+
+  async sentGet(subId: string) {
+    return { ...(this.sent.get(subId) ?? {}) };
+  }
+
+  async sentAdd(subId: string, keys: string[], at: number) {
+    this.sent.set(subId, { ...(this.sent.get(subId) ?? {}), ...Object.fromEntries(keys.map(k => [k, at])) });
+  }
+
+  async sentForget(subId: string, keys: string[]) {
+    const all = this.sent.get(subId);
+    if (all) for (const k of keys) delete all[k];
   }
 
   async replaceReminders(subId: string, reminders: StoredReminder[]) {
+    for (const r of reminders) this.holds.delete(dueMember(subId, r.id));
     this.rems.set(subId, new Map(reminders.map(r => [r.id, r])));
   }
 
@@ -421,7 +483,7 @@ class MemoryStore implements PushStore {
     for (const [subId, map] of this.rems) {
       for (const [id, reminder] of map) {
         if (result.length >= limit) return result;
-        if (reminder.fireAt > now) continue;
+        if ((this.holds.get(dueMember(subId, id)) ?? reminder.fireAt) > now) continue;
         map.delete(id);
         result.push({ subId, reminder, subscription: this.subs.get(subId) ?? null });
       }

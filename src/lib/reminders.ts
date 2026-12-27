@@ -23,6 +23,9 @@ export interface Reminder {
   subject?: string; // titre de la tâche (affichage dans l'app)
 }
 
+/** Ce qui rend un rappel unique (même règle que le serveur, api/_lib/store.ts) */
+export const reminderKey = (r: Pick<Reminder, 'id' | 'fireAt'>) => (/^(morning|evening)\|/.test(r.id) ? r.id : `${r.id}@${r.fireAt}`);
+
 export type ReminderOptions = Pick<
   AppSettings,
   'overdueRemindersEnabled' | 'morningPlanEnabled' | 'morningPlanTime' | 'rescheduleReminderTime'
@@ -114,7 +117,8 @@ export function computeReminders(
         }
       }
 
-      if (options?.overdueRemindersEnabled && task.source !== 'calendar_ics' && !task.sharedCal) {
+      // Lever et coucher : des repères, pas des tâches à finir
+      if (options?.overdueRemindersEnabled && !task.anchor && task.source !== 'calendar_ics' && !task.sharedCal) {
         const fireAt = start + (task.durationMinutes + LATE_DELAY_MINUTES) * 60_000;
         if (inRange(fireAt)) {
           reminders.push({
@@ -128,17 +132,18 @@ export function computeReminders(
       }
     }
 
+    const real = dayTasks.filter(t => !t.anchor);
     // Plan du matin : uniquement les jours où quelque chose est prévu
-    if (options?.morningPlanEnabled && options.morningPlanTime && dayTasks.length > 0) {
+    if (options?.morningPlanEnabled && options.morningPlanTime && real.length > 0) {
       const fireAt = atTime(day, options.morningPlanTime);
       if (inRange(fireAt)) {
-        const timed = dayTasks
+        const timed = real
           .filter(t => t.startTime && !t.isAllDay)
           .sort((a, b) => a.startTime!.localeCompare(b.startTime!));
         const next = timed.find(t => timeToMinutes(t.startTime!) >= timeToMinutes(options.morningPlanTime!));
         reminders.push({
           id: `morning|${date}`, kind: 'morning', taskId: null, date, fireAt,
-          title: `Ta journée : ${plural(dayTasks.length, 'tâche')}`,
+          title: `Ta journée : ${plural(real.length, 'tâche')}`,
           body: next
             ? `Pour commencer : ${next.title} à ${next.startTime}.`
             : 'Ouvre ton agenda pour voir ta journée.',
@@ -151,7 +156,7 @@ export function computeReminders(
     if (options?.rescheduleReminderTime) {
       const fireAt = atTime(day, options.rescheduleReminderTime);
       const eveningMinutes = timeToMinutes(options.rescheduleReminderTime);
-      const pending = dayTasks.filter(t =>
+      const pending = real.filter(t =>
         !t.completed && t.recurrence === 'none' &&
         (!t.startTime || t.isAllDay || timeToMinutes(t.startTime) < eveningMinutes)
       );
@@ -184,7 +189,7 @@ export function isOverdue(
   now: Date,
   settings: Pick<AppSettings, 'includeRecurringInReschedule' | 'includeAllDayInReschedule'>
 ): boolean {
-  if (task.completed || !task.date || task.source === 'calendar_ics' || task.sharedCal) return false; // partagée : la déplacer la déplacerait pour tous
+  if (task.completed || task.anchor || !task.date || task.source === 'calendar_ics' || task.sharedCal) return false; // partagée : la déplacer la déplacerait pour tous
   if (!settings.includeRecurringInReschedule && task.recurrence !== 'none') return false;
   if (!settings.includeAllDayInReschedule && task.isAllDay) return false;
   const today = toLocalDateStr(now);

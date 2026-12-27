@@ -115,7 +115,7 @@ export async function activatePush(): Promise<number> {
   await enablePush();
   const { tasks, settings, updateSettings } = useAppStore.getState();
   await updateSettings({ pushEnabled: true });
-  return syncPushReminders(tasks, settings);
+  return (await syncPushReminders(tasks, settings)) ?? 0;
 }
 
 export async function disablePush(): Promise<void> {
@@ -125,16 +125,32 @@ export async function disablePush(): Promise<void> {
   await subscription.unsubscribe();
 }
 
-/** Envoie au serveur les rappels des 14 prochains jours (remplace la liste précédente). */
-export async function syncPushReminders(tasks: TaskItem[], options: ReminderOptions): Promise<number> {
+const ENDPOINT_KEY = 'planneros.pushEndpoint';
+
+/** Envoie au serveur les rappels des 14 prochains jours (remplace la liste précédente). null : appareil pas abonné. */
+export async function syncPushReminders(tasks: TaskItem[], options: ReminderOptions): Promise<number | null> {
   const subscription = await getPushSubscription();
-  if (!subscription) return 0;
+  if (!subscription) return null;
+  // Le téléphone a changé d'adresse de notification : l'ancienne est retirée, sinon les deux recevraient chaque rappel
+  try {
+    const old = localStorage.getItem(ENDPOINT_KEY);
+    if (old && old !== subscription.endpoint) await postJson('/api/push/unsubscribe', { endpoint: old });
+    localStorage.setItem(ENDPOINT_KEY, subscription.endpoint);
+  } catch { /* hors ligne ou navigation privée : on réessaiera à la prochaine synchro */ }
   const now = Date.now();
   const reminders = computeReminders(tasks, now, now + SYNC_HORIZON_DAYS * 86_400_000, options)
     .slice(0, MAX_REMINDERS)
     .map(({ id, fireAt, title, body, url }) => ({ id, fireAt, title, body, url }));
   await postJson('/api/push/sync', { subscription: subscription.toJSON(), reminders });
   return reminders.length;
+}
+
+/** App ouverte : elle prévient le serveur qu'elle affiche ces rappels elle-même (voir api/_lib/push-actions/hold.ts) */
+export async function holdReminders(list: { hold?: { id: string; fireAt: number }[]; seen?: { id: string; fireAt: number }[] }): Promise<void> {
+  const subscription = await getPushSubscription();
+  if (!subscription) return;
+  const pick = (l?: { id: string; fireAt: number }[]) => (l ?? []).map(({ id, fireAt }) => ({ id, fireAt }));
+  await postJson('/api/push/hold', { endpoint: subscription.endpoint, hold: pick(list.hold), seen: pick(list.seen) });
 }
 
 export async function sendTestPush(): Promise<void> {
