@@ -44,6 +44,7 @@ import { focusTask, readInviteHash, startShared } from '@/lib/shared';
 import { useSelection } from '@/lib/selection';
 import { SharedCalendarSheet } from '@/components/agenda/SharedCalendarSheet';
 import { FocusTimer } from '@/components/focus/FocusTimer';
+import { LateCard } from '@/components/layout/LateCard';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { SyncManager } from '@/components/layout/SyncManager';
 import { HevyManager } from '@/components/sport/HevyManager';
@@ -257,6 +258,7 @@ export function App() {
 
       {/* Rappels des tâches (bandeau, son, notification) */}
       <ReminderCenter />
+      <LateCard />
 
       {/* Synchro des tâches entre appareils */}
       <SyncManager />

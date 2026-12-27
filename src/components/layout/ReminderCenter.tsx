@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, useCallback, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowRight, ArrowUpRight, Bell, Check, Moon, Play, Sun, TrainFront, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bell, Moon, Play, Sun, TrainFront, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { computeReminders, reminderKey, type Reminder } from '@/lib/reminders';
@@ -61,12 +61,11 @@ async function showSystemNotification(reminder: Reminder): Promise<void> {
 }
 
 export function ReminderCenter() {
-  const { tasks, settings, startFocus, toggleTaskComplete, setRescheduleOpen } = useAppStore(
+  const { tasks, settings, startFocus, setRescheduleOpen } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
       settings: state.settings,
       startFocus: state.startFocus,
-      toggleTaskComplete: state.toggleTaskComplete,
       setRescheduleOpen: state.setRescheduleOpen,
     }))
   );
@@ -130,9 +129,11 @@ export function ReminderCenter() {
       for (const r of due) fired[reminderKey(r)] = r.fireAt;
       saveFired(fired);
       // Pas réservé (arrivé avant l'ouverture, ou réseau coupé) : le téléphone l'annonce, l'app se tait
-      const fresh = byServer ? due.filter(r => held.current.has(reminderKey(r))) : due;
+      const mine = byServer ? due.filter(r => held.current.has(reminderKey(r))) : due;
+      if (byServer && mine.length) void holdReminders({ seen: mine }).catch(() => undefined);
+      // App à l'écran : « Terminé ? » a sa propre carte (LateCard), qui attend le bon moment
+      const fresh = visible ? mine.filter(r => r.kind !== 'late') : mine;
       if (fresh.length === 0) return;
-      if (byServer) void holdReminders({ seen: fresh }).catch(() => undefined);
 
       if (visible) {
         setToasts(prev => [...prev.filter(t => !fresh.some(f => f.id === t.id)), ...fresh]);
@@ -165,9 +166,9 @@ export function ReminderCenter() {
         {toasts.map(r => {
           const task = r.taskId ? tasks.find(t => t.id === r.taskId!.split('__')[0]) : undefined;
           const close = () => dismiss(r.id);
-          const label = r.kind === 'late' ? 'Tu as terminé ?' : r.kind === 'task' ? r.body : r.kind === 'train' ? 'Confirme ton TGV Max' : r.kind === 'morning' ? 'Plan du matin' : 'Point du soir';
+          const label = r.kind === 'task' ? r.body : r.kind === 'train' ? 'Confirme ton TGV Max' : r.kind === 'morning' ? 'Plan du matin' : 'Point du soir';
           const detail = r.kind === 'morning' || r.kind === 'evening' || r.kind === 'train' ? r.body.replace(`${r.subject} · `, '') : null;
-          // Un seul geste mis en avant, le seul en couleur ; « en retard » en propose deux, écrits en toutes lettres
+          // Un seul geste mis en avant, le seul en couleur
           const main = r.kind === 'task' && r.taskId ? { name: 'Lancer le Focus', Icon: Play, run: () => startFocus(r.taskId!, r.date) }
             : r.kind === 'evening' ? { name: 'Replanifier', Icon: ArrowRight, run: () => setRescheduleOpen(true) }
             : r.kind === 'train' ? { name: 'Ouvrir SNCF Connect', Icon: ArrowUpRight, run: () => { window.open('https://www.sncf-connect.com/', '_blank', 'noopener'); } }
@@ -175,11 +176,7 @@ export function ReminderCenter() {
           return (
             <ReminderCard key={r.id} onClose={close} color={task?.color ?? settings.accentColor} icon={task ? <DynamicIcon name={task.icon} size={21} /> : r.kind === 'morning' ? <Sun size={21} /> : r.kind === 'train' ? <TrainFront size={21} /> : r.kind === 'evening' ? <Moon size={21} /> : <Bell size={21} />}
               label={label} title={r.subject ?? r.title} detail={detail}
-              main={main && { ...main, run: () => { main.run(); close(); } }}
-              late={r.kind === 'late' && r.taskId ? {
-                done: () => { void toggleTaskComplete(r.taskId!, r.date); close(); },
-                plan: () => { setRescheduleOpen(true); close(); },
-              } : null} />
+              main={main && { ...main, run: () => { main.run(); close(); } }} />
           );
         })}
       </AnimatePresence>
@@ -191,16 +188,16 @@ export function ReminderCenter() {
 const DROP = { type: 'spring', stiffness: 330, damping: 28, mass: 0.9 } as const;
 
 /** Carte de verre ; on la chasse en la poussant vers le haut */
-function ReminderCard({ ref, color, icon, label, title, detail, main, late, onClose }: {
+function ReminderCard({ ref, color, icon, label, title, detail, main, onClose }: {
   ref?: Ref<HTMLDivElement>; color: string; icon: ReactNode; label: string; title: string; detail: string | null;
-  main: { name: string; Icon: LucideIcon; run: () => void } | null; late: { done: () => void; plan: () => void } | null; onClose: () => void;
+  main: { name: string; Icon: LucideIcon; run: () => void } | null; onClose: () => void;
 }) {
   const tint = { backgroundColor: `color-mix(in srgb, ${color} 90%, transparent)`, color: onColor(color) };
   return (
     <motion.div ref={ref} layout drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.8, bottom: 0.08 }}
       onDragEnd={(_, i) => { if (i.offset.y < -24 || i.velocity.y < -350) onClose(); }}
       initial={{ y: -70, scale: 0.6, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: -70, scale: 0.6, opacity: 0 }} transition={{ ...DROP, opacity: { duration: 0.2 } }}
-      role="alert" className="glass glass-solid pointer-events-auto w-full max-w-[28rem] touch-none p-3" style={{ borderRadius: 30, color: 'var(--text-primary)' }}>
+      role="alert" className="glass glass-card pointer-events-auto w-full max-w-[28rem] touch-none p-3" style={{ borderRadius: 30, color: 'var(--text-primary)' }}>
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `color-mix(in srgb, ${color} 20%, transparent)`, color: ink(color) }} aria-hidden>{icon}</span>
         <span className="min-w-0 flex-1">
@@ -214,12 +211,6 @@ function ReminderCard({ ref, color, icon, label, title, detail, main, late, onCl
           </motion.button>
         )}
       </div>
-      {late && (
-        <div className="mt-3 flex gap-2">
-          <motion.button type="button" whileTap={{ scale: 1.04 }} transition={DROP} onClick={late.plan} className="h-11 flex-1 rounded-full text-[15px] font-semibold" style={{ backgroundColor: 'var(--glass-on)' }}>Replanifier</motion.button>
-          <motion.button type="button" whileTap={{ scale: 1.04 }} transition={DROP} onClick={late.done} className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-[15px] font-semibold" style={tint}><Check size={17} strokeWidth={2.8} />C'est fait</motion.button>
-        </div>
-      )}
       <button type="button" onClick={onClose} className="sr-only">Fermer le rappel</button>
     </motion.div>
   );

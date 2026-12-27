@@ -574,7 +574,7 @@ export function SettingsScreen() {
                   <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
                     <div className="min-w-0">
                       <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Plan du matin</span>
-                      <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>Résumé de ta journée</span>
+                      <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>Résumé de ta journée, avec l'heure de lever si elle sonne</span>
                     </div>
                     <div className="flex items-center gap-2">
                       {settings.morningPlanEnabled && (

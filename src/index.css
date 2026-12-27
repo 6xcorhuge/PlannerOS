@@ -79,6 +79,9 @@ html.ios-app { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
 /* Verre posé sur du texte (notifications, rappels) : plus dense, pour rester lisible */
 .glass-solid { background-color: color-mix(in srgb, var(--bg-secondary) 80%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8); }
 html[data-theme="light"] .glass-solid { background-color: rgba(255, 255, 255, .86); }
+/* Carte posée sur l'écran : presque pleine, pour que les couleurs de dessous ne la salissent pas */
+.glass-card { background-color: color-mix(in srgb, var(--bg-secondary) 95%, transparent); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+html[data-theme="light"] .glass-card { background-color: rgba(255, 255, 255, .97); }
 .notice-slot { bottom: calc(var(--bar-bottom) + var(--lift) + var(--kb, 0px)); }
 @media (min-width: 700px) { .notice-slot { bottom: calc(var(--bar-bottom) + var(--lift-rail) + var(--kb, 0px)); } }
 @keyframes notice-time { to { stroke-dashoffset: 1; } }

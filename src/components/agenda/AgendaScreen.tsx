@@ -1,14 +1,12 @@
 // Écran principal Agenda – timeline heure par heure avec Drag & Drop et sélecteur mensuel
 import { EASE_OUT_CSS } from '@/lib/motion';
-import { onColor } from '@/lib/contrast';
 import { useShared } from '@/lib/shared';
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, forwardRef, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { addDays, format, parseISO } from 'date-fns';
 import { fr, enUS } from 'date-fns/locale';
 import {
-  AlignJustify, Minus, Hourglass,
-  ArrowUpRight, X, CalendarDays, Snowflake, Flower2, Sun, Leaf, Sparkles
+  AlignJustify, Minus, CalendarDays, History, Snowflake, Flower2, Sun, Leaf, Sparkles
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -32,7 +30,6 @@ import { isShown } from '@/lib/categories';
 import { CalendarsSheet } from './CalendarsSheet';
 import { OverflowSheet } from './OverflowSheet';
 import { AllDayRow } from './AllDayRow';
-import { useOverflow } from '@/lib/overflow';
 import { MonthCalendar } from './MonthCalendar';
 import { FreezeLayout } from './freeze';
 import { SelectionBar } from './SelectionBar';
@@ -42,7 +39,6 @@ import { openSettingsPage } from '@/lib/settingsPage';
 import { useQueueStore } from '@/store/useQueueStore';
 import { useHaptics } from '@/hooks/useHaptics';
 
-const ASKED_KEY = 'planneros:overflow:asked';
 
 // Horloge partagée : se met à jour toutes les 30 s et au retour sur l'app
 // (sur mobile, les minuteurs sont suspendus quand l'écran est verrouillé).
@@ -173,7 +169,7 @@ function DensitySelector({
 export function AgendaScreen() {
   const {
     tasks, settings, selectedDate, setSelectedDate,
-    updateSettings, setRescheduleOpen, toggleTaskComplete,
+    updateSettings, setRescheduleOpen,
   } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
@@ -182,7 +178,6 @@ export function AgendaScreen() {
       setSelectedDate: state.setSelectedDate,
       updateSettings: state.updateSettings,
       setRescheduleOpen: state.setRescheduleOpen,
-      toggleTaskComplete: state.toggleTaskComplete,
     }))
   );
 
@@ -196,7 +191,6 @@ export function AgendaScreen() {
     if (task) setSelectedTask(task);
     useShared.setState({ focus: null });
   }, [focus, tasks, setSelectedDate]);
-  const [overdueDismissed, setOverdueDismissed] = useState(false);
   const [calendarsOpen, setCalendarsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   /** Appuis sur « aujourd'hui » : ramène aussi la semaine, le mois et l'heure, même si le jour n'a pas changé */
@@ -312,7 +306,6 @@ export function AgendaScreen() {
   const now = useNow();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const isTodaySelectedEarly = selectedDate === toLocalDateStr(now);
-  const openOverflow = useOverflow(st => st.open);
 
 
   // Tâches passées non terminées pour la bannière Replanifier
@@ -481,27 +474,6 @@ export function AgendaScreen() {
     return items;
   }, [activeTasks, scheduledTasks, freeSlots, earlyDoneUntil, dayBounds]);
 
-  // Tâche qui vient de finir (moins d'1 h) sans être cochée : on propose de la rallonger
-  const [askedTick, setAskedTick] = useState(0);
-  const overflowAsk = useMemo(() => {
-    if (!isTodaySelectedEarly) return null;
-    let asked: string[] = [];
-    try { asked = JSON.parse(localStorage.getItem(ASKED_KEY) ?? '[]') as string[]; } catch { /* rien */ }
-    const isDone = (t: TaskItem) => (t.recurrence !== 'none' ? t.completedDates?.includes(selectedDate) : t.completed);
-    const cands = scheduledTasks.filter(t => {
-      if (isDone(t) || t.source === 'calendar_ics' || t.sharedCal || asked.includes(`${t.id}|${selectedDate}`)) return false;
-      const end = timeToMinutes(t.startTime!) + t.durationMinutes;
-      return end <= nowMinutes && nowMinutes - end <= 60;
-    });
-    return cands.sort((a, b) => (timeToMinutes(b.startTime!) + b.durationMinutes) - (timeToMinutes(a.startTime!) + a.durationMinutes))[0] ?? null;
-  }, [scheduledTasks, selectedDate, nowMinutes, askedTick, isTodaySelectedEarly]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dismissAsk = (t: TaskItem) => {
-    let asked: string[] = [];
-    try { asked = JSON.parse(localStorage.getItem(ASKED_KEY) ?? '[]') as string[]; } catch { /* rien */ }
-    localStorage.setItem(ASKED_KEY, JSON.stringify([...asked.slice(-50), `${t.id}|${selectedDate}`]));
-    setAskedTick(x => x + 1);
-  };
-
   // Calendriers décochés : on retire leurs tâches après la mise en page,
   // pour que le temps libre reste juste (une tâche masquée ne crée pas de « temps libre »)
   const filter = useMemo(() => settings.agendaHidden ?? [], [settings.agendaHidden]);
@@ -651,6 +623,18 @@ export function AgendaScreen() {
             {format(titleDate, 'MMMM', { locale })} <span style={{ color: 'var(--text-secondary)', opacity: 0.7 }}>{format(titleDate, 'yyyy')}</span>
           </h1>
 
+          {/* Tâches en retard : la carte « Terminé ? » restée sans réponse vient se ranger ici */}
+          <AnimatePresence initial={false}>
+            {overdueCount > 0 && (
+              <motion.button key="retards" type="button" data-late-badge onClick={() => { vibrateLight(); setRescheduleOpen(true); }} aria-label={`${overdueCount} tâche${overdueCount > 1 ? 's' : ''} en retard, replanifier`}
+                initial={{ scale: 0.3, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.3, opacity: 0 }} whileTap={{ scale: 1.12 }} transition={{ type: 'spring', stiffness: 420, damping: 24 }} className="mx-2 h-11 flex-shrink-0">
+                <span className="glass flex h-full min-w-11 items-center justify-center gap-1 rounded-full px-2.5 text-[16px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                  <History size={17} strokeWidth={2.2} style={{ color: 'var(--accent-ink)' }} aria-hidden />{overdueCount}
+                </span>
+              </motion.button>
+            )}
+          </AnimatePresence>
+
           <DensitySelector
             density={density}
             onChange={(d) => updateSettings({ displayDensity: d })}
@@ -676,59 +660,6 @@ export function AgendaScreen() {
             budget={settings.dailyEnergyBudget}
             accentColor={settings.accentColor}
           />
-        )}
-
-        {/* Question automatique : une tâche vient de finir sans être cochée — elle déborde ? */}
-        {overflowAsk && (
-          <div className="mx-1 mb-2 rounded-2xl px-3.5 py-2.5" style={{ backgroundColor: `${overflowAsk.color}1F`, border: `1px solid ${overflowAsk.color}55` }}>
-            <div className="flex items-start gap-2">
-              <Hourglass size={15} className="mt-0.5 flex-shrink-0" style={{ color: overflowAsk.color }} />
-              <span className="flex-1 text-xs font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                « {overflowAsk.title} » devait finir à {minutesToTime(timeToMinutes(overflowAsk.startTime!) + overflowAsk.durationMinutes)}. Tu continues ?
-              </span>
-              <button type="button" onClick={() => dismissAsk(overflowAsk)} className="-m-1 p-1" aria-label="Ne plus demander pour cette tâche">
-                <X size={14} style={{ color: 'var(--text-secondary)' }} />
-              </button>
-            </div>
-            <div className="mt-2 flex gap-1.5 pl-[23px]">
-              {[15, 30].map(m => (
-                <button key={m} type="button" onClick={() => { dismissAsk(overflowAsk); openOverflow(overflowAsk, selectedDate, m); }}
-                  className="rounded-lg px-2.5 py-1.5 text-xs font-bold" style={{ backgroundColor: overflowAsk.color, color: onColor(overflowAsk.color) }}>+{m} min</button>
-              ))}
-              <button type="button" onClick={() => { dismissAsk(overflowAsk); void toggleTaskComplete(overflowAsk.id, selectedDate); }}
-                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>C'est fini ✓</button>
-            </div>
-          </div>
-        )}
-
-        {/* Bannière Replanifier si tâches passées en attente */}
-        {overdueCount > 0 && !overdueDismissed && (
-          <div
-            className="mx-1 mb-2 flex items-center justify-between rounded-2xl px-3.5 py-2.5"
-            style={{
-              backgroundColor: `${settings.accentColor}18`,
-              border: `1px solid ${settings.accentColor}40`,
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setRescheduleOpen(true)}
-              className="flex flex-1 items-center gap-2 text-left"
-            >
-              <ArrowUpRight size={16} style={{ color: 'var(--accent-ink)' }} />
-              <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {overdueCount} tâche{overdueCount > 1 ? 's' : ''} passée{overdueCount > 1 ? 's' : ''} · Replanifier
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setOverdueDismissed(true)}
-              className="p-1"
-              aria-label="Masquer"
-            >
-              <X size={14} style={{ color: 'var(--text-secondary)' }} />
-            </button>
-          </div>
         )}
 
         {/* Lettres des jours, puis la semaine : mêmes colonnes que le mois, juste au-dessus des tâches.

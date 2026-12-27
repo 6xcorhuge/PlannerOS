@@ -13,9 +13,9 @@ export interface StageNode { id: string; title: string; label?: string; icon: st
 export interface TimerOption { key: string; name: string; value?: string; on: boolean; run: () => void }
 
 /** Ressorts communs : la glisse (piste, file) et le verre (boutons, menu), un peu plus vif */
-const GLIDE: Transition = { type: 'spring', stiffness: 210, damping: 27, mass: 0.9 };
-const GLASS: Transition = { type: 'spring', stiffness: 420, damping: 30, mass: 0.8 };
-const SOFT = { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const };
+export const GLIDE: Transition = { type: 'spring', stiffness: 210, damping: 27, mass: 0.9 };
+export const GLASS: Transition = { type: 'spring', stiffness: 420, damping: 30, mass: 0.8 };
+export const SOFT = { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const };
 
 const R = 124, LEN = 2 * Math.PI * R; // l'anneau est dessiné dans une boîte de 264
 const BUBBLE = 40, STEP = 64, PEEK_MS = 5000;
@@ -412,7 +412,7 @@ function Pop({ children, ref }: { children: ReactNode; ref?: React.Ref<HTMLDivEl
 }
 
 /** Bouton de menu en verre : grossit un peu sous le doigt, comme sur iOS 26 */
-function Glass({ size, label, onClick, children }: { size: number; label: string; onClick: () => void; children: ReactNode }) {
+export function Glass({ size, label, onClick, children }: { size: number; label: string; onClick: () => void; children: ReactNode }) {
   return (
     <motion.button type="button" whileTap={{ scale: 1.12 }} transition={GLASS} onClick={onClick} aria-label={label} className="flex-shrink-0" style={{ width: size, height: size, color: 'var(--text-primary)' }}>
       <span className="glass flex h-full w-full items-center justify-center rounded-full">{children}</span>
@@ -421,7 +421,7 @@ function Glass({ size, label, onClick, children }: { size: number; label: string
 }
 
 /** Le seul bouton coloré, en verre teinté */
-function Big({ size = 88, color, label, onClick, disabled, children }: { size?: number; color: string; label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+export function Big({ size = 88, color, label, onClick, disabled, children }: { size?: number; color: string; label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
     <motion.button type="button" whileTap={{ scale: 1.1 }} transition={GLASS} onClick={onClick} disabled={disabled} aria-label={label} className="flex-shrink-0 disabled:opacity-40" style={{ width: size, height: size }}>
       <span className="glass flex h-full w-full items-center justify-center rounded-full" style={{ backgroundColor: `color-mix(in srgb, ${color} 90%, transparent)`, color: onColor(color), transition: 'background-color .5s, color .5s' }}>{children}</span>
