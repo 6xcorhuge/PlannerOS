@@ -17,7 +17,13 @@ self.addEventListener('push', (event) => {
     data: { url: data.url || '/' },
   };
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  // Même rappel déjà affiché : on le remplace (iOS n'applique pas toujours `tag` tout seul)
+  event.waitUntil(
+    (options.tag ? self.registration.getNotifications({ tag: options.tag }) : Promise.resolve([]))
+      .then((old) => old.forEach((n) => n.close()))
+      .catch(() => undefined)
+      .then(() => self.registration.showNotification(title, options))
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {
