@@ -16,6 +16,9 @@ interface SportUI {
   /** Feuille à créer demandée par le bouton + */
   create: 'routine' | 'exo' | 'measures' | null;
   start: StartRequest | null;
+  /** Calendrier de la flamme (rond en bas à gauche) */
+  flame: boolean;
+  setFlame: (open: boolean) => void;
   /** Fiche d'un exercice ouverte */
   exo: string | null;
   /** Séance ouverte par-dessus (historique d'un exercice) */
@@ -31,7 +34,8 @@ interface SportUI {
 }
 
 export const useSportUI = create<SportUI>((set, get) => ({
-  page: 'calendar', tab: 'routines', create: null, start: null, exo: null, view: null,
+  page: 'calendar', tab: 'routines', create: null, start: null, flame: false, exo: null, view: null,
+  setFlame: (flame) => set(s => ({ flame, page: flame ? 'calendar' : s.page })),
   go: (page, tab) => set(s => ({ page, tab: tab ?? s.tab, create: null })),
   plus: () => {
     const { page, tab } = get();

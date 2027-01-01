@@ -10,6 +10,7 @@ import { useSportUI, type SportPage } from '@/sport/gym/ui';
 import { ActivitySheet } from '../ActivitySheet';
 import { SessionSheet } from '../SessionSheet';
 import { SportScreen } from '../SportScreen';
+import { FlameButton } from '../FlameButton';
 import { BookScreen } from './BookScreen';
 import { ExoSheet } from './ExoSheet';
 import { LiveBar, SessionScreen } from './SessionScreen';
@@ -32,6 +33,8 @@ export function SportHome() {
       {page === 'calendar' ? <SportScreen /> : page === 'train' ? <TrainScreen /> : <BookScreen />}
       <LiveBar raised={raised} />
       <nav aria-label="Pages du sport" className={`pointer-events-none fixed inset-x-0 z-40 flex justify-center rail:left-[88px] ${raised ? 'mb-[64px] rail:mb-0' : ''}`} style={{ bottom: 'var(--bar-bottom)' }}>
+        <div className="relative flex h-[52px] w-full max-w-[28rem] items-center justify-center px-6">
+        <FlameButton onOpen={() => { vibrateLight(); useSportUI.getState().setFlame(true); }} />
         <div className="glass pointer-events-auto flex h-[52px] items-center rounded-full px-1">
           {PAGES.map(([id, label, Icon]) => (
             <motion.button key={id} type="button" whileTap={{ scale: 1.1 }} aria-label={label} aria-current={page === id ? 'page' : undefined}
@@ -40,6 +43,7 @@ export function SportHome() {
               <Icon size={23} strokeWidth={1.9} />
             </motion.button>
           ))}
+        </div>
         </div>
       </nav>
       <ActivitySheet />

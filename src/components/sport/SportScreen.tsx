@@ -4,7 +4,7 @@ import { onColor } from '@/lib/contrast';
 import { notify } from '@/lib/notice';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, Check, ChevronDown, ChevronRight, Flame, Pencil, Puzzle, RefreshCw, Unlink, X } from 'lucide-react';
+import { Bell, Check, ChevronDown, CornerUpLeft, Flame, Pencil, RefreshCw, Unlink, X } from 'lucide-react';
 import { addDays, addWeeks, differenceInCalendarWeeks, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
@@ -13,7 +13,7 @@ import { useSportStore } from '@/sport/useSportStore';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import {
-  assignWorkouts, dayStates, flame, inferType, weekPieces, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
+  assignWorkouts, dayStates, inferType, weekPieces, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
   planStart, streakBefore, weekLit,
 } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
@@ -45,7 +45,6 @@ import { FlameCalendar } from './FlameCalendar';
 
 const GREEN = '#30D158';
 const RED = '#F27979';
-const FLAME = '#FF9F0A';
 /** Durée commune (s) : cartes et séances suivantes bougent ensemble */
 const GROUP_ANIM = 0.28;
 
@@ -211,7 +210,7 @@ export function SportScreen() {
   const openExo = useSportUI.getState().openExo;
   const [notice, setNotice] = useState<string | null>(null);
   const [pager, setPager] = useState<HevyWorkout[] | null>(null);
-  const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarOpen = useSportUI(u => u.flame), setCalendarOpen = useSportUI.getState().setFlame;
   /** Ouvre une activité ; members = les activités de sa séance regroupée (défilement 1/3) */
   const openUnit = (w: HevyWorkout, members?: HevyWorkout[]) => { setPager(members ?? null); setOpenWorkout(w); };
 
@@ -233,11 +232,9 @@ export function SportScreen() {
   const weekWorkouts = workouts.filter(w => dates.includes(workoutDate(w)));
   const plannedCount = sessions.filter(s => s.kind === 'planned').length;
   const sessionsDone = sessions.filter(s => s.state === 'done').length;
-  const fl = useMemo(() => flame(plan, units, today), [plan, units, today]);
   // Puzzle : une pièce par jour prévu, gagnée dès qu'une séance le couvre
   const stripPlanned = useMemo(() => Object.fromEntries(stripWeeks.flatMap(w => { const p = weekPieces(plan, units, w); return p.planned.map(d => [d, p.done.includes(d) ? 'done' : 'todo'] as const); })), [plan, units, dKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownPieces = useMemo(() => weekPieces(plan, units, dates), [plan, units, dKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pieces = useMemo(() => weekPieces(plan, units, weekDates(mondayOf(new Date()))), [plan, units]);
   // Pas de question par-dessus la page d'une séance
   const inSession = useLive(l => !!l.open);
   const { auto, question } = useMemo(() => pendingMatches(plan, units, tasks, today), [plan, units, tasks, today]);
@@ -279,14 +276,13 @@ export function SportScreen() {
   }, [plan, units, tasks, today]);
   const ctx: GlanceCtx = { plan, week: weekWorkouts, all: workouts, sessionsDone, plannedCount, unitsAll: units, today, dates, health, regularity };
 
-  const weekLabel = weekOffset === 0 ? 'Cette semaine' : weekOffset === -1 ? 'La semaine dernière'
-    : weekOffset === 1 ? 'La semaine prochaine' : weekOffset < 0 ? `Il y a ${-weekOffset} semaines` : `Dans ${weekOffset} semaines`;
-  // Titre comme l'Agenda (date) et le Budget (mois) : les jours de la semaine affichée
+  // Titre écrit comme le mois de l'Agenda : les jours en clair, le mois en gris
   const weekEnd = addDays(weekStart, 6);
+  const grey = { color: 'var(--text-secondary)', opacity: 0.7 };
+  const monthOf = (d: Date, text: string) => <span style={grey}>{format(d, text, { locale: fr })}</span>;
   const weekTitle = weekStart.getMonth() === weekEnd.getMonth()
-    // Court pour tenir à côté des pastilles sur iPhone : « 21 – 27 déc. », ou « 28/12 – 3/01 » à cheval sur deux mois
-    ? `${format(weekStart, 'd')} – ${format(weekEnd, 'd MMM', { locale: fr })}`
-    : `${format(weekStart, 'd/MM')} – ${format(weekEnd, 'd/MM')}`;
+    ? <>{format(weekStart, 'd')} – {format(weekEnd, 'd')} {monthOf(weekEnd, 'MMMM')}</>
+    : <>{format(weekStart, 'd')} {monthOf(weekStart, 'MMM')} – {format(weekEnd, 'd')} {monthOf(weekEnd, 'MMM')}</>;
 
   const answer = (yes: boolean) => {
     if (!question) return;
@@ -365,10 +361,14 @@ export function SportScreen() {
   };
 
   const header = (
-    <div className="flex min-w-0 flex-col items-start justify-center min-h-[44px]">
-      <span className="text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>{weekLabel}</span>
-      <span className="max-w-full truncate text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>{weekTitle}</span>
-    </div>
+    <h1 aria-live="polite" className="min-w-0 flex-1 truncate text-[28px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>
+      {/* Autre semaine : toucher le titre ramène à celle-ci */}
+      {weekOffset === 0 ? weekTitle : (
+        <button type="button" aria-label="Revenir à cette semaine" onClick={() => { vibrateLight(); setWeekOffset(0); }} className="flex max-w-full items-center gap-2">
+          <span className="truncate">{weekTitle}</span><CornerUpLeft size={19} strokeWidth={2.4} className="flex-shrink-0" style={{ color: 'var(--accent-ink)' }} aria-hidden />
+        </button>
+      )}
+    </h1>
   );
 
   const glance = plan.glance.filter(id => tileById(id));
@@ -381,39 +381,23 @@ export function SportScreen() {
     <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
       {/* En-tête : même place et même taille que la date de l'Agenda */}
       <div className="flex-shrink-0 px-4 pt-safe pb-1">
-        <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="flex min-h-11 items-center justify-between gap-2 mb-2">
           {header}
-          <div className="flex flex-shrink-0 items-center gap-1.5">
-            {/* Puzzle → flamme : les pièces de la semaine font monter la flamme */}
-            <button type="button" className="flex h-9 items-center gap-1 rounded-full px-2.5"
-              aria-label={`${pieces.total ? `Puzzle : ${pieces.count} sur ${pieces.total}, ` : ''}flamme : ${fl.count} semaine${fl.count > 1 ? 's' : ''}`}
-              onClick={() => { vibrateLight(); setCalendarOpen(true); }}
-              style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              {pieces.total > 0 && (
-                <>
-                  <Puzzle size={16} color={FLAME} fill={FLAME} />
-                  <span className="text-[15px] font-bold tabular-nums" style={{ color: FLAME }}>{pieces.count}/{pieces.total}</span>
-                  <ChevronRight size={14} strokeWidth={2.75} className="mx-0.5" style={{ color: 'var(--text-secondary)', opacity: 0.7 }} />
-                </>
-              )}
-              <Flame size={16} color={fl.count > 0 ? FLAME : 'var(--text-secondary)'} fill={fl.count > 0 ? FLAME : 'none'} />
-              <span className="text-[15px] font-bold tabular-nums" style={{ color: fl.count > 0 ? FLAME : 'var(--text-secondary)' }}>{fl.count}</span>
-            </button>
+          <div className="flex flex-shrink-0 items-center">
             {/* Notifications et synchro réunies dans un même encart */}
-            <div className="flex h-9 items-center rounded-full" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <div className="glass flex h-11 items-center rounded-full p-1">
               <button type="button" aria-label="Notifications" onClick={() => { vibrateLight(); setNotifOpen(true); }}
-                className="relative flex h-9 w-9 items-center justify-center rounded-full">
-                <Bell size={16} style={{ color: 'var(--text-primary)' }} />
+                className="tap44 relative flex h-9 w-9 items-center justify-center rounded-full">
+                <Bell size={18} style={{ color: 'var(--text-primary)' }} />
                 {badge > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-bold text-white"
                     style={{ backgroundColor: RED }}>{badge}</span>
                 )}
               </button>
-              <span className="h-4 w-px" style={{ backgroundColor: 'var(--text-secondary)', opacity: 0.3 }} />
               <button type="button" aria-label="Synchronisation"
                 onClick={() => { vibrateLight(); setSyncOpen(true); if (code && !syncing) void pull(code); }}
-                className="flex h-9 w-9 items-center justify-center rounded-full">
-                <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} style={{ color: 'var(--text-primary)' }} />
+                className="tap44 flex h-9 w-9 items-center justify-center rounded-full">
+                <RefreshCw size={18} className={syncing ? 'animate-spin' : ''} style={{ color: 'var(--text-primary)' }} />
               </button>
             </div>
           </div>
