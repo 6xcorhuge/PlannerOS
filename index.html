@@ -6,7 +6,9 @@
 
     <!-- PWA Apple -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- « default » et pas « black-translucent » : depuis iOS 26, l'iPhone floute le haut des apps posées sous la barre d'état.
+         L'iPhone lit cette ligne quand on ajoute l'icône : il faut la retirer puis la remettre. Voir aussi .status-band (index.css) -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="PlannerOS" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 
@@ -20,6 +22,7 @@
   </head>
   <body>
     <div id="root"></div>
+    <div class="status-band" aria-hidden="true"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
