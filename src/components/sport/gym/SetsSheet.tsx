@@ -1,9 +1,10 @@
 // Séries et récup d'un exercice d'une routine (petite feuille).
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { BottomSheet } from '../BottomSheet';
-import { plural, restText } from '@/sport/gym/calc';
-import { MAX_REST, MAX_SETS, REST_STEP, type RoutineItem } from '@/sport/gym/types';
-import { Big, ExoImage, LIFT, P, Round, S, SOFT, TextButton, useExoOf } from './ui';
+import { plural } from '@/sport/gym/calc';
+import { MAX_REST, MAX_SETS, type RoutineItem } from '@/sport/gym/types';
+import { Big, ExoImage, Round, TextButton } from './ui';
+import { LIFT, P, restLabel, restStep, S, SOFT, useExoOf } from './kit';
 
 export function Stepper({ label, value, onMinus, onPlus, min, max }: { label: string; value: string; onMinus: () => void; onPlus: () => void; min: boolean; max: boolean }) {
   const btn = 'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full disabled:opacity-35';
@@ -16,9 +17,6 @@ export function Stepper({ label, value, onMinus, onPlus, min, max }: { label: st
     </div>
   );
 }
-export const restStep = (v: number, d: number) => Math.min(MAX_REST, Math.max(0, v + d * REST_STEP));
-export const restLabel = (v: number) => (v ? restText(v) : 'Aucune');
-
 export function SetsSheet({ items, index, onChange, onIndex, onRemove, onClose, z = 55 }: {
   items: RoutineItem[]; index: number | null;
   onChange: (items: RoutineItem[]) => void; onIndex: (i: number) => void; onRemove: (i: number) => void; onClose: () => void; z?: number;

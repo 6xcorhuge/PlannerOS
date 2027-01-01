@@ -18,7 +18,8 @@ import { MeasuresTab } from './MeasuresTab';
 import { removeRoutine, routineActions } from './routineActions';
 import { RoutineSheet, type RoutineDraft } from './RoutineSheet';
 import { StatsTab } from './StatsTab';
-import { CARD, Empty, LIFT, P, S } from './ui';
+import { Empty } from './ui';
+import { CARD, LIFT, P, S } from './kit';
 
 const TABS: [BookTab, string][] = [['stats', 'Statistiques'], ['routines', 'Routines'], ['exos', 'Exercices'], ['measures', 'Mesures']];
 export const STAR = '#FFD60A';

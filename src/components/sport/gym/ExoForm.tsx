@@ -1,11 +1,12 @@
 // Créer ou modifier un exercice sur mesure : nom, zones, et ce qu'on note (répétitions ou temps).
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { EyeOff, X } from 'lucide-react';
 import { notify } from '@/lib/notice';
 import { BottomSheet } from '../BottomSheet';
 import { hideCustomExo, saveCustomExo, useGym } from '@/sport/gym/store';
 import { ZONES, type CustomExo, type Zone } from '@/sport/gym/types';
-import { Big, Chip, H3, P, Round, Segment, SOFT, TextButton } from './ui';
+import { Big, Chip, H3, Round, Segment, TextButton } from './ui';
+import { P, SOFT } from './kit';
 
 export interface ExoDraft { id?: string; name?: string }
 
@@ -24,7 +25,7 @@ function Form({ draft, onClose, onSaved }: { draft: ExoDraft; onClose: () => voi
   const [zone, setZone] = useState<Zone | null | undefined>(cur ? cur.zone : undefined);
   const [others, setOthers] = useState<Zone[]>(cur?.others ?? []);
   const [mode, setMode] = useState<'reps' | 'time'>(cur?.mode ?? 'reps');
-  useEffect(() => { if (zone) setOthers(o => o.filter(z => z !== zone)); }, [zone]);
+  const choose = (z: Zone | null) => { setZone(z); setOthers(o => o.filter(x => x !== z)); };
   const ready = !!name.trim() && zone !== undefined;
   const save = () => {
     if (!ready) return;
@@ -44,8 +45,8 @@ function Form({ draft, onClose, onSaved }: { draft: ExoDraft; onClose: () => voi
           className="h-[52px] w-full rounded-2xl px-4 text-[17px] font-semibold outline-none" style={{ ...SOFT, ...P }} />
         <div className="pt-2"><H3>Zone principale</H3></div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Zone principale">
-          {ZONES.map(z => <Chip key={z} on={zone === z} onClick={() => setZone(z)}>{z}</Chip>)}
-          <Chip on={zone === null} onClick={() => setZone(null)}>Corps entier</Chip>
+          {ZONES.map(z => <Chip key={z} on={zone === z} onClick={() => choose(z)}>{z}</Chip>)}
+          <Chip on={zone === null} onClick={() => choose(null)}>Corps entier</Chip>
         </div>
         {zone !== null && (
           <>

@@ -13,7 +13,8 @@ import { ExoPicker } from './ExoPicker';
 import { itemLine, routineTotal } from './routineText';
 import { SetsSheet } from './SetsSheet';
 import { routineActions } from './routineActions';
-import { Big, ExoImage, P, Round, S, SOFT, TextButton, useExoOf } from './ui';
+import { Big, ExoImage, Round, TextButton } from './ui';
+import { P, S, SOFT, useExoOf } from './kit';
 
 export const MAX_ITEMS = 60;
 /** Routine ouverte ; sans id : nouvelle (avec, au besoin, ses exercices déjà remplis) */
@@ -23,11 +24,11 @@ export function RoutineSheet({ draft, onClose, onSaved, z = 50 }: { draft: Routi
   // Fermer avec des changements : la question s'affiche, la feuille reste
   const [leaving, setLeaving] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const close = () => { if (dirty) setLeaving(true); else onClose(); };
-  useEffect(() => { if (!draft) { setDirty(false); setLeaving(false); } }, [draft]);
+  const end = () => { setDirty(false); setLeaving(false); onClose(); };
+  const close = () => { if (dirty) setLeaving(true); else end(); };
   return (
     <BottomSheet open={!!draft} onClose={close} z={z}>
-      {draft && <Editor key={draft.id ?? 'new'} draft={draft} z={z} leaving={leaving} setLeaving={setLeaving} setDirty={setDirty} onAsk={close} onClose={onClose} onSaved={onSaved} />}
+      {draft && <Editor key={draft.id ?? 'new'} draft={draft} z={z} leaving={leaving} setLeaving={setLeaving} setDirty={setDirty} onAsk={close} onClose={end} onSaved={onSaved} />}
     </BottomSheet>
   );
 }

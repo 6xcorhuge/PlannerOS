@@ -4,7 +4,7 @@ import { Check, Plus } from 'lucide-react';
 import { useHaptics } from '@/hooks/useHaptics';
 import { selectRoutines, useGym } from '@/sport/gym/store';
 import { RoutineSheet, type RoutineDraft } from './RoutineSheet';
-import { P, S, SOFT, useRoutineColor } from './ui';
+import { P, S, SOFT, useRoutineColor } from './kit';
 
 export function RoutineChips({ value, onPick, free, bg = SOFT, z = 55 }: {
   value: string | null; onPick: (id: string | null) => void;

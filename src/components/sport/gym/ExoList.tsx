@@ -3,11 +3,11 @@ import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { selectFavorites, useGym } from '@/sport/gym/store';
 import { allExos, searchExos } from '@/sport/gym/catalog';
 import { ZONES, type Exo, type Zone } from '@/sport/gym/types';
-import { Chip, ExoImage, P, S, SearchField, SOFT } from './ui';
+import { Chip, ExoImage, SearchField } from './ui';
+import { P, S, SOFT, zoneLabel } from './kit';
 
 type Filter = 'all' | 'fav' | Zone;
 const FILTERS: [Filter, string][] = [['all', 'Tous'], ['fav', 'Favoris'], ...ZONES.map(z => [z, z] as [Filter, string])];
-export const zoneLabel = (e: Exo) => e.zone ?? 'Corps entier';
 
 export function ExoRow({ exo, right, onTap, pressed, label }: { exo: Exo; right?: ReactNode; onTap: () => void; pressed?: boolean; label?: string }) {
   return (

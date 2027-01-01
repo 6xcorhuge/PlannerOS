@@ -13,7 +13,8 @@ import { DEFAULT_REST, DEFAULT_SETS } from '@/sport/gym/types';
 import { ActionBar } from './ActionBar';
 import { SetLine } from './ExoSheet';
 import { RoutineSheet, type RoutineDraft } from './RoutineSheet';
-import { ExoImage, H3, P, Round, S, SOFT, Tile, useExoOf } from './ui';
+import { ExoImage, H3, Round, Tile } from './ui';
+import { P, S, SOFT, useExoOf } from './kit';
 
 export function GymHeader({ w, z, onClose }: { w: HevyWorkout; z: number; onClose: () => void }) {
   const [menu, setMenu] = useState(false);
@@ -70,7 +71,7 @@ export function GymDetail({ w, media, watch, onExercise }: { w: HevyWorkout; /**
               <div key={z.zone} className="flex min-h-[32px] items-center gap-3 text-[15px]">
                 <span className="w-[86px] flex-shrink-0" style={P}>{z.zone}</span>
                 <span className="h-2.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: 'color-mix(in srgb, var(--text-secondary) 22%, transparent)' }}><span className="block h-full rounded-full" style={{ width: `${z.pct}%`, backgroundColor: 'var(--accent-color)' }} /></span>
-                <span className="w-11 text-right tabular-nums" style={S}>{z.pct} %</span>
+                <span className="w-12 whitespace-nowrap text-right tabular-nums" style={S}>{z.pct} %</span>
               </div>
             ))}
           </div>

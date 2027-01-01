@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { ArrowRight, Delete, KeyboardOff, Minus, Plus, type LucideIcon } from 'lucide-react';
 import { useHaptics } from '@/hooks/useHaptics';
 import type { Field, Key } from '@/sport/gym/pad';
-import { LIFT, P, S, SOFT } from './ui';
+import { LIFT, P, S, SOFT } from './kit';
 
 type Act = Key | 'next' | 'close';
 const ROWS: (Act | [Act, LucideIcon, string])[] = [

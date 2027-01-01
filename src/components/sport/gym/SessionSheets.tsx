@@ -1,5 +1,5 @@
 // Petites feuilles de la séance : effort ressenti, repos d'un exercice, terminer, abandonner, séance oubliée.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { format, isToday, isYesterday } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { formatMinutes } from '@/sport/hevy';
@@ -8,25 +8,27 @@ import { doneSets, liveStats, liveTitle, type Live, type LiveExo } from '@/sport
 import { rpeText, RPES } from '@/sport/gym/pad';
 import { MAX_REST } from '@/sport/gym/types';
 import { BottomSheet } from '../BottomSheet';
-import { restLabel, restStep, Stepper } from './SetsSheet';
-import { Big, ExoImage, H3, P, S, SOFT, TextButton, Tile, useExoOf } from './ui';
+import { Stepper } from './SetsSheet';
+import { Big, ExoImage, H3, TextButton, Tile } from './ui';
+import { P, restLabel, restStep, S, SOFT, useExoOf } from './kit';
 
-export function RpeSheet({ open, value, onChange, onClose }: { open: boolean; value?: number; onChange: (v: number | undefined) => void; onClose: () => void }) {
-  const [v, setV] = useState(8);
-  useEffect(() => { if (open) setV(value ?? 8); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+interface RpeProps { value?: number; onChange: (v: number | undefined) => void }
+export function RpeSheet({ open, onClose, ...p }: RpeProps & { open: boolean; onClose: () => void }) {
+  return <BottomSheet open={open} onClose={onClose} size="compact" z={55}><Rpe {...p} /></BottomSheet>;
+}
+function Rpe({ value, onChange }: RpeProps) {
+  const [v, setV] = useState(value ?? 8);
   return (
-    <BottomSheet open={open} onClose={onClose} size="compact" z={55}>
-      <div className="px-4 pb-4 text-center">
-        <p className="text-[46px] font-bold leading-none tabular-nums" style={P}>{num(v)}</p>
-        <p className="mt-2 text-[18px] font-bold" style={P}>{rpeText(v)[0]}</p>
-        <p className="mb-5 text-[15px]" style={S}>{rpeText(v)[1]}</p>
-        <div className="mb-4 grid grid-cols-9 gap-1" role="group" aria-label="Effort ressenti">
-          {RPES.map(x => <button key={x} type="button" aria-pressed={v === x} onClick={() => setV(x)} className="min-h-[48px] rounded-xl text-[15px] font-bold tabular-nums" style={v === x ? { backgroundColor: 'var(--accent-color)', color: 'var(--on-accent)' } : { ...SOFT, ...P }}>{num(x)}</button>)}
-        </div>
-        <Big onClick={() => onChange(v)}>Valider</Big>
-        {value !== undefined && <TextButton onClick={() => onChange(undefined)}>Effacer</TextButton>}
+    <div className="px-4 pb-4 text-center">
+      <p className="text-[46px] font-bold leading-none tabular-nums" style={P}>{num(v)}</p>
+      <p className="mt-2 text-[18px] font-bold" style={P}>{rpeText(v)[0]}</p>
+      <p className="mb-5 text-[15px]" style={S}>{rpeText(v)[1]}</p>
+      <div className="mb-4 grid grid-cols-9 gap-1" role="group" aria-label="Effort ressenti">
+        {RPES.map(x => <button key={x} type="button" aria-pressed={v === x} onClick={() => setV(x)} className="min-h-[48px] rounded-xl text-[15px] font-bold tabular-nums" style={v === x ? { backgroundColor: 'var(--accent-color)', color: 'var(--on-accent)' } : { ...SOFT, ...P }}>{num(x)}</button>)}
       </div>
-    </BottomSheet>
+      <Big onClick={() => onChange(v)}>Valider</Big>
+      {value !== undefined && <TextButton onClick={() => onChange(undefined)}>Effacer</TextButton>}
+    </div>
   );
 }
 

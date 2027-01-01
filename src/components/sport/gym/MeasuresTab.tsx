@@ -1,7 +1,5 @@
 // Carnet › Mesures : la courbe de la mesure choisie et son historique. Le poids de Garmin s'affiche sans être recopié.
 import { useState } from 'react';
-import { format, parseISO } from 'date-fns';
-import { fr } from 'date-fns/locale';
 import { Ruler, Trash2 } from 'lucide-react';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { notify } from '@/lib/notice';
@@ -13,10 +11,8 @@ import { measureRows, MEASURES, measureText } from '@/sport/gym/measures';
 import { SPANS, spanStart, type Span } from '@/sport/progress';
 import { LineChart } from './LineChart';
 import { MeasuresForm } from './MeasuresForm';
-import { CARD, Chip, Empty, H3, P, S, Segment } from './ui';
-
-/** « 29 déc. » ; l'année seulement si c'est plus vieux qu'un an */
-export const shortDate = (d: string, today = toLocalDateStr()) => format(parseISO(d), d > `${Number(today.slice(0, 4)) - 1}${today.slice(4)}` ? 'd MMM' : 'd MMM yyyy', { locale: fr });
+import { Chip, Empty, H3, Segment } from './ui';
+import { CARD, P, S, shortDate } from './kit';
 
 export function MeasuresTab() {
   const days = selectMeasures(useGym(s => s.items));

@@ -12,7 +12,8 @@ import { useGym } from '@/sport/gym/store';
 import { useSportUI } from '@/sport/gym/ui';
 import type { CustomExo } from '@/sport/gym/types';
 import { itemLine, routineTotal } from './routineText';
-import { Big, ExoImage, P, S, TextButton } from './ui';
+import { Big, ExoImage, TextButton } from './ui';
+import { P, S } from './kit';
 
 export function SharedRoutineSheet() {
   const { incoming, close } = useRoutineShare();

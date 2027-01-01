@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, type LucideIcon } from 'lucide-react';
-import { LIFT, P } from './ui';
+import { LIFT, P } from './kit';
 
 export interface Action { label: string; Icon: LucideIcon; run: () => void; red?: boolean; off?: boolean }
 

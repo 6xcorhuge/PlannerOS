@@ -9,10 +9,9 @@ import { useNow } from '@/hooks/useNow';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { notify } from '@/lib/notice';
 import { SwipeToDeleteRow } from '@/components/inbox/SwipeToDeleteRow';
-import { formatMinutes } from '@/sport/hevy';
 import { useSportStore } from '@/sport/useSportStore';
 import { clock, num, previousSets, restText, shortText, suggestion } from '@/sport/gym/calc';
-import { finishSession, refOf } from '@/sport/gym/actions';
+import { finishSession, giveUp, refOf } from '@/sport/gym/actions';
 import {
   addExos, addSet, check, checkAll, doneSets, isForgotten, liveStats, liveTitle, moveExo, removeExo, removeSet, replaceExo, setRest, setValues, shiftRest, startTimer, stopRest, stopTimer,
   uncheck, useLive, type Live, type LiveExo, type LiveSet, type Slot,
@@ -23,23 +22,24 @@ import { ActionBar } from './ActionBar';
 import { ExoPicker } from './ExoPicker';
 import { FinishSheet, QuitSheet, RestSheet, RpeSheet } from './SessionSheets';
 import { Keypad } from './Keypad';
-import { Big, CARD, ExoImage, LIFT, P, Round, S, SOFT, TextButton, useExoOf } from './ui';
+import { Big, ExoImage, Round, TextButton } from './ui';
+import { CARD, durationText, isFuture, LIFT, P, S, SOFT, spanOf, useExoOf } from './kit';
 
 const GREEN = '#30D158';
 const DONE = { backgroundColor: `color-mix(in srgb, ${GREEN} 22%, var(--bg-card))` } as const;
 /** Série | Avant | cases | RPE | coche */
 const COLS = { two: '30px minmax(0,1fr) 62px 54px 46px 44px', one: '30px minmax(0,1fr) 122px 46px 44px' };
-export const durationText = (sec: number) => (sec < 3600 ? clock(sec) : formatMinutes(Math.floor(sec / 60)));
 
 export function SessionScreen() {
   const open = useLive(s => s.open);
-  const there = useLive(s => !!(s.open && s[s.open]));
+  // À la sortie, l'animation garde la dernière séance affichée
+  const l = useLive(s => (s.open ? s[s.open] : null));
   return createPortal(
     <AnimatePresence>
-      {open && there && (
+      {open && l && (
         <motion.div key={open} role="dialog" aria-label="Séance" className="fixed inset-0 rail:left-[88px]" style={{ zIndex: 45, backgroundColor: 'var(--bg-app)' }}
           initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 400, damping: 40 }}>
-          <Page slot={open} />
+          <Page slot={open} l={l} />
         </motion.div>
       )}
     </AnimatePresence>,
@@ -49,11 +49,7 @@ export function SessionScreen() {
 
 interface Cell { ex: string; set: string; field: Field; text: string | null }
 
-function Page({ slot }: { slot: Slot }) {
-  // Pendant la sortie de la page, la séance n'existe plus : on garde la dernière affichée
-  const now0 = useLive(s => s[slot]), last = useRef(now0);
-  if (now0) last.current = now0;
-  const l = last.current!;
+function Page({ slot, l }: { slot: Slot; l: Live }) {
   const patch = (f: (l: Live) => Live) => useLive.getState().patch(slot, f);
   const { vibrateLight, vibrateMedium } = useHaptics();
   const workouts = useSportStore(s => s.workouts);
@@ -127,7 +123,9 @@ function Page({ slot }: { slot: Slot }) {
   };
   const at = menu ? l.exos.findIndex(e => e.ex === menu) : -1;
   const changed = JSON.stringify(l) !== JSON.stringify(start);
-  const future = !direct && Date.parse(l.start) > Date.now();
+  // « Tout cocher » n'a de sens que s'il y a des valeurs à reprendre
+  const fillable = !direct && l.exos.some(e => e.sets.some((s, i) => { const v = shownOf(e, i); return !s.done && !!(e.mode === 'reps' ? v.reps : v.s); }));
+  const future = !direct && isFuture(l.start);
   const close = () => {
     if (direct) { useLive.getState().show(null); return; }
     if (changed && stats.all) setAsk('quit'); else useLive.getState().drop('draft');
@@ -146,7 +144,7 @@ function Page({ slot }: { slot: Slot }) {
       </div>
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto scroll-touch px-3 pb-10 pt-3" onPointerDown={e => { if (cell && e.target === e.currentTarget) setCell(null); }}>
-        {!direct && stats.missedSets > 0 && (
+        {fillable && (
           <button type="button" onClick={() => { vibrateMedium(); patch(checkAll(shownOf)); }} className="mb-2.5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold" style={{ ...SOFT, ...P }}>
             <Check size={17} /> Tout cocher
           </button>
@@ -186,13 +184,6 @@ function Page({ slot }: { slot: Slot }) {
   );
 }
 
-/** Abandonner : la séance part, mais « Annuler » la ramène quelques secondes */
-export function giveUp(l: Live) {
-  const slot: Slot = l.kind === 'live' ? 'live' : 'draft';
-  useLive.getState().drop(slot);
-  if (slot === 'live' && l.exos.length) notify('Séance abandonnée', { Icon: Trash2, undo: () => { if (!useLive.getState().live) useLive.setState({ live: l, open: 'live' }); } });
-}
-
 const HINT_KEY = 'planneros:gym-hint';
 const ONE_SIDE = /halt[eè]re|unilat|un bras|une jambe|une main/i;
 /** Dit une fois : on note le poids d'un seul haltère, les répétitions d'un seul côté */
@@ -216,12 +207,6 @@ function Totals({ l }: { l: Live }) {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-/** Jour, début et fin ; une fin avant le début tombe le lendemain */
-export function spanOf(day: string, from: string, to: string): { start: string; end: string } {
-  const a = new Date(`${day}T${from}:00`), b = new Date(`${day}T${to}:00`);
-  if (b <= a) b.setDate(b.getDate() + 1);
-  return { start: a.toISOString(), end: b.toISOString() };
-}
 function When({ l, patch, future }: { l: Live; patch: (f: (l: Live) => Live) => void; future: boolean }) {
   const a = new Date(l.start), b = new Date(l.end ?? l.start), day = toLocalDateStr(a);
   const set = (d: string, from: string, to: string) => { if (d && from && to) patch(x => ({ ...x, ...spanOf(d, from, to) })); };
@@ -257,9 +242,9 @@ function Card({ e, direct, prev, timer, cell, rpeSet, swiped, setSwiped, onCell,
         </div>
         <button type="button" aria-label={`Actions : ${e.name}`} onClick={onMenu} className="flex h-11 w-11 items-center justify-center"><Ellipsis size={20} style={S} /></button>
       </div>
-      <div className="mt-2 px-3 pb-1 text-[12px] font-semibold" style={{ ...grid, ...S }} aria-hidden>
+      {e.sets.length > 0 && <div className="mt-2 px-3 pb-1 text-[12px] font-semibold" style={{ ...grid, ...S }} aria-hidden>
         <span>Série</span><span>Avant</span>{fields.map(f => <span key={f} className="text-center">{names[f]}</span>)}<span className="text-center">RPE</span><span />
-      </div>
+      </div>}
       {e.sets.map((s, i) => {
         const shown = suggestion(e.sets, i, prev, e.mode), running = timer?.set === s.id;
         return (

@@ -9,7 +9,8 @@ import { BottomSheet } from '../BottomSheet';
 import { useSportStore } from '@/sport/useSportStore';
 import { saveMeasures, useGym } from '@/sport/gym/store';
 import { MEASURES, parseMeasure, type Measure } from '@/sport/gym/measures';
-import { Big, H3, P, Round, S, SOFT } from './ui';
+import { Big, H3, Round } from './ui';
+import { P, S, SOFT } from './kit';
 
 const field = (v: number | undefined) => (v === undefined ? '' : String(v).replace('.', ','));
 const dayName = (d: string) => (d === toLocalDateStr() ? 'Aujourd’hui' : d === toLocalDateStr(addDays(new Date(), -1)) ? 'Hier' : format(parseISO(d), 'd MMMM yyyy', { locale: fr }));

@@ -17,11 +17,11 @@ import { split as splitZones, zonePoints } from '@/sport/gym/calc';
 import { isGymType } from '@/sport/gym/types';
 import { GymDetail, GymHeader } from './gym/GymDetail';
 import { PlannedGym } from './gym/PlannedGym';
-import { useExoOf } from './gym/ui';
 import type { Session } from '@/sport/plan';
 import { BottomSheet } from './BottomSheet';
 import { ExerciseThumb } from './ExerciseThumb';
 import { openHevy, planSession } from './sportActions';
+import { useExoOf } from './gym/kit';
 
 
 function formatSeconds(sec: number) {

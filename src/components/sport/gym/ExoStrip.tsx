@@ -1,6 +1,7 @@
 // Images des exercices d'une routine, sur une ligne ; ce qui dépasse devient « + 3 ».
 import type { RoutineItem } from '@/sport/gym/types';
-import { ExoImage, S, useExoOf } from './ui';
+import { ExoImage } from './ui';
+import { S, useExoOf } from './kit';
 
 export function ExoStrip({ items, max = 7 }: { items: Pick<RoutineItem, 'ex'>[]; max?: number }) {
   const exoOf = useExoOf();

@@ -1,41 +1,17 @@
 // Petites briques communes aux écrans de musculation (Carnet, Entraînement, séance).
-import { useMemo, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Search, X, type LucideIcon } from 'lucide-react';
-import { useAppStore } from '@/store/useAppStore';
-import { complement, ink } from '@/lib/contrast';
-import { useGym } from '@/sport/gym/store';
-import { exoById, exoFromHevy } from '@/sport/gym/catalog';
-import type { ExoOf } from '@/sport/gym/calc';
 import type { Exo } from '@/sport/gym/types';
 import { useSportStore } from '@/sport/useSportStore';
 import { ExerciseThumb } from '../ExerciseThumb';
+import { imageOf, LIFT, P, S, SOFT, CARD, useRoutineColor } from './kit';
 
-export const P = { color: 'var(--text-primary)' } as const;
-export const S = { color: 'var(--text-secondary)' } as const;
-export const CARD = { backgroundColor: 'var(--bg-card)' } as const;
-export const SOFT = { backgroundColor: 'var(--bg-secondary)' } as const;
-/** Posé sur --bg-secondary : bouton d'un cran plus clair (ou plus foncé) */
-export const LIFT = { backgroundColor: 'color-mix(in srgb, var(--text-primary) 12%, var(--bg-secondary))' } as const;
-
-/** Exercice d'après son identifiant : catalogue, sur mesure, sinon Hevy */
-export function useExoOf(): ExoOf {
-  const items = useGym(s => s.items);
-  const templates = useSportStore(s => s.templates);
-  return useMemo(() => (id, title) => exoById(items, id) ?? exoFromHevy(id, title, templates[id]), [items, templates]);
-}
-export const imageOf = (e: Exo | null | undefined) => (e?.img ? `/exos/${e.img}.webp` : null);
 export function ExoImage({ exo, size = 44, name }: { exo: Exo | null; size?: number; name?: string }) {
   const thumb = useSportStore(s => (exo && !exo.img ? s.templates[exo.id]?.thumb : null));
   return <ExerciseThumb title={exo?.name ?? name ?? '?'} thumb={imageOf(exo) ?? thumb} size={size} />;
 }
 
-/** Couleur des routines : la complémentaire de celle de l'app, lisible dans les deux thèmes */
-export function useRoutineColor() {
-  const { accentColor } = useAppStore(s => s.settings);
-  const theme = useAppStore(s => s.settings.themeMode);
-  return useMemo(() => { const c = complement(accentColor); return { color: c, text: ink(c), bg: `color-mix(in srgb, ${c} 24%, transparent)` }; }, [accentColor, theme]); // eslint-disable-line react-hooks/exhaustive-deps
-}
 export function RoutineTag({ name }: { name: string }) {
   const c = useRoutineColor();
   return <span className="min-w-0 truncate rounded-lg px-2 py-0.5 text-[13px] font-semibold" style={{ backgroundColor: c.bg, color: c.text }}>{name}</span>;

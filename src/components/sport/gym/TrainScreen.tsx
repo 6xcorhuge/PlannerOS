@@ -13,7 +13,8 @@ import { plannedRoutine, todayStrength } from '@/sport/gym/today';
 import { isGymType } from '@/sport/gym/types';
 import { ExoStrip } from './ExoStrip';
 import { routineTotal } from './routineText';
-import { Big, CARD, P, S } from './ui';
+import { Big } from './ui';
+import { CARD, P, S } from './kit';
 
 export function TrainScreen() {
   const tasks = useAppStore(s => s.tasks);

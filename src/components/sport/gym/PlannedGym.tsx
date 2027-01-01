@@ -13,8 +13,8 @@ import { useSportUI } from '@/sport/gym/ui';
 import { planSession } from '../sportActions';
 import { RoutineChips } from './RoutineChips';
 import { itemLine, routineTotal } from './routineText';
-import { spanOf } from './SessionScreen';
-import { Big, ExoImage, H3, P, Round, S, SOFT, TextButton, useExoOf } from './ui';
+import { Big, ExoImage, H3, Round, TextButton } from './ui';
+import { P, S, SOFT, spanOf, useExoOf } from './kit';
 
 export function PlannedGym({ s, onClose, onExercise }: { s: Session; onClose: () => void; onExercise?: (key: string) => void }) {
   const items = useGym(x => x.items), plan = useSportStore(x => x.plan);

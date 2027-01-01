@@ -4,35 +4,11 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useHaptics } from '@/hooks/useHaptics';
+import { monthLabels, niceTicks } from './kit';
 
 export interface LinePoint { date: string; value: number }
 const LEFT = 42, TOP = 12, BOTTOM = 24, RIGHT = 12;
 const day = (d: string) => Date.parse(`${d}T12:00:00Z`) / 86_400_000;
-
-/** Graduations rondes qui encadrent les valeurs (deux à quatre) ; time : en minutes rondes */
-export function niceTicks(lo: number, hi: number, time = false): number[] {
-  if (hi - lo < 1e-9) { const pad = Math.max(1, Math.abs(hi) * 0.05); lo -= pad; hi += pad; }
-  const raw = (hi - lo) / 2;
-  let step: number;
-  if (time) step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].find(s => s >= raw) ?? Math.ceil(raw / 3600) * 3600;
-  else { const p = 10 ** Math.floor(Math.log10(raw)), n = raw / p; step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
-  const out: number[] = [];
-  for (let k = Math.floor(lo / step + 1e-9); k * step < hi + step - 1e-9; k++) out.push(Math.round(k * step * 1e6) / 1e6);
-  return out;
-}
-
-/** Mois écrits sous la courbe : toujours le mois en cours, puis un sur n en remontant (cinq au plus) */
-export function monthLabels(start: string, end: string): { at: string; text: string }[] {
-  const a = parseISO(start), b = parseISO(end);
-  const months = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() + 1;
-  const every = [1, 2, 3, 6, 12, 24, 36, 60].find(n => months / n <= 5) ?? 120;
-  const out: { at: string; text: string }[] = [];
-  for (let i = months - 1; i >= 0; i -= every) {
-    const d = new Date(a.getFullYear(), a.getMonth() + i, 1), at = format(d, 'yyyy-MM-dd');
-    out.unshift({ at: at < start ? start : at, text: format(d, months > 12 ? 'MMM yy' : 'MMM', { locale: fr }) });
-  }
-  return out;
-}
 
 export function LineChart({ points, start, end, selected, onSelect, tick, time, height = 168, label }: {
   points: LinePoint[]; start: string; end: string; selected: number; onSelect: (i: number) => void; tick: (v: number) => string; time?: boolean; height?: number; label: string;

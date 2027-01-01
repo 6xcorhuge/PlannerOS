@@ -6,7 +6,7 @@ import { workoutDate } from '../hevy';
 import { unlinkTask } from '../taskLink';
 import { useSportStore } from '../useSportStore';
 import { exoById } from './catalog';
-import { doneSets, editOf, newLive, toSession, useLive, type ExoRef, type Live } from './live';
+import { doneSets, editOf, newLive, toSession, useLive, type ExoRef, type Live, type Slot } from './live';
 import { toWorkout } from './session';
 import { deleteSession, routineById, saveSession, selectSessions, useGym } from './store';
 import type { GymSession, Routine } from './types';
@@ -40,6 +40,12 @@ export function finishSession(l: Live, end = l.kind === 'live' ? new Date().toIS
   notify(l.kind === 'edit' ? 'Séance corrigée' : 'Séance enregistrée', { Icon: Check });
   useSportUI.getState().openView(`pos-${l.id}`);
   return true;
+}
+/** Abandonner : la séance part, mais « Annuler » la ramène quelques secondes */
+export function giveUp(l: Live) {
+  const slot: Slot = l.kind === 'live' ? 'live' : 'draft';
+  useLive.getState().drop(slot);
+  if (slot === 'live' && l.exos.length) notify('Séance abandonnée', { Icon: Trash2, undo: () => { if (!useLive.getState().live) useLive.setState({ live: l, open: 'live' }); } });
 }
 export function removeSession(id: string) {
   const s = sessionById(id);

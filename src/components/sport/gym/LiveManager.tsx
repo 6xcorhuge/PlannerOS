@@ -3,10 +3,9 @@ import { useEffect, useState } from 'react';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { playFocusEndSound } from '@/lib/audio';
-import { finishSession } from '@/sport/gym/actions';
+import { finishSession, giveUp } from '@/sport/gym/actions';
 import { isForgotten, stopRest, useLive } from '@/sport/gym/live';
 import { useSportUI } from '@/sport/gym/ui';
-import { giveUp } from './SessionScreen';
 import { ForgottenSheet } from './SessionSheets';
 
 export function LiveManager() {

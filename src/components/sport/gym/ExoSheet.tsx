@@ -15,9 +15,9 @@ import { useSportUI } from '@/sport/gym/ui';
 import { BottomSheet } from '../BottomSheet';
 import { ExoForm, type ExoDraft } from './ExoForm';
 import { LineChart } from './LineChart';
-import { shortDate } from './MeasuresTab';
-import { SportSquare, sportOf } from './StatsTab';
-import { Chip, ExoImage, H3, P, Round, S, Segment, SOFT, useExoOf } from './ui';
+import { SportSquare } from './StatsTab';
+import { Chip, ExoImage, H3, Round, Segment } from './ui';
+import { P, S, shortDate, SOFT, sportOf, useExoOf } from './kit';
 
 export function ExoSheet() {
   const id = useSportUI(s => s.exo);
@@ -120,7 +120,7 @@ function History({ id, body, sport }: { id: string; body: boolean; sport: boolea
     }
     return workouts.map(w => ({ w, sets: w.exercises.filter(e => (e.exercise_template_id || e.title) === id).flatMap(workSets).map(logOf) })).filter(x => x.sets.length);
   }, [workouts, templates, id, sport]).sort((a, b) => b.w.start_time.localeCompare(a.w.start_time));
-  const year = new Date().getFullYear();
+  const year = Number(toLocalDateStr().slice(0, 4));
   return (
     <div className="space-y-2.5">
       {list.slice(0, shown).map(({ w, sets }) => {

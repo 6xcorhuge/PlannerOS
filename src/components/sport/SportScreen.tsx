@@ -32,6 +32,7 @@ import { GarminCard } from '@/components/settings/GarminCard';
 import { SessionSheet } from './SessionSheet';
 import { PlanSheet } from './PlanSheet';
 import { MatchDialog } from './MatchDialog';
+import { useLive } from '@/sport/gym/live';
 import { GlanceEditor } from './GlanceEditor';
 import { GlanceTileView } from './GlanceTile';
 import { GlanceDetail } from './GlanceDetail';
@@ -237,6 +238,8 @@ export function SportScreen() {
   const stripPlanned = useMemo(() => Object.fromEntries(stripWeeks.flatMap(w => { const p = weekPieces(plan, units, w); return p.planned.map(d => [d, p.done.includes(d) ? 'done' : 'todo'] as const); })), [plan, units, dKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownPieces = useMemo(() => weekPieces(plan, units, dates), [plan, units, dKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const pieces = useMemo(() => weekPieces(plan, units, weekDates(mondayOf(new Date()))), [plan, units]);
+  // Pas de question par-dessus la page d'une séance
+  const inSession = useLive(l => !!l.open);
   const { auto, question } = useMemo(() => pendingMatches(plan, units, tasks, today), [plan, units, tasks, today]);
   const suggestions = useMemo(() => groupSuggestions(workouts, plan.groups, plan.groupNo, today), [workouts, plan.groups, plan.groupNo, today]);
   const unread = messages.filter(m => !m.read).length;
@@ -553,7 +556,7 @@ export function SportScreen() {
         </form>
       </BottomSheet>
 
-      <BottomSheet open={!!flameNotice && !planOpen && !openKey && !openWorkout && !tileOpen && !editorOpen && !notifOpen && !syncOpen && !calendarOpen}
+      <BottomSheet open={!!flameNotice && !planOpen && !openKey && !openWorkout && !tileOpen && !editorOpen && !notifOpen && !syncOpen && !calendarOpen && !inSession}
         onClose={() => closeNotice(false)} size="compact" z={60}>
         {flameNotice && (
           <div className="px-5 pb-8 text-center">
@@ -577,7 +580,7 @@ export function SportScreen() {
           </div>
         )}
       </BottomSheet>
-      <MatchDialog question={planOpen || openKey || openWorkout || tileOpen || editorOpen || notifOpen || syncOpen || selecting || calendarOpen ? null : question} onAnswer={answer} />
+      <MatchDialog question={planOpen || openKey || openWorkout || tileOpen || editorOpen || notifOpen || syncOpen || selecting || calendarOpen || inSession ? null : question} onAnswer={answer} />
     </div>
   );
 }

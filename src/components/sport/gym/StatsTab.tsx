@@ -6,7 +6,7 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { formatMinutes } from '@/sport/hevy';
 import { sportMeta } from '@/sport/icons';
 import { useSportStore } from '@/sport/useSportStore';
-import { buildExercises, usedMetrics, type ExerciseInfo } from '@/sport/progress';
+import { buildExercises, usedMetrics } from '@/sport/progress';
 import { setText, volumeText } from '@/sport/gym/calc';
 import { balance, exoLines, isStrength, lastBest, PERIODS, PERIOD_TEXT, scaleOf, type Period } from '@/sport/gym/stats';
 import { selectFavorites, useGym } from '@/sport/gym/store';
@@ -14,10 +14,9 @@ import { useSportUI } from '@/sport/gym/ui';
 import { BottomSheet } from '../BottomSheet';
 import { Radar } from './Radar';
 import { Spark } from './LineChart';
-import { CARD, Empty, ExoImage, H3, P, Round, S, Segment, SOFT, Tile, useExoOf } from './ui';
+import { Empty, ExoImage, H3, Round, Segment, Tile } from './ui';
+import { CARD, P, S, SOFT, sportOf, useExoOf } from './kit';
 
-/** Course et vélo : l'icône du sport à la place de l'image */
-export const sportOf = (info: Pick<ExerciseInfo, 'kind'> | null) => (info?.kind === 'run' || info?.kind === 'bike' ? sportMeta(info.kind) : null);
 export function SportSquare({ kind, size = 44 }: { kind: 'run' | 'bike'; size?: number }) {
   const { Icon } = sportMeta(kind);
   return <span className="flex flex-shrink-0 items-center justify-center" style={{ ...SOFT, width: size, height: size, borderRadius: size * 0.27, color: 'var(--accent-ink)' }}><Icon size={size * 0.5} /></span>;

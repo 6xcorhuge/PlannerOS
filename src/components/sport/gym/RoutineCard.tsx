@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import type { Routine } from '@/sport/gym/types';
 import { ExoStrip } from './ExoStrip';
 import { routineTotal } from './routineText';
-import { P, S, SOFT } from './ui';
+import { P, S, SOFT } from './kit';
 
 export function RoutineCard({ routine, onOpen }: { routine: Routine; onOpen: () => void }) {
   return (

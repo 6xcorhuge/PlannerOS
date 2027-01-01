@@ -5,7 +5,8 @@ import { BottomSheet } from '../BottomSheet';
 import { ExoForm, type ExoDraft } from './ExoForm';
 import { ExoList, ExoRow } from './ExoList';
 import { plural } from '@/sport/gym/calc';
-import { Big, P, Round, S } from './ui';
+import { Big, Round } from './ui';
+import { P, S } from './kit';
 
 export function ExoPicker({ open, already, single, onPick, onClose, z = 55 }: {
   open: boolean;
