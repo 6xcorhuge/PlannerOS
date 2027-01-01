@@ -49,6 +49,9 @@ interface SportState {
   workouts: HevyWorkout[];
   raw: HevyWorkout[];
   watch: HevyWorkout[];
+  /** Séances notées dans PlannerOS (données dans gym/store.ts) */
+  gym: HevyWorkout[];
+  setGym: (gym: HevyWorkout[]) => void;
   health: Record<string, HealthDay>;
   garminReport: Record<string, string> | null;
   templates: Record<string, HevyTemplate>;
@@ -85,9 +88,12 @@ interface SportState {
   deleteManual: (id: string, code: string | null) => void;
 }
 
-/** Séances Hevy (avec la montre) + activités Garmin + activités ajoutées à la main */
-const combine = (raw: HevyWorkout[], watch: HevyWorkout[], plan: SportPlan) => {
-  const merged = mergeWatch(raw, watch);
+/** Séances PlannerOS et Hevy (avec la montre) + activités Garmin + activités ajoutées à la main */
+const combine = (raw: HevyWorkout[], watch: HevyWorkout[], plan: SportPlan, gym: HevyWorkout[]) => {
+  // Les séances PlannerOS passent par le rapprochement avec la montre, comme celles de Hevy : une seule séance, pas deux.
+  // La même séance notée aussi dans Hevy (horaires qui se chevauchent) : celle de PlannerOS compte seule.
+  const own = gym.length ? raw.filter(w => !gym.some(g => g.start_time < w.end_time && w.start_time < g.end_time)) : raw;
+  const merged = mergeWatch([...gym, ...own], watch);
   if (!plan.manual?.length) return merged;
   return [...merged, ...plan.manual].sort((a, b) => Date.parse(b.start_time) - Date.parse(a.start_time));
 };
@@ -97,6 +103,7 @@ const extras0 = readJson<Extras>(EXTRA_KEY, { watch: [], health: {}, report: nul
 export const useSportStore = create<SportState>((set, get) => ({
   workouts: [],
   raw: [],
+  gym: [],
   watch: extras0.watch,
   health: extras0.health,
   garminReport: extras0.report,
@@ -129,9 +136,11 @@ export const useSportStore = create<SportState>((set, get) => ({
     set({ messages: [] });
   },
 
+  setGym: (gym) => set(s => ({ gym, workouts: combine(s.raw, s.watch, s.plan, gym) })),
+
   load: async () => {
     const raw = (await db.workouts.toArray()) as HevyWorkout[];
-    set({ raw, workouts: combine(raw, get().watch, get().plan) });
+    set({ raw, workouts: combine(raw, get().watch, get().plan, get().gym) });
   },
 
   replaceAll: async (workouts, templates, extras) => {
@@ -148,7 +157,7 @@ export const useSportStore = create<SportState>((set, get) => ({
     localStorage.setItem(EXTRA_KEY, JSON.stringify(ex));
     set(s => ({
       raw: workouts, watch: ex.watch, health: ex.health, garminReport: ex.report,
-      workouts: combine(workouts, ex.watch, s.plan), templates: templates ?? s.templates,
+      workouts: combine(workouts, ex.watch, s.plan, s.gym), templates: templates ?? s.templates,
     }));
   },
 
@@ -195,7 +204,7 @@ export const useSportStore = create<SportState>((set, get) => ({
   updatePlan: (patch, code) => {
     const plan: SportPlan = { ...get().plan, ...patch, updatedAt: Date.now() };
     localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
-    set(s => ({ plan, workouts: combine(s.raw, s.watch, plan) }));
+    set(s => ({ plan, workouts: combine(s.raw, s.watch, plan, s.gym) }));
     if (code) void callHevy(code, 'plan-save', undefined, plan).catch(() => undefined);
   },
 
@@ -205,7 +214,7 @@ export const useSportStore = create<SportState>((set, get) => ({
     if ((r.updatedAt ?? 0) <= get().plan.updatedAt) return;
     const plan = withDefaults(r);
     localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
-    set(s => ({ plan, workouts: combine(s.raw, s.watch, plan) }));
+    set(s => ({ plan, workouts: combine(s.raw, s.watch, plan, s.gym) }));
   },
 
   setFocusDate: (d) => set({ focusDate: d }),

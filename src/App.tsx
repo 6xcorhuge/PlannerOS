@@ -48,6 +48,7 @@ import { LateCard } from '@/components/layout/LateCard';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { SyncManager } from '@/components/layout/SyncManager';
 import { HevyManager } from '@/components/sport/HevyManager';
+import { GymManager } from '@/components/sport/GymManager';
 import { Notices } from '@/components/layout/Notices';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
@@ -263,6 +264,7 @@ export function App() {
       {/* Synchro des tâches entre appareils */}
       <SyncManager />
       <HevyManager />
+      <GymManager />
 
       {/* Mode File (micro-tâches une par une) */}
       <QueueScreen />

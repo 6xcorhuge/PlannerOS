@@ -23,6 +23,8 @@ export interface HevyWorkout {
   media?: { type: string; url: string; thumbnail_url?: string | null }[];
   /** Activité ajoutée à la main dans PlannerOS (synchronisée avec le planning sport) */
   manual?: { type: SportType };
+  /** Séance notée dans PlannerOS (src/sport/gym) ; routine : elle en suit encore les exercices */
+  gym?: { type: 'gym' | 'street'; routine: string | null };
 }
 export interface HealthDay {
   sleepSec?: number; sleepScore?: number; hrv?: number; restingHr?: number; steps?: number;
@@ -69,6 +71,9 @@ export const durationMin = (w: HevyWorkout) =>
 
 const workSets = (e: HevyExercise) => e.sets.filter(s => s.type !== 'warmup');
 
+/** Volume d'une série : kilos notés × répétitions. Sans kilos ou avec une assistance (kilos négatifs) : 0 */
+export const setVolume = (s: Pick<HevySet, 'weight_kg' | 'reps'>) => Math.max(0, s.weight_kg ?? 0) * (s.reps ?? 0);
+
 export function workoutStats(w: HevyWorkout): { sets: number; reps: number; volume: number; km: number; minutes: number; exercises: number } {
   if (w.members?.length) {
     const parts = w.members.map(workoutStats);
@@ -82,7 +87,7 @@ export function workoutStats(w: HevyWorkout): { sets: number; reps: number; volu
   for (const e of w.exercises) for (const s of workSets(e)) {
     sets++;
     reps += s.reps ?? 0;
-    volume += (s.weight_kg ?? 0) * (s.reps ?? 0);
+    volume += setVolume(s);
     meters += s.distance_meters ?? 0;
   }
   meters += w.garmin?.distance ?? 0;

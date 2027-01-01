@@ -22,8 +22,8 @@ const isDone = (t: TaskItem, date: string) =>
 
 export function HevyManager() {
   const { syncCode, tasks } = useAppStore(useShallow(s => ({ syncCode: s.settings.syncCode, tasks: s.tasks })));
-  const { connected, workouts, load, pull } = useSportStore(
-    useShallow(s => ({ connected: s.connected || s.garminConnected, workouts: s.workouts, load: s.load, pull: s.pull }))
+  const { connected, gym, workouts, load, pull } = useSportStore(
+    useShallow(s => ({ connected: s.connected || s.garminConnected, gym: s.gym.length > 0, workouts: s.workouts, load: s.load, pull: s.pull }))
   );
 
   useEffect(() => { void load(); }, [load]);
@@ -57,7 +57,8 @@ export function HevyManager() {
     if (!fresh.length) return;
     const exercises = buildExercises(workouts, st.templates);
     // Seulement les séances récentes (un import d'historique ne déclenche pas de messages)
-    const recent = fresh.filter(w => Date.now() - Date.parse(w.end_time) < 3 * 86_400_000);
+    // (les séances PlannerOS montrent leurs médailles, pas de message)
+    const recent = fresh.filter(w => !w.gym && Date.now() - Date.parse(w.end_time) < 3 * 86_400_000);
     const msgs = recent.flatMap(w => progressMessages(exercises, w.id).map(m => ({
       id: `${w.id}-${m.exerciseKey}`, at: Date.parse(w.end_time) || Date.now(), text: m.text, exerciseKey: m.exerciseKey, read: false,
     })));
@@ -66,7 +67,8 @@ export function HevyManager() {
 
   // Lien avec l'agenda : chaque séance récente coche la tâche sport la plus proche du même jour
   useEffect(() => {
-    if (!connected || !workouts.length || !tasks.length) return;
+    // Une séance PlannerOS coche sa tâche même sans Hevy ni Garmin
+    if (!(connected || gym) || !workouts.length || !tasks.length) return;
     const linked = readLinked();
     const minDate = toLocalDateStr(new Date(Date.now() - LOOKBACK_DAYS * 86_400_000));
     const used = new Set(Object.values(linked));
@@ -98,7 +100,7 @@ export function HevyManager() {
         });
       }
     })();
-  }, [connected, workouts, tasks]);
+  }, [connected, gym, workouts, tasks]);
 
   return null;
 }

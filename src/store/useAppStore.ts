@@ -11,6 +11,7 @@ import { db, getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/db';
 import { generateId, toLocalDateStr, isSubtaskDone } from '@/lib/dateUtils';
 import { isQueued, isSolo } from '@/lib/queue';
 import { mirrorDone, mirrorSteps } from '@/lib/queueLink';
+import { useGym } from '@/sport/gym/store';
 import { guessIcon, guessColor } from '@/lib/nlp';
 
 interface AppState {
@@ -589,8 +590,9 @@ export const useAppStore = create<AppState>()(
     exportData: async () => {
       const { tasks, settings } = get();
       const focusLogs = await db.focusLogs.toArray();
+      await useGym.getState().load();
       // La clé API n'est pas exportée : le fichier peut être partagé sans risque
-      const data = { tasks: tasks.filter(t => !t.sharedCal), settings: { ...settings, apiKey: '', syncCode: null, sharedCalendars: [] }, focusLogs, exportedAt: new Date().toISOString() };
+      const data = { tasks: tasks.filter(t => !t.sharedCal), settings: { ...settings, apiKey: '', syncCode: null, sharedCalendars: [] }, focusLogs, sport: useGym.getState().exportItems(), exportedAt: new Date().toISOString() };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -601,12 +603,14 @@ export const useAppStore = create<AppState>()(
     },
 
     importData: async (json) => {
-      const data = JSON.parse(json) as { tasks?: TaskItem[]; settings?: AppSettings; focusLogs?: FocusLog[] };
+      const data = JSON.parse(json) as { tasks?: TaskItem[]; settings?: AppSettings; focusLogs?: FocusLog[]; sport?: unknown };
       // Journal Focus : restauré s'il est dans le fichier, sinon vidé (ancienne sauvegarde)
       await db.focusLogs.clear();
       if (Array.isArray(data.focusLogs) && data.focusLogs.length) await db.focusLogs.bulkPut(data.focusLogs);
       await republishFocusLogs();
       await useFocusTotals.getState().refresh();
+      // Musculation : routines, séances, mesures (absentes d'une sauvegarde plus ancienne : rien ne change)
+      await useGym.getState().importItems(data.sport);
       if (data.tasks && Array.isArray(data.tasks)) {
         await db.tasks.clear();
         await db.tasks.bulkAdd(data.tasks);
@@ -630,6 +634,7 @@ export const useAppStore = create<AppState>()(
     },
 
     resetData: async () => {
+      await useGym.getState().reset();
       await db.tasks.clear();
       await db.deletions.clear();
       await db.shared.clear();
