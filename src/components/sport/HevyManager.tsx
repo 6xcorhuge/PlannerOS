@@ -26,6 +26,13 @@ export function HevyManager() {
     void callHevy(syncCode, 'plan').then(r => useSportStore.getState().mergePlan(r.plan)).catch(() => undefined);
   }, [syncCode]);
 
+  // Nouvel appareil : Hevy ou Garmin est peut-être déjà relié ailleurs. Ses séances PlannerOS arrivent d'abord, et
+  // l'onglet Sport ne montre alors plus les cartes qui posaient la question
+  useEffect(() => {
+    if (!syncCode || useSportStore.getState().connected || useSportStore.getState().garminConnected) return;
+    void callHevy(syncCode, 'status').then(r => { const s = useSportStore.getState(); if (r.connected) s.setConnected(true); if (r.garmin) s.setGarminConnected(true); }).catch(() => undefined);
+  }, [syncCode]);
+
   useEffect(() => {
     if (!syncCode || !connected) return;
     const run = () => { if (navigator.onLine && document.visibilityState === 'visible') void pull(syncCode); };
