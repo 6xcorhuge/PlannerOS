@@ -169,6 +169,7 @@ export function AccountEditSheet({ open, edit, onClose }: { open: boolean; edit?
                   <input type="date" value={a.startDate} onChange={e => e.target.value && setA({ ...a, startDate: e.target.value })} aria-label="Date du solde"
                     className="rounded-lg px-2 py-1 text-[15px]" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
                 </span>
+                <span className="mt-1 block px-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Les opérations d'avant cette date ne s'ajoutent pas.</span>
               </label>
             )}
 

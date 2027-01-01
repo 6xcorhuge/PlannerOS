@@ -141,6 +141,29 @@ export function buildLedger(accounts: Account[], movements: Movement[], today: s
   };
 }
 
+/** Opérations d'un compte datées d'avant son départ : elles n'entrent pas dans son solde */
+export function beforeStart(a: Account, accounts: Account[], movements: Movement[]) {
+  const early = movements.filter(m => m.date < a.startDate && m.adjustDelta == null);
+  const first = early.reduce((d, m) => (m.date < d ? m.date : d), a.startDate);
+  if (first === a.startDate) return { events: [] as LedgerEvent[], first };
+  const events = buildLedger(accounts.map(x => (x.id === a.id ? { ...x, startDate: first } : x)), early, a.startDate)
+    .events.filter(e => e.account === a.id && e.movement).reverse();
+  return { events, first: events.length ? events[events.length - 1].date : a.startDate };
+}
+
+/**
+ * Compte créé sans solde (0 €) et jamais ajusté : son solde n'est que la somme de ses opérations, il peut donc
+ * partir de la plus ancienne. Sinon le solde saisi comprend déjà ce qui précède, on n'y touche pas.
+ */
+export const canStartEarlier = (a: Account, movements: Movement[]) =>
+  a.kind !== 'card' && !a.startBalance && !movements.some(m => m.adjustDelta != null && m.accountId === a.id);
+
+/** Comptes à faire partir plus tôt pour compter une opération qu'on enregistre (rien à changer : null) */
+export function startEarlierFor(m: Movement, accounts: Account[], others: Movement[]): Account[] | null {
+  const move = accounts.filter(a => canStartEarlier(a, others) && beforeStart(a, accounts, [m]).events.length && !beforeStart(a, accounts, others).events.length);
+  return move.length ? accounts.map(a => (move.includes(a) ? { ...a, startDate: m.date } : a)) : null;
+}
+
 export interface Totals { have: number; owe: number; net: number }
 export function totals(accounts: Account[], ledger: Ledger, upTo?: string): Totals {
   let have = 0, owe = 0;

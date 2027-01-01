@@ -7,7 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useBudgetStore } from '@/budget/useBudgetStore';
 import { useBudgetUI, useSheetZ, type TxFilter } from '@/budget/useBudgetUI';
-import { accountOf, KIND_LABEL, monthlyForecast, monthSeries, planBalanceAt, projectAccount, totals, type LedgerEvent } from '@/budget/accounts';
+import { accountOf, beforeStart, canStartEarlier, KIND_LABEL, monthlyForecast, monthSeries, planBalanceAt, projectAccount, totals, type LedgerEvent } from '@/budget/accounts';
 import { euro, euroShort, parseSigned } from '@/budget/format';
 import { useHaptics } from '@/hooks/useHaptics';
 import type { useBudgetData } from '@/budget/useBudgetData';
@@ -531,6 +531,8 @@ function AccountSheet({ data }: { data: Data }) {
     for (const e of evs) g.set(e.date, [...(g.get(e.date) ?? []), e]);
     return [...g.entries()];
   }, [a, ledger, today]);
+  // Datées d'avant le départ du compte : montrées à part, et comptées d'un geste si le compte est parti de 0 €
+  const early = useMemo(() => (a ? beforeStart(a, accounts, all) : null), [a, accounts, all]);
   const close = () => { setAdjusting(null); setAdjustDate(''); set({ account: null }); };
   if (!a) return <BottomSheet open={false} onClose={close}>{null}</BottomSheet>;
   const owed = a.kind === 'card' ? -Math.min(balance, 0) : 0;
@@ -554,6 +556,14 @@ function AccountSheet({ data }: { data: Data }) {
     return { key: `${p.month}${p.projected ? 'p' : ''}`, label, value: p.value, projected: p.projected };
   });
   const chart = scale === 'month' ? months : daily;
+  const startDay = format(parseISO(a.startDate), 'd MMMM', { locale: fr });
+  const countEarly = !!early?.events.length && canStartEarlier(a, all);
+  const startEarlier = () => {
+    const before = a.startDate, n = early!.events.length;
+    const start = (startDate: string) => saveAccounts(accounts.map(x => (x.id === a.id ? { ...x, startDate } : x)));
+    start(early!.first); vibrateSuccess();
+    notify(`${n} opération${n > 1 ? 's' : ''} comptée${n > 1 ? 's' : ''} · ${a.name}`, { Icon: Check, undo: () => start(before) });
+  };
   const cardOf = (cid?: string) => accounts.find(x => x.id === cid);
   return (
     <BottomSheet open={!!id} onClose={close} z={accZ}
@@ -697,7 +707,17 @@ function AccountSheet({ data }: { data: Data }) {
 
         <div>
           <h3 className="mb-2 px-1 text-[18px] font-bold" style={{ color: 'var(--text-primary)' }}>Opérations</h3>
-          {history.length === 0 && <p className="py-4 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>{a.kind === 'card' && !a.deferred ? 'Les achats de cette carte sortent directement du compte débité.' : 'Aucune opération.'}</p>}
+          {countEarly && early && (
+            <div className="mb-3 rounded-2xl p-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+              <p className="text-[15px] leading-snug" style={{ color: 'var(--text-primary)' }}>
+                {early.events.length > 1 ? `${early.events.length} opérations ne comptent pas` : 'Une opération ne compte pas'} : ce compte démarre le {startDay}.
+              </p>
+              <button type="button" onClick={startEarlier} className="mt-3 w-full rounded-xl py-2.5 text-[15px] font-semibold" style={{ backgroundColor: accent, color: 'var(--on-accent)' }}>
+                {early.events.length > 1 ? 'Les compter' : 'La compter'} · solde {euroShort(Math.round((balance + early.events.reduce((s, e) => s + e.delta, 0)) * 100) / 100)}
+              </button>
+            </div>
+          )}
+          {history.length === 0 && !countEarly && <p className="py-4 text-center text-[15px]" style={{ color: 'var(--text-secondary)' }}>{a.kind === 'card' && !a.deferred ? 'Les achats de cette carte sortent directement du compte débité.' : 'Aucune opération.'}</p>}
           <div className="space-y-3">
             {history.slice(0, 30).map(([d, evs]) => (
               <DayGroup key={d} day={d} totals={{ inn: evs.reduce((s, e) => s + Math.max(e.delta, 0), 0), out: evs.reduce((s, e) => s + Math.max(-e.delta, 0), 0) }}>
@@ -711,6 +731,11 @@ function AccountSheet({ data }: { data: Data }) {
               </DayGroup>
             ))}
           </div>
+          {!countEarly && !!early?.events.length && !(a.kind === 'card' && !a.deferred) && (
+            <p className="mt-3 px-1 text-[13px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+              Départ du compte : {euroShort(a.startBalance)} le {startDay}. Ce qui est daté d'avant n'est pas ajouté.
+            </p>
+          )}
         </div>
       </div>
     </BottomSheet>

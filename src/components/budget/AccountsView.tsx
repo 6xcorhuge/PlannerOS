@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ChevronDown, Eye, EyeOff, LineChart as LineIcon, Plus } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { KIND_GROUP, KIND_ORDER, totals } from '@/budget/accounts';
+import { beforeStart, canStartEarlier, KIND_GROUP, KIND_ORDER, totals } from '@/budget/accounts';
 import { useBudgetUI } from '@/budget/useBudgetUI';
 import { euroShort } from '@/budget/format';
 import { useHaptics } from '@/hooks/useHaptics';
@@ -22,7 +22,7 @@ export const useHideAmounts = () => {
 };
 
 export function AccountsView({ data, accent }: { data: Data; accent: string }) {
-  const { accounts, ledger, main, mainProj } = data;
+  const { accounts, all, ledger, main, mainProj } = data;
   const ui = useBudgetUI(s => s.set);
   const { vibrateLight } = useHaptics();
   const [hide, toggleHide] = useHideAmounts();
@@ -96,6 +96,7 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
                   const b = ledger.balance(a.id);
                   const up = upcomingOf(a);
                   const lv = level(a);
+                  const missed = canStartEarlier(a, all) ? beforeStart(a, accounts, all).events.length : 0;
                   return (
                     <div key={a.id} className="rounded-2xl p-3.5" style={{ backgroundColor: 'var(--bg-card)', border: lv > 1 ? '1.5px solid #FF453A' : lv >= 0.8 ? '1.5px solid #FF9F0A' : '1.5px solid transparent' }}>
                       <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }} className="block w-full text-left">
@@ -103,6 +104,13 @@ export function AccountsView({ data, accent }: { data: Data; accent: string }) {
                         <span className="mt-2 block truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{a.name}</span>
                         <span className="block truncate whitespace-nowrap text-[22px] font-bold tabular-nums" style={{ color: b < 0 ? 'var(--danger-ink)' : 'var(--text-primary)' }}>{money(b)}</span>
                       </button>
+                      {missed > 0 && (
+                        <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }}
+                          className="mt-2 block w-full rounded-xl px-2.5 py-2 text-left text-[13px] font-semibold leading-tight"
+                          style={{ backgroundColor: `${accent}1F`, color: 'var(--accent-ink)' }}>
+                          {missed} opération{missed > 1 ? 's' : ''} non comptée{missed > 1 ? 's' : ''}
+                        </button>
+                      )}
                       {up && (
                         <button type="button" onClick={() => { vibrateLight(); ui({ account: a.id }); }}
                           className="mt-2 block w-full rounded-xl px-2.5 py-1.5 text-left"

@@ -6,8 +6,8 @@ import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { guessCategory, selectCategories, selectPlan, selectOpenAdvances, useBudgetStore } from '@/budget/useBudgetStore';
-import { accountOf, defaultAccount, selectAccounts } from '@/budget/accounts';
+import { selectMovements, guessCategory, selectCategories, selectPlan, selectOpenAdvances, useBudgetStore } from '@/budget/useBudgetStore';
+import { accountOf, defaultAccount, selectAccounts, startEarlierFor } from '@/budget/accounts';
 import { AccountLogo } from './parts';
 import { isSolo, type Movement, type MovementType } from '@/budget/types';
 import { iconFor } from '@/budget/icons';
@@ -122,9 +122,13 @@ export function MovementSheet() {
       reimburses: type === 'income' && reimburses ? reimburses : undefined,
       source: editing?.source ?? 'manual',
     });
+    // Compte créé après la date de l'opération, sans solde saisi : il part de cette date pour qu'elle compte
+    const { items: now, saveAccounts } = useBudgetStore.getState();
+    const earlier = startEarlierFor(saved, allAccounts, selectMovements(now).filter(m => m.id !== saved.id));
+    if (earlier) saveAccounts(earlier);
     if (title.trim() && category && !isSolo(category.id)) rememberMerchant(title, category.id, sub);
     notify(`${before ? 'Modifié' : 'Ajouté'} · ${title.trim() || (type === 'transfer' ? 'Virement' : category?.name ?? '')} · ${euro(value)}`,
-      { Icon: Check, undo: () => (before ? saveMovement(before) : deleteMovement(saved.id)) });
+      { Icon: Check, undo: () => { if (before) saveMovement(before); else deleteMovement(saved.id); if (earlier) saveAccounts(allAccounts); } });
     close();
   };
 
