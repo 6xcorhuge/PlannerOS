@@ -685,9 +685,9 @@ export function AgendaScreen() {
         </div>
       </div>
 
-      {/* Vue calendrier : sous la feuille (iPhone) ou à gauche (iPad) */}
+      {/* Vue calendrier : sous la feuille (iPhone) ou à gauche (iPad). Arrive invisible : il se prépare pendant qu'on regarde la journée, seul showMonth le montre */}
       {!rail && calMounted && (
-        <div ref={calBoxRef} data-month-box className="absolute inset-x-0" style={{ top: 'var(--strip-top, 0px)', height: `calc(${calTarget}px + 62px)`, backgroundColor: 'var(--bg-app)' }}>
+        <div ref={calBoxRef} data-month-box className="absolute inset-x-0" style={{ opacity: 0, pointerEvents: 'none', top: 'var(--strip-top, 0px)', height: `calc(${calTarget}px + 62px)`, backgroundColor: 'var(--bg-app)' }}>
           <MonthCalendar onPick={pickDay} open={phoneOpen} heads={false} anchor={stripMid ?? selectedDate} tick={todayTick} onMonth={setCalMonth} className="h-full pb-2" />
         </div>
       )}
