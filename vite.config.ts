@@ -108,7 +108,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Images des exercices comprises : tout l'onglet Sport marche sans réseau dès la première ouverture
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}', 'exos/*.webp'],
         // Gestion des événements push / clic sur notification
         importScripts: ['push-sw.js'],
         navigateFallbackDenylist: [/^\/api\//],

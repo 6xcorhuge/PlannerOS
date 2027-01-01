@@ -30,3 +30,6 @@ dist-ssr
 *.tsbuildinfo
 .vercel
 public/tutos/*.erreur.png
+
+# Images RepDB : téléchargées au build, jamais dans le dépôt (licence)
+public/exos/

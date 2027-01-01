@@ -47,3 +47,7 @@ Paramètres › Sauvegarde et synchro › *Activer* génère un code secret (20 
 | `GET /api/push/send-reminders` | Envoie les rappels dus (cron, chaque minute) |
 | `POST /api/sync` | Synchro des tâches entre appareils (code secret) |
 | `GET /api/ics-proxy?url=` | Récupère un calendrier `.ics` (contourne le CORS) |
+
+## Images des exercices
+
+Exercise data by [RepDB](https://repdb.co). Les images sont téléchargées pendant le build (`scripts/exo-images.mjs`) et ne font pas partie de ce dépôt.

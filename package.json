@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && tsc -p tsconfig.api.json && vite build",
+    "build": "node scripts/exo-images.mjs && tsc -b && tsc -p tsconfig.api.json && vite build",
+    "images": "node scripts/exo-images.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "tutos": "node scripts/tutos/record.mjs"
@@ -35,6 +36,7 @@
     "oxlint": "^1.94.0",
     "playwright-core": "^1.66.0",
     "postcss": "^8.5.34",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
