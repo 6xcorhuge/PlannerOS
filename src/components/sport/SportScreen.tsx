@@ -1,9 +1,10 @@
 // Onglet Sport : même en-tête et même bandeau que l'Agenda, puis le coup d'œil de la semaine,
 // les séances (prévues, faites, manquées, regroupées) et les statistiques par exercice.
 import { onColor } from '@/lib/contrast';
+import { notify } from '@/lib/notice';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, Check, ChevronDown, ChevronRight, Flame, Pencil, Puzzle, RefreshCw, X } from 'lucide-react';
+import { Bell, Check, ChevronDown, ChevronRight, Flame, Pencil, Puzzle, RefreshCw, Unlink, X } from 'lucide-react';
 import { addDays, addWeeks, differenceInCalendarWeeks, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
@@ -13,7 +14,6 @@ import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import {
   assignWorkouts, dayStates, flame, inferType, weekPieces, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
-  type WorkoutGroup,
   planStart, streakBefore, weekLit,
 } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
@@ -195,7 +195,6 @@ export function SportScreen() {
   const [swipeId, setSwipeId] = useState<string | null>(null);
   const [selecting, setSelecting] = useState<{ anchor: HevyWorkout; ids: string[] } | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
-  const [undo, setUndo] = useState<{ gid: string; group: WorkoutGroup; key: number } | null>(null);
   const [exerciseKey, setExerciseKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pager, setPager] = useState<HevyWorkout[] | null>(null);
@@ -323,20 +322,11 @@ export function SportScreen() {
     const groups = { ...(plan.groups ?? {}) };
     delete groups[gid];
     updatePlan({ groups, groupNo: [...new Set([...(plan.groupNo ?? []), groupKey(g.members)])] }, code);
-    setUndo({ gid, group: g, key: Date.now() });
+    notify('Activités dissociées', { Icon: Unlink, undo: () => {
+      const cur = useSportStore.getState().plan, key = groupKey(g.members);
+      updatePlan({ groups: { ...(cur.groups ?? {}), [gid]: g }, groupNo: (cur.groupNo ?? []).filter(k => k !== key) }, code);
+    } });
   };
-  const undoUngroup = () => {
-    if (!undo) return;
-    vibrateLight();
-    const key = groupKey(undo.group.members);
-    updatePlan({ groups: { ...(plan.groups ?? {}), [undo.gid]: undo.group }, groupNo: (plan.groupNo ?? []).filter(k => k !== key) }, code);
-    setUndo(null);
-  };
-  useEffect(() => {
-    if (!undo) return;
-    const t = window.setTimeout(() => setUndo(null), 5000);
-    return () => window.clearTimeout(t);
-  }, [undo]);
 
   // Activités qu'on peut regrouper avec celle de départ : même jour, ou à moins de 3 h (séance à cheval sur minuit)
   const canJoin = (w: HevyWorkout) => {
@@ -559,17 +549,6 @@ export function SportScreen() {
         </form>
       </BottomSheet>
 
-      {/* Annuler une dissociation (5 s) */}
-      <AnimatePresence>
-        {undo && !selecting && (
-          <motion.div key={undo.key} initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }}
-            className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-xl"
-            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 104px)', backgroundColor: '#2C2C2E' }} role="status">
-            <span className="text-sm text-white">Activités dissociées</span>
-            <button type="button" onClick={undoUngroup} className="text-sm font-bold" style={{ color: 'var(--accent-ink)' }}>Annuler</button>
-          </motion.div>
-        )}
-      </AnimatePresence>
       <BottomSheet open={!!flameNotice && !planOpen && !openKey && !openWorkout && !tileOpen && !editorOpen && !notifOpen && !syncOpen && !calendarOpen}
         onClose={() => closeNotice(false)} size="compact" z={60}>
         {flameNotice && (

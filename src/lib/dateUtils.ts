@@ -130,7 +130,8 @@ export function getTasksForDate(allTasks: TaskItem[], dateStr: string): TaskItem
     // Jours choisis : même le jour de départ doit être un jour coché
     if (task.recurrence === 'custom' && !(task.recurrenceDays ?? []).includes(dayOfWeek)) return false;
     if (task.date === dateStr) return true;
-    if (!task.date) return false;
+    // Cas de loin le plus courant (tâche unique d'un autre jour, ou série pas commencée) : aucune date à analyser
+    if (!task.date || task.recurrence === 'none' || task.date > dateStr) return false;
 
     const taskDate = parseISO(task.date);
     if (!isValid(taskDate)) return false;

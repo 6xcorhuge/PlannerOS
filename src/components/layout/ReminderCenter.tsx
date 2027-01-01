@@ -1,20 +1,25 @@
 // Rappels dans l'app : vérifie régulièrement les alertes des tâches et prévient
 // l'utilisateur (bandeau + son + vibration, ou notification système si l'app
 // est en arrière-plan). Les notifications app fermée passent par le push serveur.
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, Play, X, Check, Forward, Sun } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bell, Moon, Play, Sun, TrainFront, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
-import { computeReminders, type Reminder } from '@/lib/reminders';
+import { computeReminders, reminderKey, type Reminder } from '@/lib/reminders';
 import { playNotificationSound } from '@/lib/audio';
-import { syncPushReminders } from '@/lib/push';
+import { holdReminders, syncPushReminders } from '@/lib/push';
+import { ink, onColor } from '@/lib/contrast';
+import { DynamicIcon } from '@/components/common/DynamicIcon';
 
 const FIRED_KEY = 'planneros.firedReminders';
 const CHECK_INTERVAL_MS = 15_000;
 // Un rappel manqué de moins de 5 min (app rouverte juste après) est encore affiché
 const LATE_TOLERANCE_MS = 5 * 60_000;
 const TOAST_DURATION_MS = 15_000;
+// App ouverte : on réserve au serveur les rappels qui arrivent dans ce délai (le cron passe chaque minute)
+const HOLD_AHEAD_MS = 75_000;
 
 function loadFired(): Record<string, number> {
   try {
@@ -56,12 +61,11 @@ async function showSystemNotification(reminder: Reminder): Promise<void> {
 }
 
 export function ReminderCenter() {
-  const { tasks, settings, startFocus, toggleTaskComplete, setRescheduleOpen } = useAppStore(
+  const { tasks, settings, startFocus, setRescheduleOpen } = useAppStore(
     useShallow(state => ({
       tasks: state.tasks,
       settings: state.settings,
       startFocus: state.startFocus,
-      toggleTaskComplete: state.toggleTaskComplete,
       setRescheduleOpen: state.setRescheduleOpen,
     }))
   );
@@ -70,12 +74,20 @@ export function ReminderCenter() {
   } = settings;
   const [toasts, setToasts] = useState<Reminder[]>([]);
 
+  // Un seul émetteur par rappel. Notifications activées : le serveur envoie, sauf si l'app est à l'écran, qui l'affiche
+  // alors elle-même après l'avoir réservé. Sans notifications : l'app se débrouille seule.
+  const pushOn = settings.pushEnabled && 'Notification' in window && Notification.permission === 'granted';
+  const subscribed = useRef(true);              // faux : réglage activé, mais ce téléphone n'est plus abonné
+  const held = useRef(new Set<string>());       // réservés auprès du serveur
+
   // Push : renvoie les rappels au serveur après chaque modification des tâches
   // (avec un délai pour regrouper les modifications) et au retour sur l'app.
   useEffect(() => {
     if (!settings.pushEnabled) return;
     const options = { overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled };
-    const sync = () => void syncPushReminders(tasks, options).catch(() => undefined);
+    const sync = () => void syncPushReminders(tasks, options)
+      // La liste vient d'être remplacée sur le serveur : ce qui était réservé est à réserver de nouveau
+      .then(n => { subscribed.current = n !== null; held.current.clear(); }).catch(() => undefined);
     const timer = window.setTimeout(sync, 2000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') sync();
@@ -94,19 +106,36 @@ export function ReminderCenter() {
   useEffect(() => {
     const check = () => {
       const now = Date.now();
-      const due = computeReminders(tasks, now - LATE_TOLERANCE_MS, now, {
+      const visible = document.visibilityState === 'visible';
+      const byServer = pushOn && subscribed.current;
+      if (byServer && !visible) return; // app en arrière-plan : c'est le serveur qui envoie
+      const near = computeReminders(tasks, now - LATE_TOLERANCE_MS, now + (byServer ? HOLD_AHEAD_MS : 0), {
         overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled,
       });
-      if (due.length === 0) return;
-
+      if (near.length === 0) return;
       const fired = loadFired();
-      const fresh = due.filter(r => !(r.id in fired));
+
+      if (byServer) {
+        const soon = near.filter(r => r.fireAt > now && !held.current.has(reminderKey(r)) && !(reminderKey(r) in fired));
+        if (soon.length) {
+          for (const r of soon) held.current.add(reminderKey(r));
+          // Réservation perdue (réseau) : le serveur enverra, l'app n'affiche rien
+          void holdReminders({ hold: soon }).catch(() => { for (const r of soon) held.current.delete(reminderKey(r)); });
+        }
+      }
+
+      const due = near.filter(r => r.fireAt <= now && !(reminderKey(r) in fired));
+      if (due.length === 0) return;
+      for (const r of due) fired[reminderKey(r)] = r.fireAt;
+      saveFired(fired);
+      // Pas réservé (arrivé avant l'ouverture, ou réseau coupé) : le téléphone l'annonce, l'app se tait
+      const mine = byServer ? due.filter(r => held.current.has(reminderKey(r))) : due;
+      if (byServer && mine.length) void holdReminders({ seen: mine }).catch(() => undefined);
+      // App à l'écran : « Terminé ? » a sa propre carte (LateCard), qui attend le bon moment
+      const fresh = visible ? mine.filter(r => r.kind !== 'late') : mine;
       if (fresh.length === 0) return;
 
-      for (const r of fresh) fired[r.id] = r.fireAt;
-      saveFired(fired);
-
-      if (document.visibilityState === 'visible') {
+      if (visible) {
         setToasts(prev => [...prev.filter(t => !fresh.some(f => f.id === t.id)), ...fresh]);
         if (settings.soundEnabled) playNotificationSound(settings.soundPreset);
         if (settings.hapticsEnabled && 'vibrate' in navigator) navigator.vibrate([80, 60, 80]);
@@ -126,100 +155,63 @@ export function ReminderCenter() {
       document.removeEventListener('visibilitychange', check);
     };
   }, [
-    tasks, settings.soundEnabled, settings.soundPreset, settings.hapticsEnabled, dismiss,
+    tasks, pushOn, settings.soundEnabled, settings.soundPreset, settings.hapticsEnabled, dismiss,
     overdueRemindersEnabled, morningPlanEnabled, morningPlanTime, rescheduleReminderTime, trainConfirmReminderEnabled,
   ]);
 
-  return (
-    <div className="fixed top-safe left-0 right-0 z-[60] pointer-events-none flex flex-col items-center gap-2 px-4 pt-2">
-      <AnimatePresence>
+  // En haut, sous l'îlot : la place des messages que l'app envoie d'elle-même (comme une notification iOS).
+  return createPortal(
+    <div className="pointer-events-none fixed inset-x-0 top-safe z-[125] flex rail:left-[88px] flex-col items-center gap-2 px-3 pt-1.5">
+      <AnimatePresence mode="popLayout">
         {toasts.map(r => {
-          // Ligne d'en-tête courte, titre de la tâche en entier, puis actions nommées
-          const label = r.kind === 'late'
-            ? 'Tu as terminé ?'
-            : r.kind === 'task'
-              ? r.body
-              : r.kind === 'train' ? 'Confirme ton TGV Max'
-              : r.kind === 'morning' ? 'Plan du matin' : 'Point du soir';
-          const heading = r.subject ?? r.title;
-          const detail = r.kind === 'morning' || r.kind === 'evening' || r.kind === 'train' ? r.body.replace(`${r.subject} · `, '') : null;
+          const task = r.taskId ? tasks.find(t => t.id === r.taskId!.split('__')[0]) : undefined;
           const close = () => dismiss(r.id);
-
+          const label = r.kind === 'task' ? r.body : r.kind === 'train' ? 'Confirme ton TGV Max' : r.kind === 'morning' ? 'Plan du matin' : 'Point du soir';
+          const detail = r.kind === 'morning' || r.kind === 'evening' || r.kind === 'train' ? r.body.replace(`${r.subject} · `, '') : null;
+          // Un seul geste mis en avant, le seul en couleur
+          const main = r.kind === 'task' && r.taskId ? { name: 'Lancer le Focus', Icon: Play, run: () => startFocus(r.taskId!, r.date) }
+            : r.kind === 'evening' ? { name: 'Replanifier', Icon: ArrowRight, run: () => setRescheduleOpen(true) }
+            : r.kind === 'train' ? { name: 'Ouvrir SNCF Connect', Icon: ArrowUpRight, run: () => { window.open('https://www.sncf-connect.com/', '_blank', 'noopener'); } }
+            : null;
           return (
-            <motion.div
-              key={r.id}
-              initial={{ opacity: 0, y: -24 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -24 }}
-              role="alert"
-              className="pointer-events-auto w-full max-w-md rounded-2xl px-4 pt-3 pb-3 shadow-2xl"
-              style={{ backgroundColor: settings.accentColor }}
-            >
-              <div className="flex items-start gap-3">
-                {r.kind === 'morning'
-                  ? <Sun size={20} color="#FFFFFF" className="mt-0.5 flex-shrink-0" />
-                  : <Bell size={20} color="#FFFFFF" className="mt-0.5 flex-shrink-0" />}
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-white/80">{label}</p>
-                  <p className="text-base font-bold leading-snug text-white line-clamp-2">{heading}</p>
-                  {detail && <p className="mt-0.5 text-xs text-white/85">{detail}</p>}
-                </div>
-                <button
-                  type="button"
-                  onClick={close}
-                  className="-mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-black/15"
-                  aria-label="Fermer le rappel"
-                >
-                  <X size={15} color="#FFFFFF" />
-                </button>
-              </div>
-
-              <div className="mt-3 flex gap-2">
-                {r.kind === 'late' && r.taskId && (
-                  <ToastButton accent={settings.accentColor} primary onClick={() => { void toggleTaskComplete(r.taskId!, r.date); close(); }}>
-                    <Check size={15} /> C'est fait
-                  </ToastButton>
-                )}
-                {(r.kind === 'late' || r.kind === 'evening') && (
-                  <ToastButton accent={settings.accentColor} primary={r.kind === 'evening'} onClick={() => { setRescheduleOpen(true); close(); }}>
-                    <Forward size={15} /> Replanifier
-                  </ToastButton>
-                )}
-                {r.kind === 'task' && r.taskId && (
-                  <ToastButton accent={settings.accentColor} primary onClick={() => { startFocus(r.taskId!, r.date); close(); }}>
-                    <Play size={15} /> Lancer le Focus
-                  </ToastButton>
-                )}
-                {r.kind === 'train' && (
-                  <ToastButton accent={settings.accentColor} primary onClick={() => { window.open('https://www.sncf-connect.com/', '_blank', 'noopener'); close(); }}>
-                    Ouvrir SNCF Connect
-                  </ToastButton>
-                )}
-                {r.kind !== 'late' && r.kind !== 'evening' && r.kind !== 'task' && (
-                  <ToastButton accent={settings.accentColor} primary onClick={close}>OK</ToastButton>
-                )}
-              </div>
-            </motion.div>
+            <ReminderCard key={r.id} onClose={close} color={task?.color ?? settings.accentColor} icon={task ? <DynamicIcon name={task.icon} size={21} /> : r.kind === 'morning' ? <Sun size={21} /> : r.kind === 'train' ? <TrainFront size={21} /> : r.kind === 'evening' ? <Moon size={21} /> : <Bell size={21} />}
+              label={label} title={r.subject ?? r.title} detail={detail}
+              main={main && { ...main, run: () => { main.run(); close(); } }} />
           );
         })}
       </AnimatePresence>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
-function ToastButton({
-  children, onClick, accent: _accent, primary = false,
-}: { children: React.ReactNode; onClick: () => void; accent: string; primary?: boolean }) {
+const DROP = { type: 'spring', stiffness: 330, damping: 28, mass: 0.9 } as const;
+
+/** Carte de verre ; on la chasse en la poussant vers le haut */
+function ReminderCard({ ref, color, icon, label, title, detail, main, onClose }: {
+  ref?: Ref<HTMLDivElement>; color: string; icon: ReactNode; label: string; title: string; detail: string | null;
+  main: { name: string; Icon: LucideIcon; run: () => void } | null; onClose: () => void;
+}) {
+  const tint = { backgroundColor: `color-mix(in srgb, ${color} 90%, transparent)`, color: onColor(color) };
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold"
-      style={primary
-        ? { backgroundColor: '#FFFFFF', color: 'var(--accent-ink)' }
-        : { backgroundColor: 'rgba(255,255,255,0.2)', color: '#FFFFFF' }}
-    >
-      {children}
-    </button>
+    <motion.div ref={ref} layout drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.8, bottom: 0.08 }}
+      onDragEnd={(_, i) => { if (i.offset.y < -24 || i.velocity.y < -350) onClose(); }}
+      initial={{ y: -70, scale: 0.6, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: -70, scale: 0.6, opacity: 0 }} transition={{ ...DROP, opacity: { duration: 0.2 } }}
+      role="alert" className="glass glass-card pointer-events-auto w-full max-w-[28rem] touch-none p-3" style={{ borderRadius: 30, color: 'var(--text-primary)' }}>
+      <div className="flex items-center gap-3">
+        <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `color-mix(in srgb, ${color} 20%, transparent)`, color: ink(color) }} aria-hidden>{icon}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] leading-tight opacity-75">{label}</span>
+          <span className="line-clamp-2 text-[17px] font-semibold leading-snug">{title}</span>
+          {detail && <span className="line-clamp-2 text-[13px] leading-snug opacity-75">{detail}</span>}
+        </span>
+        {main && (
+          <motion.button type="button" whileTap={{ scale: 1.12 }} transition={DROP} onClick={main.run} aria-label={main.name} className="h-12 w-12 flex-shrink-0">
+            <span className="glass flex h-full w-full items-center justify-center rounded-full" style={tint}><main.Icon size={21} strokeWidth={2.4} fill={main.Icon === Play ? 'currentColor' : 'none'} className={main.Icon === Play ? 'ml-0.5' : ''} /></span>
+          </motion.button>
+        )}
+      </div>
+      <button type="button" onClick={onClose} className="sr-only">Fermer le rappel</button>
+    </motion.div>
   );
 }

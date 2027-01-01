@@ -16,8 +16,7 @@ import { toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from '@/components/sport/BottomSheet';
 import { SwipePages } from './SwipePages';
-import { UndoToast } from './UndoToast';
-import { useUndo } from '@/budget/useUndo';
+import { notify } from '@/lib/notice';
 
 const TYPES: { id: MovementType; label: string }[] = [
   { id: 'expense', label: 'Dépense' },
@@ -124,14 +123,13 @@ export function MovementSheet() {
       source: editing?.source ?? 'manual',
     });
     if (title.trim() && category && !isSolo(category.id)) rememberMerchant(title, category.id, sub);
-    useUndo.getState().show(`${before ? 'Modifié' : 'Ajouté'} · ${title.trim() || (type === 'transfer' ? 'Virement' : category?.name ?? '')} · ${euro(value)}`,
-      () => (before ? saveMovement(before) : deleteMovement(saved.id)));
+    notify(`${before ? 'Modifié' : 'Ajouté'} · ${title.trim() || (type === 'transfer' ? 'Virement' : category?.name ?? '')} · ${euro(value)}`,
+      { Icon: Check, undo: () => (before ? saveMovement(before) : deleteMovement(saved.id)) });
     close();
   };
 
   return (
     <>
-    <UndoToast accent={accent} />
     <BottomSheet open={!!editor} onClose={close} z={95} scroll={false}
       header={
         <div className="px-5 pb-2">
@@ -274,7 +272,7 @@ export function MovementSheet() {
             <Check size={20} strokeWidth={3} /> {editing ? 'Enregistrer' : 'Ajouter'}
           </button>
           {editing && (
-            <button type="button" onClick={() => { if (!confirmDel) { setConfirmDel(true); return; } deleteMovement(editing.id); const gone = editing; useUndo.getState().show(`Supprimé · ${gone.title || 'opération'} · ${euro(gone.amount)}`, () => saveMovement(gone)); close(); }}
+            <button type="button" onClick={() => { if (!confirmDel) { setConfirmDel(true); return; } deleteMovement(editing.id); const gone = editing; notify(`Supprimé · ${gone.title || 'opération'} · ${euro(gone.amount)}`, { Icon: Trash2, undo: () => saveMovement(gone) }); close(); }}
               className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-semibold"
               style={{ backgroundColor: confirmDel ? '#FF453A' : 'var(--bg-secondary)', color: confirmDel ? '#fff' : 'var(--danger-ink)' }}>
               <Trash2 size={18} /> {confirmDel ? 'Confirmer la suppression' : 'Supprimer'}

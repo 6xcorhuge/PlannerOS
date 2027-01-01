@@ -1,488 +1,221 @@
-// Minuteur Focus plein écran : choix de la durée si la tâche a déjà commencé,
-// respiration de 5 s, décompte, puis dépassement.
-// Le temps est calculé à partir de l'heure réelle (pas d'un compteur) : il reste
-// exact même si le téléphone se verrouille ou si l'app passe en arrière-plan.
-import { onColor, ink } from '@/lib/contrast';
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { motion } from 'framer-motion';
-import { X, Play, Pause, Check, ListOrdered, PartyPopper } from 'lucide-react';
-import { useQueueStore } from '@/store/useQueueStore';
-import { listsOf, queueOf } from '@/lib/queue';
+// Focus d'une tâche seule de l'agenda (sans étapes) : même écran que la file, avec une seule bulle.
+// Une respiration de 5 s, puis le temps démarre tout seul : le temps restant du créneau si la tâche a déjà commencé, sinon
+// sa durée complète. Toucher le temps pour changer (chrono, pomodoro).
+// Le temps est calculé à partir de l'heure réelle (pas d'un compteur) : il reste exact même si le téléphone se
+// verrouille ou si l'app passe en arrière-plan.
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
+import { useQueueStore, type Pomodoro } from '@/store/useQueueStore';
 import { useAppStore } from '@/store/useAppStore';
-import { playFocusEndSound } from '@/lib/audio';
-import { toLocalDateStr, timeToMinutes, minutesToTime, getTasksForDate } from '@/lib/dateUtils';
-import { getEstimationStats, isSignificant, formatRatio } from '@/lib/estimation';
+import { listsOf, queueOf } from '@/lib/queue';
+import { playCompletionSound, playFocusEndSound } from '@/lib/audio';
+import { minutesToTime, timeToMinutes, toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { closeFocusLog, heartbeatFocusLog, pauseFocusLog, resumeFocusLog, startFocusLog } from '@/lib/focusLogs';
-import { DynamicIcon } from '@/components/common/DynamicIcon';
-
-type FocusPhase = 'choose' | 'breathing' | 'running' | 'done';
-type FocusMode = 'remaining' | 'full';
+import type { TaskItem } from '@/types';
+import { FocusStage, type TimerOption } from './FocusStage';
+import { FILL_MS } from './useFocusQueue';
 
 const BREATH_SECONDS = 5;
-
-function formatClock(totalSeconds: number): string {
-  const abs = Math.abs(totalSeconds);
-  const h = Math.floor(abs / 3600);
-  const m = Math.floor((abs % 3600) / 60);
-  const s = abs % 60;
-  const mm = String(m).padStart(2, '0');
-  const ss = String(s).padStart(2, '0');
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
-}
+const MIN = 60_000;
+const POMOS: Pomodoro[] = [{ work: 25, rest: 5 }, { work: 50, rest: 10 }, { work: 90, rest: 15 }];
+type Kind = 'remaining' | 'full' | 'chrono' | 'pomodoro';
+/** Minuteur choisi : `base` = travail déjà fait avant ce choix, `target` = durée visée (temps restant, durée complète) */
+interface Run { kind: Kind; target: number; base: number; startedAt: number; pausedTotal: number }
 
 export function FocusTimer() {
-  const { focusTaskId, focusDate, tasks, stopFocus, toggleTaskComplete, updateTask, settings } = useAppStore(
-    useShallow(state => ({
-      focusTaskId: state.focusTaskId,
-      focusDate: state.focusDate,
-      tasks: state.tasks,
-      stopFocus: state.stopFocus,
-      toggleTaskComplete: state.toggleTaskComplete,
-      updateTask: state.updateTask,
-      settings: state.settings,
-    }))
-  );
-  const { vibrateSuccess } = useHaptics();
+  const { focusTaskId, focusDate, tasks } = useAppStore(useShallow(s => ({ focusTaskId: s.focusTaskId, focusDate: s.focusDate, tasks: s.tasks })));
   const task = tasks.find(t => t.id === focusTaskId);
-  const openQueue = useQueueStore(st => st.openQueue);
+  return (
+    <AnimatePresence>
+      {focusTaskId && task && (
+        <motion.div key={focusTaskId} initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 260, damping: 31 }}
+          className="fixed inset-0 z-50" role="dialog" aria-label="Focus">
+          <FocusSession task={task} date={focusDate ?? task.date ?? toLocalDateStr()} />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function FocusSession({ task, date }: { task: TaskItem; date: string }) {
+  const { tasks, settings, stopFocus, toggleTaskComplete, updateTask } = useAppStore(useShallow(s => ({
+    tasks: s.tasks, settings: s.settings, stopFocus: s.stopFocus, toggleTaskComplete: s.toggleTaskComplete, updateTask: s.updateTask,
+  })));
+  const pomo = useQueueStore(s => s.pomo);
+  const openQueue = useQueueStore(s => s.openQueue);
   const queueCount = queueOf(listsOf(tasks, toLocalDateStr())).length;
+  const reduced = useReducedMotion();
+  const { vibrateLight, vibrateMedium, vibrateSuccess } = useHaptics();
 
-  const [phase, setPhase] = useState<FocusPhase>('breathing');
-  const [mode, setMode] = useState<FocusMode>('full');
-  /** Durée visée (s), fixée au démarrage du chrono */
-  const [targetSeconds, setTargetSeconds] = useState<number | null>(null);
-  const [phaseStartedAt, setPhaseStartedAt] = useState(() => Date.now());
-  const [pausedAt, setPausedAt] = useState<number | null>(null);
-  const [pausedTotal, setPausedTotal] = useState(0);
-  const [endedAt, setEndedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const endAlertedRef = useRef(false);
-  /** Ligne du journal Focus (focusLogs) de la session en cours */
-  const logIdRef = useRef<string | null>(null);
-  const logStartRef = useRef<Promise<string> | null>(null);
+  const [openedAt] = useState(() => Date.now());
+  const [run, setRun] = useState<Run | null>(null); // null : respiration
+  const [pausedAt, setPausedAt] = useState<number | null>(null);
+  const [filling, setFilling] = useState(false);
+  /** Terminée : minutes visées et réelles, pour l'écran de fin et pour annuler */
+  const [end, setEnd] = useState<{ at: number; planned: number; actual: number; sessionAt: number | null; toggled: boolean } | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
 
-  // Fin prévue (ms) de l'occurrence lancée, si la tâche est déjà en cours aujourd'hui
-  const occurrenceDate = focusDate ?? task?.date ?? toLocalDateStr();
-  const plannedEndMs = (() => {
-    if (!task?.startTime || task.isAllDay || occurrenceDate !== toLocalDateStr()) return null;
-    const [y, m, d] = occurrenceDate.split('-').map(Number);
-    const start = new Date(y, m - 1, d, 0, 0, 0, 0).getTime() + timeToMinutes(task.startTime) * 60_000;
-    if (Date.now() < start) return null; // pas encore commencée : durée complète
-    return start + task.durationMinutes * 60_000;
+  const duration = Math.max(1, task.durationMinutes || 25);
+  // Fin prévue de l'occurrence, si la tâche est en cours en ce moment
+  const slotEnd = (() => {
+    if (!task.startTime || task.isAllDay || date !== toLocalDateStr()) return null;
+    const [y, m, d] = date.split('-').map(Number);
+    const start = new Date(y, m - 1, d).getTime() + timeToMinutes(task.startTime) * MIN;
+    return now >= start ? start + task.durationMinutes * MIN : null;
   })();
-  const minutesLeftAtOpen = plannedEndMs ? Math.floor((plannedEndMs - Date.now()) / 60_000) : null;
-  // Proposer le choix seulement si du temps a vraiment été perdu (≥ 2 min) et qu'il en reste
-  const offerChoice = minutesLeftAtOpen !== null && task
-    && minutesLeftAtOpen >= 1 && minutesLeftAtOpen <= task.durationMinutes - 2;
+  const slotLeft = slotEnd ? Math.floor((slotEnd - now) / MIN) : 0;
 
-  // Tâche suivante ce jour-là (pour expliquer pourquoi s'arrêter à l'heure)
-  const nextTask = (() => {
-    if (!task?.startTime || !plannedEndMs) return null;
-    const endMin = timeToMinutes(task.startTime) + task.durationMinutes;
-    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
-    return getTasksForDate(tasks, occurrenceDate)
-      .filter(t => t.id !== task.id && t.startTime && !t.isAllDay)
-      .filter(t => timeToMinutes(t.startTime!) >= nowMin && timeToMinutes(t.startTime!) <= endMin + 30)
-      .sort((a, b) => timeToMinutes(a.startTime!) - timeToMinutes(b.startTime!))[0] ?? null;
-  })();
+  const elapsed = run ? Math.max(0, (end?.at ?? pausedAt ?? now) - run.startedAt - run.pausedTotal) : 0;
+  // Pomodoro : le repos ne compte pas comme du travail
+  const work = pomo.work * MIN, cycle = (pomo.work + pomo.rest) * MIN;
+  const inCycle = elapsed % cycle;
+  const resting = run?.kind === 'pomodoro' && inCycle >= work;
+  const worked = !run ? 0 : run.base + (run.kind === 'pomodoro' ? Math.floor(elapsed / cycle) * work + Math.min(inCycle, work) : elapsed);
+  const counting = run?.kind === 'remaining' || run?.kind === 'full';
+  const left = counting ? run!.target - elapsed : 0;
 
-  // Nouvelle session à chaque ouverture
-  useEffect(() => {
-    if (!focusTaskId) return;
-    setPhase(offerChoice ? 'choose' : 'breathing');
-    setMode('full');
-    setTargetSeconds(null);
-    setPhaseStartedAt(Date.now());
-    setPausedAt(null);
-    setPausedTotal(0);
-    setEndedAt(null);
-    endAlertedRef.current = false;
-    logIdRef.current = null;
-    logStartRef.current = null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusTaskId]);
-
-  // Journal : id de la session (attend la création si elle est en cours)
-  const logId = async () => logIdRef.current ?? (logStartRef.current ? await logStartRef.current : null);
-  const closeLog = async (status: 'finished' | 'cancelled') => {
-    const id = await logId();
-    logIdRef.current = null;
-    logStartRef.current = null;
-    if (id) await closeFocusLog(id, status);
+  // ─── Journal Focus : une ligne par session ───
+  const log = useRef<Promise<string> | null>(null);
+  const openLog = () => {
+    if (log.current) return;
+    const cat = (settings.categories ?? []).find(c => c.id === task.categoryId)?.name ?? null;
+    log.current = startFocusLog(task, date, duration, cat);
   };
+  const withLog = (f: (id: string) => Promise<void>) => { void log.current?.then(f); };
+  const closeLog = (status: 'finished' | 'cancelled') => { const l = log.current; log.current = null; void l?.then(id => closeFocusLog(id, status)); };
 
-  const startRunning = () => {
-    const startedAt = Date.now();
-    const full = Math.max(60, (task?.durationMinutes || 25) * 60);
-    setTargetSeconds(
-      mode === 'remaining' && plannedEndMs
-        ? Math.max(60, Math.round((plannedEndMs - startedAt) / 1000))
-        : full
-    );
-    setPhase('running');
-    setPhaseStartedAt(startedAt);
-    // Début du travail réel : on ouvre une ligne dans le journal Focus
-    if (task && !logStartRef.current) {
-      const date = focusDate ?? task.date ?? toLocalDateStr();
-      const cat = (settings.categories ?? []).find(c => c.id === task.categoryId)?.name ?? null;
-      const planned = Math.max(1, task.durationMinutes || 25);
-      logStartRef.current = startFocusLog(task, date, planned, cat).then(id => (logIdRef.current = id));
-    }
+  const start = (kind: Kind) => {
+    const t = Date.now();
+    setNow(t); setPausedAt(null);
+    setRun({ kind, base: worked, startedAt: t, pausedTotal: 0, target: kind === 'remaining' && slotEnd ? Math.max(MIN, slotEnd - t) : duration * MIN });
+    if (log.current) withLog(resumeFocusLog); else openLog();
   };
-
-  const chooseMode = (m: FocusMode) => {
-    setMode(m);
-    if (task && task.focusMode !== m) void updateTask(task.id, { focusMode: m });
-    setPhase('breathing');
-    setPhaseStartedAt(Date.now());
+  const begin = () => { if (!run) start(slotLeft >= 1 && slotLeft <= task.durationMinutes - 2 && task.focusMode !== 'full' ? 'remaining' : 'full'); };
+  const choose = (kind: Kind, p?: Pomodoro) => {
+    vibrateMedium();
+    if (p) useQueueStore.getState().setPomo(p);
+    if ((kind === 'remaining' || kind === 'full') && task.focusMode !== kind) void updateTask(task.id, { focusMode: kind });
+    start(kind);
   };
 
   // Rafraîchit l'affichage ; l'heure réelle fait foi
   useEffect(() => {
-    if (!focusTaskId || phase === 'done') return;
+    if (end) return;
     const tick = () => setNow(Date.now());
-    const interval = setInterval(tick, 250);
+    const id = window.setInterval(tick, 250);
     document.addEventListener('visibilitychange', tick);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [focusTaskId, phase]);
-
-  const plannedSeconds = targetSeconds ?? Math.max(60, (task?.durationMinutes || 25) * 60);
-  const plannedMinutes = Math.round(plannedSeconds / 60);
-  const elapsedMs = phase === 'breathing'
-    ? 0
-    : (endedAt ?? pausedAt ?? now) - phaseStartedAt - pausedTotal;
-  const elapsedSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
-  const remainingSeconds = plannedSeconds - elapsedSeconds;
-  const isOvertime = phase === 'running' && remainingSeconds < 0;
-  const breathLeft = Math.max(0, BREATH_SECONDS - Math.floor((now - phaseStartedAt) / 1000));
-
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', tick); };
+  }, [end]);
   // Fin de la respiration
-  useEffect(() => {
-    if (phase === 'breathing' && focusTaskId && breathLeft === 0) startRunning();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, breathLeft, focusTaskId]);
+  const breathDone = now - openedAt >= BREATH_SECONDS * 1000;
+  useEffect(() => { if (!run && breathDone) begin(); }, [run, breathDone]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Signal sonore une seule fois quand le temps prévu est écoulé (on continue
-  // ensuite à compter le dépassement pour mesurer le temps réel)
+  // Temps écoulé : un signal, une seule fois, puis on compte le dépassement
+  const over = counting && left <= 0 && !end;
   useEffect(() => {
-    if (phase === 'running' && remainingSeconds <= 0 && !endAlertedRef.current) {
-      endAlertedRef.current = true;
-      if (settings.soundEnabled) playFocusEndSound();
-      vibrateSuccess();
-    }
-  }, [phase, remainingSeconds, settings.soundEnabled, vibrateSuccess]);
-
-  const togglePause = () => {
-    if (pausedAt) {
-      setPausedTotal(t => t + (Date.now() - pausedAt));
-      setPausedAt(null);
-      void logId().then(id => { if (id) void resumeFocusLog(id); });
-    } else {
-      setPausedAt(Date.now());
-      void logId().then(id => { if (id) void pauseFocusLog(id); });
-    }
-  };
+    if (!over) return;
+    if (settings.soundEnabled) playFocusEndSound();
+    vibrateSuccess();
+  }, [over]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Pomodoro : changement de phase
+  const wasResting = useRef(false);
+  useEffect(() => {
+    if (resting === wasResting.current) return;
+    wasResting.current = resting;
+    if (run?.kind !== 'pomodoro' || end) return;
+    vibrateMedium();
+    if (settings.soundEnabled) playCompletionSound(settings.soundPreset);
+    withLog(resting ? pauseFocusLog : resumeFocusLog);
+  }, [resting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Signe de vie toutes les 15 s pendant le travail (et quand l'app passe en arrière-plan)
+  const active = !!run && !pausedAt && !resting && !end;
   useEffect(() => {
-    if (phase !== 'running' || pausedAt) return;
-    const beat = () => { const id = logIdRef.current; if (id) void heartbeatFocusLog(id); };
-    const interval = setInterval(beat, 15_000);
+    if (!active) return;
+    const beat = () => withLog(heartbeatFocusLog);
+    const id = window.setInterval(beat, 15_000);
     document.addEventListener('visibilitychange', beat);
     window.addEventListener('pagehide', beat);
-    return () => { clearInterval(interval); document.removeEventListener('visibilitychange', beat); window.removeEventListener('pagehide', beat); };
-  }, [phase, pausedAt]);
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', beat); window.removeEventListener('pagehide', beat); };
+  }, [active]);
 
-  const finish = () => {
+  const toggle = () => {
+    vibrateLight();
+    if (!run) { begin(); return; }
+    const t = Date.now();
+    setNow(t);
     if (pausedAt) {
-      setPausedTotal(t => t + (Date.now() - pausedAt));
+      setRun({ ...run, pausedTotal: run.pausedTotal + (t - pausedAt) });
       setPausedAt(null);
+      if (!resting) withLog(resumeFocusLog);
+    } else {
+      setPausedAt(t);
+      withLog(pauseFocusLog);
     }
-    setEndedAt(Date.now());
-    setPhase('done');
-    // « J'ai fini » clôt la session tout de suite (sans attendre la confirmation)
-    void closeLog('finished');
   };
 
-  // Quitter avec la croix : la session en cours est annulée (gardée si ≥ 60 s de travail)
-  const quit = () => {
-    void closeLog('cancelled');
-    stopFocus();
+  const doneOn = (t: TaskItem) => (t.recurrence !== 'none' ? !!t.completedDates?.includes(date) : t.completed);
+  const busy = useRef(false);
+  const finish = async () => {
+    if (busy.current || end || !run) return;
+    busy.current = true;
+    vibrateSuccess();
+    if (settings.soundEnabled) playCompletionSound(settings.soundPreset);
+    const at = pausedAt ?? Date.now();
+    setFilling(true);
+    await new Promise(r => window.setTimeout(r, reduced ? 0 : FILL_MS));
+    closeLog('finished');
+    const live = useAppStore.getState().tasks.find(t => t.id === task.id) ?? task;
+    // En « temps restant », on compare au temps visé (sinon l'estimation serait faussée)
+    const planned = Math.round((run.kind === 'remaining' ? run.target + run.base : duration * MIN) / MIN), actual = Math.round(worked / MIN);
+    const sessionAt = actual >= 1 ? Date.now() : null;
+    if (sessionAt) await updateTask(task.id, { focusSessions: [...(live.focusSessions ?? []), { date, plannedMinutes: planned, actualMinutes: actual, endedAt: sessionAt }].slice(-50) });
+    const toggled = !doneOn(live);
+    if (toggled) await toggleTaskComplete(task.id, date);
+    setEnd({ at, planned, actual, sessionAt, toggled });
+    setFilling(false); setCanUndo(true);
+    busy.current = false;
+  };
+  useEffect(() => { if (!canUndo) return; const id = window.setTimeout(() => setCanUndo(false), 7000); return () => window.clearTimeout(id); }, [canUndo]);
+  // Annuler : la tâche est décochée et le temps reprend là où il en était
+  const undo = async () => {
+    if (!end || !run) return;
+    vibrateLight(); setCanUndo(false);
+    const live = useAppStore.getState().tasks.find(t => t.id === task.id) ?? task;
+    if (end.toggled && doneOn(live)) await toggleTaskComplete(task.id, date);
+    if (end.sessionAt) await updateTask(task.id, { focusSessions: (live.focusSessions ?? []).filter(s => s.endedAt !== end.sessionAt) });
+    const t = Date.now();
+    setRun({ ...run, pausedTotal: run.pausedTotal + (t - end.at) });
+    setPausedAt(null); setNow(t); setEnd(null);
+    openLog();
   };
 
-  const actualMinutes = Math.round(elapsedSeconds / 60);
+  const close = () => { closeLog('cancelled'); stopFocus(); };
 
-  const saveSession = useCallback(async () => {
-    if (!task || actualMinutes < 1) return;
-    const session = {
-      date: focusDate ?? task.date ?? toLocalDateStr(),
-      // En mode « temps restant », on compare au temps visé (sinon l'estimation serait faussée)
-      plannedMinutes,
-      actualMinutes,
-      endedAt: Date.now(),
-    };
-    await updateTask(task.id, { focusSessions: [...(task.focusSessions ?? []), session].slice(-50) });
-  }, [task, focusDate, actualMinutes, plannedMinutes, updateTask]);
-
-  const handleComplete = async () => {
-    if (!task) return;
-    await saveSession();
-    const date = focusDate ?? task.date ?? toLocalDateStr();
-    const alreadyDone = task.recurrence !== 'none'
-      ? task.completedDates?.includes(date)
-      : task.completed;
-    if (!alreadyDone) await toggleTaskComplete(task.id, date);
-    stopFocus();
-  };
-
-  const handleCloseWithoutCompleting = async () => {
-    await saveSession();
-    stopFocus();
-  };
-
-  if (!focusTaskId || !task) return null;
-
-  const progress = phase === 'running' ? Math.min(1, elapsedSeconds / plannedSeconds) : phase === 'done' ? 1 : 0;
-  const circumference = 2 * Math.PI * 110;
-  const strokeDashoffset = circumference * (1 - progress);
-  const ringColor = isOvertime ? '#F5B731' : task.color;
-
-  const stats = getEstimationStats(tasks);
-  const diffMinutes = actualMinutes - plannedMinutes;
+  const total = run?.kind === 'pomodoro' ? (resting ? pomo.rest * MIN : work) : run?.target ?? duration * MIN;
+  const time = !run ? duration * MIN : run.kind === 'chrono' ? worked : run.kind === 'pomodoro' ? (resting ? cycle - inCycle : work - inCycle) : Math.abs(left);
+  const progress = !run ? 0 : run.kind === 'chrono' ? (worked % (60 * MIN)) / (60 * MIN) : run.kind === 'pomodoro' ? 1 - time / total : Math.max(0, Math.min(1, run.kind === 'remaining' ? 1 - left / (duration * MIN) : elapsed / total)); // temps restant : le créneau déjà entamé compte
+  const hours = task.startTime && !task.isAllDay ? `${task.startTime} – ${minutesToTime((timeToMinutes(task.startTime) + task.durationMinutes) % 1440)}` : undefined;
+  const timers: TimerOption[] = [
+    ...(slotLeft >= 1 ? [{ key: 'reste', name: 'Temps restant', value: `${slotLeft} min`, on: run?.kind === 'remaining', run: () => choose('remaining') }] : []),
+    { key: 'complet', name: 'Durée complète', value: `${duration} min`, on: run?.kind === 'full', run: () => choose('full') },
+    { key: 'chrono', name: 'Chrono', on: run?.kind === 'chrono', run: () => choose('chrono') },
+    { key: 'pomodoro', name: 'Pomodoro', value: `${pomo.work} / ${pomo.rest}`, on: run?.kind === 'pomodoro', run: () => choose('pomodoro') },
+  ];
+  const chips = run?.kind === 'pomodoro' ? POMOS.map(x => ({ key: `${x.work}`, name: `${x.work} / ${x.rest}`, on: x.work === pomo.work, run: () => choose('pomodoro', x) })) : undefined;
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center"
-      style={{ backgroundColor: '#000000' }}
-    >
-      <motion.button
-        type="button"
-        whileTap={{ scale: 0.88 }}
-        onClick={quit}
-        className="absolute top-safe right-6 flex h-11 w-11 items-center justify-center rounded-full"
-        style={{ backgroundColor: '#1C1C1E' }}
-        aria-label="Quitter le mode Focus"
-      >
-        <X size={20} color="#8E8E93" />
-      </motion.button>
-
-      {/* Un bloc de l'agenda (ex. « Travail 14 h–18 h ») : on y enchaîne les micro-tâches de la file */}
-      {queueCount > 0 && (
-        <button type="button" onClick={() => openQueue()} className="absolute top-safe left-6 flex h-11 items-center gap-2 rounded-full px-4 text-[15px] font-semibold"
-          style={{ backgroundColor: '#1C1C1E', color: '#FFFFFF' }} aria-label="Ouvrir la file">
-          <ListOrdered size={18} /> File · {queueCount}
-        </button>
-      )}
-
-      <div className="mb-10 text-center px-8">
-        <div
-          className="inline-flex items-center gap-2 rounded-full px-4 py-1.5 mb-3"
-          style={{ backgroundColor: `${task.color}25` }}
-        >
-          <DynamicIcon name={task.icon} size={16} color={task.color} />
-          <span className="text-xs font-semibold" style={{ color: ink(task.color) }}>
-            Mode Focus · {phase === 'choose' ? `${task.durationMinutes} min prévues` : `${plannedMinutes} min${mode === 'remaining' ? ` · fin ${minutesToTime(timeToMinutes(task.startTime!) + task.durationMinutes)}` : ''}`}
-          </span>
-        </div>
-        <h1 className="text-2xl font-bold text-white">{task.title}</h1>
-      </div>
-
-      <div className="relative flex items-center justify-center h-[260px] w-[260px]">
-        <svg width="260" height="260" className="absolute">
-          <circle cx="130" cy="130" r="110" fill="none" stroke="#1C1C1E" strokeWidth="8" />
-          {phase !== 'breathing' && (
-            <circle
-              cx="130"
-              cy="130"
-              r="110"
-              fill="none"
-              stroke={ringColor}
-              strokeWidth="8"
-              strokeLinecap="round"
-              strokeDasharray={circumference}
-              strokeDashoffset={strokeDashoffset}
-              transform="rotate(-90 130 130)"
-              style={{ transition: 'stroke-dashoffset 0.3s linear' }}
-            />
-          )}
-        </svg>
-
-        {phase === 'choose' && minutesLeftAtOpen !== null && (
-          <div className="h-44 w-44 flex flex-col items-center justify-center text-center">
-            <span className="text-sm" style={{ color: '#8E8E93' }}>Déjà commencée depuis</span>
-            <span className="text-3xl font-bold text-white tabular-nums">
-              {task.durationMinutes - minutesLeftAtOpen} min
-            </span>
-          </div>
-        )}
-
-        {phase === 'breathing' && (
-          <motion.div
-            animate={{ scale: [1, 1.28, 1] }}
-            transition={{ duration: BREATH_SECONDS, ease: 'easeInOut' }}
-            className="h-44 w-44 rounded-full flex flex-col items-center justify-center text-center px-4"
-            style={{ backgroundColor: `${task.color}22`, border: `3px solid ${task.color}` }}
-          >
-            <span className="text-lg font-bold text-white">Prends une grande inspiration</span>
-            <span className="text-sm mt-1 tabular-nums" style={{ color: '#8E8E93' }}>
-              {breathLeft}s
-            </span>
-          </motion.div>
-        )}
-
-        {phase === 'running' && (
-          <div className="h-44 w-44 flex flex-col items-center justify-center">
-            <span className="text-5xl font-bold tabular-nums" style={{ color: isOvertime ? '#F5B731' : '#FFFFFF' }}>
-              {isOvertime ? '+' : ''}{formatClock(remainingSeconds)}
-            </span>
-            <span className="text-sm mt-2 text-center" style={{ color: '#8E8E93' }}>
-              {pausedAt ? 'En pause' : isOvertime ? 'Temps prévu dépassé' : 'Concentration'}
-            </span>
-          </div>
-        )}
-
-        {phase === 'done' && (
-          <motion.div
-            initial={{ scale: 0.6 }}
-            animate={{ scale: 1 }}
-            className="h-44 w-44 flex flex-col items-center justify-center text-center"
-          >
-            <PartyPopper size={48} style={{ color: 'var(--accent-ink)' }} aria-hidden />
-            <span className="text-base mt-2 font-semibold text-white">Session terminée !</span>
-            <span className="text-xs mt-1" style={{ color: '#8E8E93' }}>
-              Visé {plannedMinutes} min · réel {actualMinutes} min
-            </span>
-          </motion.div>
-        )}
-      </div>
-
-      {phase === 'done' && (
-        <div className="mt-6 px-8 text-center text-sm max-w-sm" style={{ color: '#C7C7CC' }}>
-          {actualMinutes < 1
-            ? 'Session trop courte pour être comptée.'
-            : Math.abs(diffMinutes) <= Math.max(2, plannedMinutes * 0.1)
-              ? 'Pile dans les temps, bien estimé !'
-              : diffMinutes > 0
-                ? `${diffMinutes} min de plus que prévu.`
-                : `${-diffMinutes} min de moins que prévu.`}
-          {isSignificant(stats) && (
-            <span className="block mt-1" style={{ color: '#8E8E93' }}>
-              En moyenne, tes tâches prennent {formatRatio(stats.ratio)} du temps prévu ({stats.sessions} sessions).
-            </span>
-          )}
-        </div>
-      )}
-
-      <div className="mt-8 flex flex-col items-center gap-4">
-        {phase === 'choose' && minutesLeftAtOpen !== null && task.startTime && (
-          <div className="flex w-[300px] flex-col gap-3">
-            {([
-              {
-                m: 'remaining' as const,
-                title: `Temps restant · ${minutesLeftAtOpen} min`,
-                sub: nextTask
-                  ? `Fini à ${minutesToTime(timeToMinutes(task.startTime) + task.durationMinutes)}, avant « ${nextTask.title} » (${nextTask.startTime})`
-                  : `Fini à l'heure prévue, ${minutesToTime(timeToMinutes(task.startTime) + task.durationMinutes)}`,
-              },
-              {
-                m: 'full' as const,
-                title: `Durée complète · ${task.durationMinutes} min`,
-                sub: `Fini vers ${(() => { const d = new Date(Date.now() + task.durationMinutes * 60_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })()}, quitte à déborder`,
-              },
-            ]).map(opt => {
-              const usual = task.focusMode === opt.m;
-              return (
-                <motion.button
-                  key={opt.m}
-                  type="button"
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => chooseMode(opt.m)}
-                  className="rounded-2xl px-4 py-3 text-left"
-                  style={{
-                    backgroundColor: usual ? `${task.color}30` : '#1C1C1E',
-                    border: `2px solid ${usual ? task.color : 'transparent'}`,
-                  }}
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-white">{opt.title}</span>
-                    {usual && (
-                      <span className="text-[11px] font-semibold uppercase" style={{ color: ink(task.color) }}>Habituel</span>
-                    )}
-                  </span>
-                  <span className="mt-0.5 block text-xs" style={{ color: '#8E8E93' }}>{opt.sub}</span>
-                </motion.button>
-              );
-            })}
-          </div>
-        )}
-
-        {phase === 'running' && (
-          <div className="flex items-center gap-6">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.9 }}
-              onClick={togglePause}
-              className="flex h-16 w-16 items-center justify-center rounded-full"
-              style={{ backgroundColor: '#1C1C1E' }}
-              aria-label={pausedAt ? 'Reprendre' : 'Pause'}
-            >
-              {pausedAt ? <Play size={26} color="#FFFFFF" /> : <Pause size={26} color="#FFFFFF" />}
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.9 }}
-              onClick={finish}
-              className="flex h-16 items-center gap-2 rounded-full px-6"
-              style={{ backgroundColor: task.color }}
-              aria-label="J'ai fini"
-            >
-              <Check size={22} color={onColor(task.color)} />
-              <span className="font-semibold" style={{ color: onColor(task.color) }}>J'ai fini</span>
-            </motion.button>
-          </div>
-        )}
-
-        {phase === 'done' && (
-          <>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.96 }}
-              onClick={() => void handleComplete()}
-              className="rounded-full px-8 py-4"
-              style={{ backgroundColor: task.color }}
-            >
-              <span className="font-bold text-base" style={{ color: onColor(task.color) }}>Marquer comme terminée</span>
-            </motion.button>
-            <button
-              type="button"
-              onClick={() => void handleCloseWithoutCompleting()}
-              className="text-sm font-medium"
-              style={{ color: '#8E8E93' }}
-            >
-              Fermer sans cocher
-            </button>
-          </>
-        )}
-
-        {phase === 'breathing' && (
-          <button
-            type="button"
-            onClick={startRunning}
-            className="text-sm font-medium"
-            style={{ color: '#8E8E93' }}
-          >
-            Passer la respiration →
-          </button>
-        )}
-      </div>
-    </motion.div>
+    <FocusStage
+      nodes={[{ id: task.id, title: task.title, label: hours, icon: task.icon, color: task.color, done: !!end }]} center={0} ended={!!end}
+      title={end ? 'C’est fait' : undefined}
+      label={end ? (end.actual >= 1 ? `${end.actual} min sur ${end.planned} prévues` : hours) : resting ? 'Repos' : undefined}
+      timeMs={time} over={over} progress={progress} running={!pausedAt} resting={resting} filling={filling ? task.id : null}
+      breath={run ? null : { word: now - openedAt < BREATH_SECONDS * 500 ? 'Inspire' : 'Expire', seconds: BREATH_SECONDS, skip: begin }}
+      onToggle={toggle} onDone={() => void finish()} onUndo={canUndo ? () => void undo() : null}
+      timers={run ? timers : []} chips={chips} onQueue={queueCount > 0 ? () => openQueue() : undefined} onClose={close}
+    />
   );
 }

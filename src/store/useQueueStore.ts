@@ -18,7 +18,7 @@ interface QueueState {
   /** Occurrence ouverte (tâche récurrente : coches par date) */
   onlyDate: string | null;
   /** Bloc en cours : fin visée (ms) et choix fait */
-  bloc: { endsAt: number; kind: 'remaining' | 'full'; taskId: string } | null;
+  bloc: { endsAt: number; kind: 'remaining' | 'full'; taskId: string; /** Temps figé pendant une pause (durée complète) */ leftMs?: number } | null;
   /** Temps qui compte pour l'étape en cours (jamais pendant une pause pomodoro) */
   run: QueueRun | null;
   mode: TimerMode;

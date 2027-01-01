@@ -3,7 +3,7 @@
 // le cron de Vercel gratuit ne tourne qu'une fois par jour.
 // Sans risque si appelé plus souvent : seuls les rappels dus partent, une fois.
 import { handle, json, sendPush, subscriptionId } from '../push.js';
-import { getStore } from '../store.js';
+import { getStore, sentKey } from '../store.js';
 import { flushCalendars } from '../calendarNotify.js';
 
 // Un rappel en retard de plus de 15 min (panne, cron arrêté) n'est plus utile
@@ -23,6 +23,7 @@ async function run(req: Request): Promise<Response> {
   let sent = 0;
   let skipped = 0;
   const goneSubs = new Set<string>();
+  const seen = new Map<string, Record<string, number>>(); // par appareil : déjà envoyé ou déjà affiché
 
   for (const { subId, subscription, reminder } of due) {
     if (!subscription || !reminder || goneSubs.has(subId)) {
@@ -33,6 +34,15 @@ async function run(req: Request): Promise<Response> {
       skipped++;
       continue;
     }
+    if (!seen.has(subId)) seen.set(subId, await store.sentGet(subId));
+    const mark = sentKey(reminder);
+    if (mark in seen.get(subId)!) {
+      skipped++;
+      continue;
+    }
+    // Noté avant l'envoi : mieux vaut un rappel manqué qu'un doublon si la fonction est coupée en route
+    seen.get(subId)![mark] = now;
+    await store.sentAdd(subId, [mark], now);
     const result = await sendPush(subscription, {
       title: reminder.title,
       body: reminder.body,

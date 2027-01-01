@@ -3,11 +3,10 @@
 // Une seule écoute pour toute la liste : la ligne vient de `data-pick`, la partie qui bouge de `data-slide`.
 // Seul un geste nettement horizontal et vers la droite compte : défiler ne déplace jamais une tâche.
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
-import { ListMinus, ListPlus } from 'lucide-react';
+import { CircleSlash, ListMinus, ListPlus } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useHaptics } from '@/hooks/useHaptics';
+import { notify } from '@/lib/notice';
 import { useSelection } from '@/lib/selection';
 import { copyForQueue, queuedCopy } from '@/lib/queue';
 import { EASE_OUT_CSS } from '@/lib/motion';
@@ -19,7 +18,6 @@ const ARM = 0.33;     // part de la ligne à dépasser (comme dans la Boîte)
 const GAP = 6;
 
 interface Row { top: number; left: number; height: number; remove: boolean }
-interface Toast { key: number; text: string; undo?: () => void }
 
 /** Pourquoi une tâche ne va pas dans la file (null : elle peut) */
 function refusal(t: TaskItem, date: string): string | null {
@@ -30,19 +28,12 @@ function refusal(t: TaskItem, date: string): string | null {
 
 export function QueueSwipe({ listRef, date }: { listRef: RefObject<HTMLElement | null>; date: string }) {
   const accent = useAppStore(s => s.settings.accentColor);
-  const { vibrateLight, vibrateMedium, vibrateSuccess } = useHaptics();
+  const { vibrateMedium, vibrateSuccess } = useHaptics();
   const [row, setRow] = useState<Row | null>(null);
   const [armed, setArmed] = useState(false);
-  const [toast, setToast] = useState<Toast | null>(null);
   const revealRef = useRef<HTMLDivElement>(null);
   const live = useRef({ date, vibrateMedium, vibrateSuccess });
   useEffect(() => { live.current = { date, vibrateMedium, vibrateSuccess }; });
-
-  useEffect(() => {
-    if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), toast.undo ? 7000 : 4000);
-    return () => window.clearTimeout(id);
-  }, [toast]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -111,17 +102,17 @@ export function QueueSwipe({ listRef, date }: { listRef: RefObject<HTMLElement |
       const t = task, ok = over && e.type === 'touchend';
       finish();
       if (!t || !ok) return;
-      if (why) { setToast({ key: Date.now(), text: why }); return; }
+      if (why) { notify(why, { Icon: CircleSlash }); return; }
       const store = useAppStore.getState();
       live.current.vibrateSuccess();
       const copy = queuedCopy(store.tasks, t, live.current.date);
       if (copy) {
         void store.deleteTasks([copy.id]);
-        setToast({ key: Date.now(), text: 'Retirée de la file', undo: () => void useAppStore.getState().restoreTasks([copy]) });
+        notify('Retirée de la file', { Icon: ListMinus, queue: true, undo: () => void useAppStore.getState().restoreTasks([copy]) });
       } else {
         const added = copyForQueue(t, live.current.date);
         void store.importTasksBulk([added]);
-        setToast({ key: Date.now(), text: 'Ajoutée à la file', undo: () => void useAppStore.getState().deleteTasks([added.id]) });
+        notify('Ajoutée à la file', { Icon: ListPlus, queue: true, undo: () => void useAppStore.getState().deleteTasks([added.id]) });
       }
     };
     // Relever le doigt après un glissement n'ouvre pas la fiche
@@ -154,17 +145,6 @@ export function QueueSwipe({ listRef, date }: { listRef: RefObject<HTMLElement |
           </span>
         </div>
       )}
-      {createPortal(
-        <AnimatePresence>
-          {toast && (
-            <motion.div key={toast.key} initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }} role="status"
-              className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-1.5 shadow-xl"
-              style={{ bottom: 'calc(env(safe-area-inset-bottom) + 104px)', backgroundColor: '#2C2C2E' }}>
-              <span className="py-2 text-sm text-white">{toast.text}</span>
-              {toast.undo && <button type="button" onClick={() => { vibrateLight(); toast.undo?.(); setToast(null); }} className="min-h-[44px] flex-shrink-0 px-2 text-sm font-bold" style={{ color: 'var(--accent-ink)' }}>Annuler</button>}
-            </motion.div>
-          )}
-        </AnimatePresence>, document.body)}
     </>
   );
 }

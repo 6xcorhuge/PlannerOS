@@ -4,6 +4,7 @@ import { json } from '../_lib/push.js';
 import * as publicKey from '../_lib/push-actions/public-key.js';
 import * as sendReminders from '../_lib/push-actions/send-reminders.js';
 import * as sync from '../_lib/push-actions/sync.js';
+import * as hold from '../_lib/push-actions/hold.js';
 import * as test from '../_lib/push-actions/test.js';
 import * as relay from '../_lib/push-actions/relay.js';
 import * as relayOpen from '../_lib/push-actions/relay-open.js';
@@ -16,6 +17,7 @@ const ACTIONS = new Map<string, { GET?: Handler; POST?: Handler }>([
   ['public-key', publicKey],
   ['send-reminders', sendReminders],
   ['sync', sync],
+  ['hold', hold],
   ['test', test],
   ['unsubscribe', unsubscribe],
   ['watch', watch],

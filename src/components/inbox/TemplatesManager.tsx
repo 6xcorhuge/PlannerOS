@@ -1,7 +1,7 @@
 // Modèles de tâches (déplacés de la boîte de réception vers Paramètres › Modèles) : créer, modifier, supprimer,
 // voir leurs statistiques. On s'en sert au moment de créer une tâche (rangée « Modèles » du bouton +).
-import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useState } from 'react';
+import { notify } from '@/lib/notice';
 import { BarChart3, CornerDownLeft, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskTemplate } from '@/types';
@@ -23,24 +23,16 @@ export function TemplatesManager() {
   const [tplDraft, setTplDraft] = useState('');
   const [tplManage, setTplManage] = useState(false);
   const [tplConfirm, setTplConfirm] = useState<string | null>(null);
-  const [tplUndo, setTplUndo] = useState<{ tpl: TaskTemplate; index: number } | null>(null);
-  useEffect(() => {
-    if (!tplUndo) return;
-    const id = window.setTimeout(() => setTplUndo(null), 8000);
-    return () => window.clearTimeout(id);
-  }, [tplUndo]);
   const deleteTemplate = (tpl: TaskTemplate) => {
     vibrateMedium();
     setTplConfirm(null);
-    setTplUndo({ tpl, index: templates.findIndex(x => x.id === tpl.id) });
+    const index = templates.findIndex(x => x.id === tpl.id);
     void updateSettings({ templates: templates.filter(x => x.id !== tpl.id) });
-  };
-  const restoreTemplate = () => {
-    if (!tplUndo) return;
-    const list = [...templates];
-    list.splice(Math.min(tplUndo.index, list.length), 0, tplUndo.tpl);
-    void updateSettings({ templates: list });
-    setTplUndo(null);
+    notify('Modèle supprimé', { Icon: Trash2, undo: () => {
+      const list = [...(useAppStore.getState().settings.templates ?? [])];
+      list.splice(Math.min(index, list.length), 0, tpl);
+      return updateSettings({ templates: list });
+    } });
   };
   const nextStart = () => {
     if (selectedDate !== toLocalDateStr()) return '09:00';
@@ -134,16 +126,6 @@ export function TemplatesManager() {
                   </div>
 
       <TemplateSheet template={openTpl} onClose={() => setOpenTpl(null)} onPlan={planTemplate} />
-      <AnimatePresence>
-        {tplUndo && (
-          <motion.div initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }}
-            className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-xl"
-            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 96px)', backgroundColor: '#2C2C2E' }}>
-            <span className="text-sm text-white">Modèle « {tplUndo.tpl.title} » supprimé</span>
-            <button type="button" onClick={restoreTemplate} className="text-sm font-bold" style={{ color: 'var(--accent-ink)' }}>Annuler</button>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

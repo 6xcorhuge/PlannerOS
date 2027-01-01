@@ -23,6 +23,9 @@ export interface Reminder {
   subject?: string; // titre de la tâche (affichage dans l'app)
 }
 
+/** Ce qui rend un rappel unique (même règle que le serveur, api/_lib/store.ts) */
+export const reminderKey = (r: Pick<Reminder, 'id' | 'fireAt'>) => (/^(morning|evening)\|/.test(r.id) ? r.id : `${r.id}@${r.fireAt}`);
+
 export type ReminderOptions = Pick<
   AppSettings,
   'overdueRemindersEnabled' | 'morningPlanEnabled' | 'morningPlanTime' | 'rescheduleReminderTime'
@@ -57,7 +60,7 @@ function plural(n: number, word: string): string {
 function taskAlertBody(task: TaskItem, offset: number): string {
   const start = task.startTime!;
   const end = minutesToTime(timeToMinutes(start) + task.durationMinutes);
-  if (offset === 0) return `C'est l'heure ! ${start} – ${end}`;
+  if (offset === 0) return `${start} – ${end}`;
   const delay = offset >= 60 && offset % 60 === 0 ? `${offset / 60} h` : `${offset} min`;
   return `Dans ${delay} · ${start} – ${end}`;
 }
@@ -85,6 +88,11 @@ export function computeReminders(
     const date = toLocalDateStr(day);
     const dayTasks = getTasksForDate(tasks, date);
 
+    const real = dayTasks.filter(t => !t.anchor);
+    // Le plan du matin arrive avec l'heure de lever quand elle sonne : une seule notification au réveil
+    const wake = options?.morningPlanEnabled && real.length > 0
+      ? dayTasks.find(t => t.anchor === 'wake' && t.startTime && !t.isAllDay && !t.completed && t.alerts?.includes(0)) : undefined;
+
     for (const task of dayTasks) {
       if (!task.startTime || task.isAllDay || task.completed || task.sharedDeleted) continue;
       const start = atTime(day, task.startTime);
@@ -92,7 +100,7 @@ export function computeReminders(
 
       for (const offset of new Set(task.alerts ?? [])) {
         const fireAt = start - offset * 60_000;
-        if (!inRange(fireAt)) continue;
+        if (!inRange(fireAt) || (task === wake && offset === 0)) continue;
         reminders.push({
           id: `${id}|${date}|${offset}`, kind: 'task', taskId: id, date, fireAt,
           title: task.title, body: taskAlertBody(task, offset), url: '/', subject: task.title,
@@ -114,13 +122,15 @@ export function computeReminders(
         }
       }
 
-      if (options?.overdueRemindersEnabled && task.source !== 'calendar_ics' && !task.sharedCal) {
+      // Lever et coucher : des repères, pas des tâches à finir
+      if (options?.overdueRemindersEnabled && !task.anchor && task.source !== 'calendar_ics' && !task.sharedCal) {
         const fireAt = start + (task.durationMinutes + LATE_DELAY_MINUTES) * 60_000;
         if (inRange(fireAt)) {
           reminders.push({
             id: `${id}|${date}|late`, kind: 'late', taskId: id, date, fireAt,
-            title: `« ${task.title} » : c'est fait ?`,
-            body: 'Coche-la si tu as fini, sinon replanifie-la en un geste.',
+            // La question en titre : iOS coupe les titres longs, jamais elle
+            title: 'Terminé ?',
+            body: task.title,
             url: '/',
             subject: task.title,
           });
@@ -129,19 +139,18 @@ export function computeReminders(
     }
 
     // Plan du matin : uniquement les jours où quelque chose est prévu
-    if (options?.morningPlanEnabled && options.morningPlanTime && dayTasks.length > 0) {
-      const fireAt = atTime(day, options.morningPlanTime);
+    if (options?.morningPlanEnabled && options.morningPlanTime && real.length > 0) {
+      const planTime = wake?.startTime ?? options.morningPlanTime;
+      const fireAt = atTime(day, planTime);
       if (inRange(fireAt)) {
-        const timed = dayTasks
+        const timed = real
           .filter(t => t.startTime && !t.isAllDay)
           .sort((a, b) => a.startTime!.localeCompare(b.startTime!));
-        const next = timed.find(t => timeToMinutes(t.startTime!) >= timeToMinutes(options.morningPlanTime!));
+        const next = timed.find(t => timeToMinutes(t.startTime!) >= timeToMinutes(planTime));
         reminders.push({
           id: `morning|${date}`, kind: 'morning', taskId: null, date, fireAt,
-          title: `Ta journée : ${plural(dayTasks.length, 'tâche')}`,
-          body: next
-            ? `Pour commencer : ${next.title} à ${next.startTime}.`
-            : 'Ouvre ton agenda pour voir ta journée.',
+          title: wake ? wake.title : `Ta journée : ${plural(real.length, 'tâche')}`,
+          body: `${wake ? `${plural(real.length, 'tâche')} aujourd'hui. ` : ''}${next ? `D'abord : ${next.title}, ${next.startTime}` : ''}`.trim() || 'Ouvre ton agenda pour voir ta journée.',
           url: '/',
         });
       }
@@ -151,7 +160,7 @@ export function computeReminders(
     if (options?.rescheduleReminderTime) {
       const fireAt = atTime(day, options.rescheduleReminderTime);
       const eveningMinutes = timeToMinutes(options.rescheduleReminderTime);
-      const pending = dayTasks.filter(t =>
+      const pending = real.filter(t =>
         !t.completed && t.recurrence === 'none' &&
         (!t.startTime || t.isAllDay || timeToMinutes(t.startTime) < eveningMinutes)
       );
@@ -184,7 +193,7 @@ export function isOverdue(
   now: Date,
   settings: Pick<AppSettings, 'includeRecurringInReschedule' | 'includeAllDayInReschedule'>
 ): boolean {
-  if (task.completed || !task.date || task.source === 'calendar_ics' || task.sharedCal) return false; // partagée : la déplacer la déplacerait pour tous
+  if (task.completed || task.anchor || !task.date || task.source === 'calendar_ics' || task.sharedCal) return false; // partagée : la déplacer la déplacerait pour tous
   if (!settings.includeRecurringInReschedule && task.recurrence !== 'none') return false;
   if (!settings.includeAllDayInReschedule && task.isAllDay) return false;
   const today = toLocalDateStr(now);

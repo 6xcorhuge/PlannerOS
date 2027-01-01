@@ -44,10 +44,11 @@ import { focusTask, readInviteHash, startShared } from '@/lib/shared';
 import { useSelection } from '@/lib/selection';
 import { SharedCalendarSheet } from '@/components/agenda/SharedCalendarSheet';
 import { FocusTimer } from '@/components/focus/FocusTimer';
+import { LateCard } from '@/components/layout/LateCard';
 import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { SyncManager } from '@/components/layout/SyncManager';
 import { HevyManager } from '@/components/sport/HevyManager';
-import { CelebrationToast } from '@/components/layout/CelebrationToast';
+import { Notices } from '@/components/layout/Notices';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
 import { importICSFromURL } from '@/lib/icsParser';
@@ -257,13 +258,11 @@ export function App() {
 
       {/* Rappels des tâches (bandeau, son, notification) */}
       <ReminderCenter />
+      <LateCard />
 
       {/* Synchro des tâches entre appareils */}
       <SyncManager />
       <HevyManager />
-
-      {/* Bravo quand une tâche est finie en avance */}
-      <CelebrationToast />
 
       {/* Mode File (micro-tâches une par une) */}
       <QueueScreen />
@@ -272,6 +271,9 @@ export function App() {
       <AnimatePresence>
         <FocusTimer />
       </AnimatePresence>
+
+      {/* Réponses aux gestes : supprimée, ajoutée, annuler… */}
+      <Notices />
     </div>
     </MotionConfig>
   );

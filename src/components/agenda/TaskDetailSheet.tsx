@@ -1,6 +1,7 @@
 // Fiche détaillée d'une tâche (bottom sheet avec ajustement rapide -15/+15m, Focus, sous-tâches)
 import { EnergyIcon } from '@/components/common/EnergyIcon';
 import { onColor } from '@/lib/contrast';
+import { notify } from '@/lib/notice';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import { addDays, format, parseISO } from 'date-fns';
@@ -141,9 +142,11 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
       destructiveSeries: true,
       run: async (scope) => {
         vibrateError();
+        const before = liveTask;
         if (scope === 'occurrence') await excludeOccurrence(liveTask.id, occurrenceDate);
         else await deleteTask(liveTask.id);
         onClose();
+        notify('Tâche supprimée', { Icon: Trash2, undo: () => useAppStore.getState().restoreTasks([before]) });
       },
     });
   };
