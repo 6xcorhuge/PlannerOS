@@ -32,3 +32,14 @@ export function ink(color: string): string {
   const light = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light';
   return inkOn(color, light ? '#D8D8DC' : '#3A3A3C');
 }
+
+/** Couleur complémentaire (à l'opposé sur la roue), même éclat. Gris, blanc ou noir : pas de complémentaire, la même teinte plus claire ou plus foncée */
+export function complement(hex: string): string {
+  const [r, g, b] = rgbOf(hex).map(v => v / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (d < 0.08) return l > 0.5 ? mix(hex, [0, 0, 0], 0.35) : mix(hex, [255, 255, 255], 0.45);
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = ((max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 + 360 + 180) % 360;
+  const a = s * Math.min(l, 1 - l);
+  return `#${[0, 8, 4].map(n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }).join('')}`;
+}

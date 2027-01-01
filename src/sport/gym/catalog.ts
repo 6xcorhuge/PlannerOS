@@ -62,7 +62,8 @@ export function searchExos(list: Exo[], text: string): Exo[] {
     if (!h) { h = fold(`${e.name} ${e.olds}`); hay.set(e, h); }
     return words.every(w => h.includes(w));
   });
-  const rank = (e: Exo) => { const n = fold(e.name); return n.startsWith(words[0]) ? 0 : words.every(w => n.includes(w)) ? 1 : 2; };
+  const wanted = words.join(' ');
+  const rank = (e: Exo) => { const n = fold(e.name).replace(/[^a-z0-9]+/g, ' ').trim(); return n.startsWith(wanted) ? 0 : n.startsWith(words[0]) ? 1 : words.every(w => n.includes(w)) ? 2 : 3; };
   return found.map(e => [rank(e), e] as const).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 }
 

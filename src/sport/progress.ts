@@ -1,11 +1,11 @@
 // Statistiques par exercice : historique séance par séance, courbes par semaine/mois/année,
 // records et progrès (comparaison avec la séance précédente du même exercice).
-import { format, parseISO, startOfWeek } from 'date-fns';
-import { fr } from 'date-fns/locale';
-import { workoutDate, type HevyExercise, type HevyTemplate, type HevyWorkout } from './hevy';
+import { format, parseISO } from 'date-fns';
+import { setVolume, workoutDate, type HevyExercise, type HevyTemplate, type HevyWorkout } from './hevy';
 
 export type ExCategory = 'run' | 'street' | 'gym' | 'bike';
-export type ExKind = 'reps' | 'weight' | 'duration' | 'run' | 'bike';
+/** loadtime : charge et temps (portés, traîneau) */
+export type ExKind = 'reps' | 'weight' | 'duration' | 'loadtime' | 'run' | 'bike';
 
 export const CATEGORY_LABEL: Record<ExCategory, string> = { run: 'Course à pied', street: 'Street workout', gym: 'Salle de sport', bike: 'Vélo' };
 
@@ -21,6 +21,8 @@ export const MUSCLE_GROUPS: Record<string, string> = {
 export interface Metric {
   id: string;
   label: string;
+  /** Nom court (choix de la courbe) */
+  short?: string;
   /** Mise en forme d'une valeur */
   fmt: (v: number) => string;
   /** Plus haut = mieux, ou plus bas = mieux (allure) */
@@ -29,6 +31,8 @@ export interface Metric {
   agg: 'sum' | 'max' | 'avg' | 'min';
 }
 
+/** Un poids garde ses décimales (77,5 kg) ; une assistance est négative */
+const kilos = (v: number) => `${v < 0 ? '− ' : ''}${(Math.round(Math.abs(v) * 100) / 100).toLocaleString('fr-FR')} kg`;
 const n0 = (v: number) => Math.round(v).toLocaleString('fr-FR');
 const km = (v: number) => `${(Math.round(v * 100) / 100).toLocaleString('fr-FR')} km`;
 const sec = (v: number) => { const m = Math.floor(v / 60), s = Math.round(v % 60); return m ? `${m} min ${String(s).padStart(2, '0')}` : `${s} s`; };
@@ -37,19 +41,24 @@ const minutes = (v: number) => (v >= 60 ? `${Math.floor(v / 60)} h ${String(Math
 
 export const METRICS: Record<ExKind, Metric[]> = {
   reps: [
+    { id: 'maxReps', label: 'Réps max en une série', short: 'Réps max', fmt: n0, better: 'up', agg: 'max' },
     { id: 'totalReps', label: 'Réps par séance', fmt: n0, better: 'up', agg: 'max' },
-    { id: 'maxReps', label: 'Réps max (1 série)', fmt: n0, better: 'up', agg: 'max' },
     { id: 'sets', label: 'Séries par séance', fmt: n0, better: 'up', agg: 'max' },
   ],
   weight: [
-    { id: 'volume', label: 'Charge totale / séance', fmt: v => `${n0(v)} kg`, better: 'up', agg: 'max' },
-    { id: 'maxWeight', label: 'Poids max (1 série)', fmt: v => `${n0(v)} kg`, better: 'up', agg: 'max' },
-    { id: 'maxReps', label: 'Réps max (1 série)', fmt: n0, better: 'up', agg: 'max' },
+    { id: 'maxWeight', label: 'Poids max', fmt: kilos, better: 'up', agg: 'max' },
+    { id: 'volume', label: 'Volume par séance', short: 'Volume', fmt: v => `${n0(v)} kg`, better: 'up', agg: 'max' },
+    { id: 'maxReps', label: 'Réps max en une série', short: 'Réps max', fmt: n0, better: 'up', agg: 'max' },
     { id: 'totalReps', label: 'Réps par séance', fmt: n0, better: 'up', agg: 'max' },
   ],
   duration: [
-    { id: 'totalDuration', label: 'Durée totale / séance', fmt: sec, better: 'up', agg: 'max' },
-    { id: 'maxDuration', label: 'Meilleure série', fmt: sec, better: 'up', agg: 'max' },
+    { id: 'maxDuration', label: 'Temps max en une série', short: 'Temps max', fmt: sec, better: 'up', agg: 'max' },
+    { id: 'totalDuration', label: 'Temps par séance', fmt: sec, better: 'up', agg: 'max' },
+  ],
+  loadtime: [
+    { id: 'maxWeight', label: 'Poids max', fmt: kilos, better: 'up', agg: 'max' },
+    { id: 'maxDuration', label: 'Temps max en une série', short: 'Temps max', fmt: sec, better: 'up', agg: 'max' },
+    { id: 'totalDuration', label: 'Temps par séance', fmt: sec, better: 'up', agg: 'max' },
   ],
   run: [
     { id: 'distance', label: 'Distance', fmt: km, better: 'up', agg: 'sum' },
@@ -66,7 +75,7 @@ export const METRICS: Record<ExKind, Metric[]> = {
 };
 
 /** Mesure principale d'un type d'exercice (badge de tendance, messages) */
-export const MAIN_METRIC: Record<ExKind, string> = { reps: 'totalReps', weight: 'volume', duration: 'totalDuration', run: 'pace', bike: 'distance' };
+export const MAIN_METRIC: Record<ExKind, string> = { reps: 'totalReps', weight: 'volume', duration: 'totalDuration', loadtime: 'maxWeight', run: 'pace', bike: 'distance' };
 
 export interface ExPoint { date: string; start: string; workoutId: string; values: Record<string, number> }
 export interface ExerciseInfo {
@@ -75,8 +84,13 @@ export interface ExerciseInfo {
   thumb?: string | null;
 }
 
-function kindOf(e: HevyExercise, t?: HevyTemplate): ExKind {
+function kindOf(e: HevyExercise, t: HevyTemplate | undefined, own: boolean): ExKind {
   const work = e.sets.filter(s => s.type !== 'warmup');
+  if (own) { // séance PlannerOS : ce qui est noté dit tout
+    const load = work.some(s => s.weight_kg);
+    if (work.every(s => !s.reps && s.duration_seconds)) return load ? 'loadtime' : 'duration';
+    return load ? 'weight' : 'reps';
+  }
   const type = t?.type ?? '';
   if (/duration/.test(type) && !/distance/.test(type)) return 'duration';
   if (/weight/.test(type) && !/bodyweight/.test(type) && work.some(s => (s.weight_kg ?? 0) > 0)) return 'weight';
@@ -90,14 +104,15 @@ function kindOf(e: HevyExercise, t?: HevyTemplate): ExKind {
 function exerciseValues(e: HevyExercise, kind: ExKind): Record<string, number> {
   const work = e.sets.filter(s => s.type !== 'warmup');
   const reps = work.map(s => s.reps ?? 0);
-  if (kind === 'duration') {
+  const maxWeight = Math.max(...work.map(s => s.weight_kg ?? 0));
+  if (kind === 'duration' || kind === 'loadtime') {
     const d = work.map(s => s.duration_seconds ?? 0);
-    return { totalDuration: d.reduce((a, b) => a + b, 0), maxDuration: Math.max(0, ...d) };
+    return { totalDuration: d.reduce((a, b) => a + b, 0), maxDuration: Math.max(0, ...d), ...(kind === 'loadtime' ? { maxWeight } : {}) };
   }
   const v: Record<string, number> = { totalReps: reps.reduce((a, b) => a + b, 0), maxReps: Math.max(0, ...reps), sets: work.length };
   if (kind === 'weight') {
-    v.volume = work.reduce((a, s) => a + (s.weight_kg ?? 0) * (s.reps ?? 0), 0);
-    v.maxWeight = Math.max(0, ...work.map(s => s.weight_kg ?? 0));
+    v.volume = work.reduce((a, s) => a + setVolume(s), 0);
+    v.maxWeight = maxWeight;
   }
   return v;
 }
@@ -105,6 +120,8 @@ function exerciseValues(e: HevyExercise, kind: ExKind): Record<string, number> {
 /** Tous les exercices pratiqués, avec leur historique (du plus ancien au plus récent) */
 export function buildExercises(workouts: HevyWorkout[], templates: Record<string, HevyTemplate>): ExerciseInfo[] {
   const map = new Map<string, ExerciseInfo>();
+  /** Le type dépend de toutes les séances (tractions d'abord sans lest, puis lestées) : les valeurs se calculent à la fin */
+  const entries = new Map<string, { e: HevyExercise; kind: ExKind; point: ExPoint }[]>();
   const sorted = [...workouts].sort((a, b) => a.start_time.localeCompare(b.start_time));
   for (const w of sorted) {
     const date = workoutDate(w);
@@ -127,16 +144,23 @@ export function buildExercises(workouts: HevyWorkout[], templates: Record<string
     for (const e of w.exercises) {
       if (!e.sets.some(s => s.type !== 'warmup')) continue;
       const t = templates[e.exercise_template_id];
-      const kind = kindOf(e, t);
       const key = e.exercise_template_id || e.title;
       const info = map.get(key) ?? {
-        key, title: e.title, kind, category: (kind === 'weight' ? 'gym' : 'street') as ExCategory,
+        key, title: e.title, kind: 'reps', category: 'street' as ExCategory,
         muscle: t?.primary ? MUSCLE_GROUPS[t.primary] ?? 'Autre' : null, points: [], thumb: t?.thumb ?? null,
       };
       info.title = e.title;
-      info.points.push({ date, start: w.start_time, workoutId: w.id, values: exerciseValues(e, info.kind) });
+      const point: ExPoint = { date, start: w.start_time, workoutId: w.id, values: {} };
+      info.points.push(point);
       map.set(key, info);
+      entries.set(key, [...(entries.get(key) ?? []), { e, kind: kindOf(e, t, !!w.gym), point }]);
     }
+  }
+  for (const [key, list] of entries) {
+    const info = map.get(key)!, kinds = list.map(x => x.kind);
+    info.kind = (['weight', 'loadtime', 'reps', 'duration'] as const).find(k => kinds.includes(k)) ?? 'reps';
+    info.category = info.kind === 'weight' ? 'gym' : 'street';
+    for (const x of list) x.point.values = exerciseValues(x.e, info.kind);
   }
   return [...map.values()].sort((a, b) => b.points.length - a.points.length);
 }
@@ -144,17 +168,6 @@ export function buildExercises(workouts: HevyWorkout[], templates: Record<string
 const isBetter = (m: Metric, a: number, b: number) => (m.better === 'up' ? a > b : a < b);
 
 export interface Trend { metric: Metric; last: number; prev: number; delta: number; better: boolean }
-
-/** Dernière séance comparée à la précédente, pour la mesure principale */
-export function trendOf(ex: ExerciseInfo): Trend | null {
-  const metric = METRICS[ex.kind].find(m => m.id === MAIN_METRIC[ex.kind]);
-  const pts = ex.points.filter(p => metric && p.values[metric.id] !== undefined);
-  if (!metric || pts.length < 2) return null;
-  const last = pts[pts.length - 1].values[metric.id];
-  const prev = pts[pts.length - 2].values[metric.id];
-  if (last === prev) return null;
-  return { metric, last, prev, delta: last - prev, better: isBetter(metric, last, prev) };
-}
 
 export function formatDelta(t: Trend) {
   const sign = t.delta > 0 ? '+' : '−';
@@ -166,15 +179,6 @@ export function formatDelta(t: Trend) {
   return `${sign}${Math.round(abs)} réps`;
 }
 
-/** Mesures améliorées par la dernière séance (par rapport à la précédente) */
-export function improvedMetrics(ex: ExerciseInfo): string[] {
-  const pts = ex.points;
-  if (pts.length < 2) return [];
-  const last = pts[pts.length - 1], prev = pts[pts.length - 2];
-  return METRICS[ex.kind].filter(m => last.values[m.id] !== undefined && prev.values[m.id] !== undefined
-    && isBetter(m, last.values[m.id], prev.values[m.id])).map(m => m.id);
-}
-
 export interface Record_ { metric: Metric; value: number; date: string }
 
 export function records(ex: ExerciseInfo): Record_[] {
@@ -183,7 +187,7 @@ export function records(ex: ExerciseInfo): Record_[] {
     let best: ExPoint | null = null;
     for (const p of ex.points) {
       const v = p.values[m.id];
-      if (v === undefined || v <= 0) continue;
+      if (v === undefined || v === 0 || (v < 0 && m.id !== 'maxWeight')) continue;
       if (!best || isBetter(m, v, best.values[m.id])) best = p;
     }
     if (best) out.push({ metric: m, value: best.values[m.id], date: best.date });
@@ -191,46 +195,16 @@ export function records(ex: ExerciseInfo): Record_[] {
   return out;
 }
 
-export type Period = 'session' | 'week' | 'month' | 'year';
+/** Mesures qui ont au moins une valeur (pas de volume pour un exercice toujours fait avec une assistance…) */
+export const usedMetrics = (ex: ExerciseInfo) => METRICS[ex.kind].filter(m => ex.points.some(p => p.values[m.id]));
 
-/** Valeurs regroupées par période (12 semaines, 12 mois, ou par année) */
-export function buckets(ex: ExerciseInfo, metric: Metric, period: Period, today: string) {
-  // Séance par séance : les 16 dernières où la mesure existe
-  if (period === 'session') {
-    return ex.points.filter(p => p.values[metric.id] !== undefined).slice(-16)
-      .map(p => ({ key: p.workoutId, label: format(parseISO(p.date), 'd/MM'), value: p.values[metric.id] as number | null, date: p.date }));
-  }
-  const keyOf = (d: string) => period === 'week'
-    ? format(startOfWeek(parseISO(d), { weekStartsOn: 1 }), 'yyyy-MM-dd')
-    : period === 'month' ? d.slice(0, 7) : d.slice(0, 4);
-  const keys: string[] = [];
+export type Span = '3m' | 'year' | 'all';
+export const SPANS: [Span, string][] = [['3m', '3 mois'], ['year', 'Année'], ['all', 'Total']];
+/** Premier jour de la période : trois mois pleins, douze mois, ou la première valeur. La courbe va toujours jusqu'à aujourd'hui */
+export function spanStart(span: Span, today: string, first: string | undefined): string {
+  if (span === 'all') return first && first < today ? first : spanStart('3m', today, undefined);
   const t = parseISO(today);
-  if (period === 'week') for (let i = 11; i >= 0; i--) keys.push(format(startOfWeek(new Date(t.getTime() - i * 7 * 86_400_000), { weekStartsOn: 1 }), 'yyyy-MM-dd'));
-  else if (period === 'month') for (let i = 11; i >= 0; i--) keys.push(format(new Date(t.getFullYear(), t.getMonth() - i, 1), 'yyyy-MM'));
-  else {
-    const first = ex.points[0]?.date.slice(0, 4) ?? today.slice(0, 4);
-    for (let y = Math.min(Number(first), t.getFullYear() - 2); y <= t.getFullYear(); y++) keys.push(String(y));
-  }
-  const groups = new Map<string, number[]>();
-  for (const p of ex.points) {
-    const v = p.values[metric.id];
-    if (v === undefined) continue;
-    const k = keyOf(p.date);
-    groups.set(k, [...(groups.get(k) ?? []), v]);
-  }
-  return keys.map(k => {
-    const vals = groups.get(k);
-    let value: number | null = null;
-    if (vals?.length) {
-      value = metric.agg === 'sum' ? vals.reduce((a, b) => a + b, 0)
-        : metric.agg === 'max' ? Math.max(...vals)
-        : metric.agg === 'min' ? Math.min(...vals)
-        : vals.reduce((a, b) => a + b, 0) / vals.length;
-    }
-    const label = period === 'week' ? format(parseISO(k), 'd/MM')
-      : period === 'month' ? format(parseISO(`${k}-01`), 'MMM', { locale: fr }).replace('.', '') : k;
-    return { key: k, label, value, date: undefined as string | undefined };
-  });
+  return format(new Date(t.getFullYear(), t.getMonth() - (span === '3m' ? 3 : 11), 1), 'yyyy-MM-dd');
 }
 
 /** Message de progrès pour une séance donnée (null si rien ne s'est amélioré) */
