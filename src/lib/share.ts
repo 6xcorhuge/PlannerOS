@@ -108,7 +108,13 @@ const pack = (t: SharedTask) => ({
 export async function buildShareLink(list: SharedTask[]): Promise<string | null> {
   if (!list.length || list.length > MAX_TASKS) return null;
   const compact = list.length === 1 ? pack(list[0]) : { l: list.map(t => ({ ...pack(t), p: undefined })), p: list[0].by };
-  const raw = new TextEncoder().encode(JSON.stringify(compact));
+  const code = await packCode(compact);
+  return code && `${window.location.origin}/#${HASH_KEY}=${code}`;
+}
+
+/** Contenu → texte du lien (compressé si c'est plus court). null : trop long */
+export async function packCode(content: unknown): Promise<string | null> {
+  const raw = new TextEncoder().encode(JSON.stringify(content));
   if (raw.length > MAX_JSON) return null;
   let code = `j${toBase64Url(raw)}`;
   if (typeof CompressionStream !== 'undefined') {
@@ -118,7 +124,15 @@ export async function buildShareLink(list: SharedTask[]): Promise<string | null>
       if (z.length < code.length) code = z;
     } catch { /* navigateur sans deflate-raw : lien non compressé */ }
   }
-  return code.length > MAX_CODE ? null : `${window.location.origin}/#${HASH_KEY}=${code}`;
+  return code.length > MAX_CODE ? null : code;
+}
+
+/** Texte du lien → contenu, encore à vérifier (il vient de l'extérieur). Lève une erreur s'il est illisible */
+export async function readCode(code: string): Promise<unknown> {
+  if (code.length > MAX_CODE) throw new Error('trop long');
+  const bytes = fromBase64Url(code.slice(1));
+  const raw = code[0] === 'z' ? await readAll(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')), MAX_JSON) : bytes;
+  return JSON.parse(new TextDecoder().decode(raw));
 }
 
 // ───────── Lecture (contenu venu de l'extérieur : tout est vérifié) ─────────
@@ -158,11 +172,7 @@ export async function parseShareLink(text: string): Promise<SharedTask[] | null>
   const code = text.match(LINK_RE)?.[1];
   if (!code || code.length > MAX_CODE) return null;
   try {
-    const bytes = fromBase64Url(code.slice(1));
-    const raw = code[0] === 'z'
-      ? await readAll(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')), MAX_JSON)
-      : bytes;
-    const o = JSON.parse(new TextDecoder().decode(raw)) as Record<string, unknown> | null;
+    const o = await readCode(code) as Record<string, unknown> | null;
     const many = Array.isArray(o?.l) ? o.l.slice(0, MAX_TASKS) as unknown[] : [o];
     const list = many.flatMap(x => unpack(x, o?.p) ?? []);
     return list.length ? list : null;
@@ -208,10 +218,15 @@ export async function shareTasks(list: SharedTask[]): Promise<'shared' | 'copied
   const line = (t: SharedTask) => (t.date ? `${t.title} (${sharedWhen(t, true)})` : t.title);
   const text = list.length === 1 ? line(list[0])
     : `${list.length} tâches :\n${list.slice(0, 5).map(t => `• ${line(t)}`).join('\n')}${list.length > 5 ? `\n… et ${list.length - 5} autre${list.length > 6 ? 's' : ''}` : ''}`;
+  return sendLink(url, list.length === 1 ? list[0].title : `${list.length} tâches`, text);
+}
+
+/** Ouvre le partage du téléphone, ou copie le lien */
+export async function sendLink(url: string, title: string, text: string): Promise<'shared' | 'copied' | 'cancelled' | 'error'> {
   // Ordinateur : copier est plus rapide que le menu de partage du système
   if (typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches) {
     try {
-      await navigator.share({ title: list.length === 1 ? list[0].title : `${list.length} tâches`, text, url });
+      await navigator.share({ title, text, url });
       return 'shared';
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled';

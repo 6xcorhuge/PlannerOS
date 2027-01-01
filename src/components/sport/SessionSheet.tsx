@@ -10,32 +10,19 @@ import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
-import { formatMinutes, workoutStats, type GarminSummary, type HevySet, type HevyTemplate, type HevyWorkout } from '@/sport/hevy';
+import { useSportUI } from '@/sport/gym/ui';
+import { formatMinutes, workoutStats, type GarminSummary, type HevySet, type HevyWorkout } from '@/sport/hevy';
 import { sportMeta } from '@/sport/icons';
-import { MUSCLE_GROUPS } from '@/sport/progress';
+import { split as splitZones, zonePoints } from '@/sport/gym/calc';
+import { isGymType } from '@/sport/gym/types';
+import { GymDetail, GymHeader } from './gym/GymDetail';
+import { PlannedGym } from './gym/PlannedGym';
+import { useExoOf } from './gym/ui';
 import type { Session } from '@/sport/plan';
 import { BottomSheet } from './BottomSheet';
 import { ExerciseThumb } from './ExerciseThumb';
 import { openHevy, planSession } from './sportActions';
 
-
-function muscleSplit(w: HevyWorkout, templates: Record<string, HevyTemplate>) {
-  const score = new Map<string, number>();
-  for (const e of w.exercises) {
-    const t = templates[e.exercise_template_id];
-    if (!t) continue;
-    const n = e.sets.filter(s => s.type !== 'warmup').length;
-    const add = (m: string | null, f: number) => {
-      if (!m) return;
-      const g = MUSCLE_GROUPS[m] ?? 'Autre';
-      score.set(g, (score.get(g) ?? 0) + n * f);
-    };
-    add(t.primary, 1);
-    t.secondary.forEach(m => add(m, 0.5));
-  }
-  const total = [...score.values()].reduce((a, b) => a + b, 0);
-  return [...score.entries()].map(([g, v]) => ({ g, pct: total ? Math.round((v / total) * 100) : 0 })).sort((a, b) => b.pct - a.pct);
-}
 
 function formatSeconds(sec: number) {
   const m = Math.floor(sec / 60), s = Math.round(sec % 60);
@@ -159,7 +146,9 @@ function WorkoutDetail({ w, accent, onExercise }: { w: HevyWorkout; accent: stri
   const templates = useSportStore(s => s.templates);
   const [allMuscles, setAllMuscles] = useState(false);
   const st = workoutStats(w);
-  const split = muscleSplit(w, templates);
+  // Même règle que la toile du Carnet : 1 point pour la zone principale, un tiers pour les autres
+  const exoOf = useExoOf();
+  const split = splitZones(zonePoints([w], exoOf)).map(z => ({ g: z.zone, pct: z.pct }));
   const shownSplit = allMuscles ? split : split.slice(0, 3);
 
   return (
@@ -349,9 +338,9 @@ function PagerDots({ index, total, accent, onPick }: { index: number; total: num
 
 /** Feuille (A) : une séance prévue (session) ou une activité faite (workout).
  *  pager : les activités d'une séance regroupée, qu'on fait défiler d'un glissement latéral. */
-export function SessionSheet({ session, workout, pager, onClose, onExercise }: {
+export function SessionSheet({ session, workout, pager, onClose, onExercise = useSportUI.getState().openExo, z = 50 }: {
   session?: Session | null; workout?: HevyWorkout | null; pager?: HevyWorkout[] | null; onClose: () => void;
-  onExercise?: (key: string) => void;
+  onExercise?: (key: string) => void; z?: number;
 }) {
   const accent = useAppStore(s => s.settings.accentColor);
   const pages = pager && pager.length > 1 ? pager : null;
@@ -368,13 +357,15 @@ export function SessionSheet({ session, workout, pager, onClose, onExercise }: {
   const w = pages ? pages[Math.min(index, pages.length - 1)] : workout ?? session?.workout ?? null;
   const meta = sportMeta(session?.type);
   const open = !!(w || session);
+  /** Musculation prévue : sa feuille à elle (routine, Commencer) */
+  const planned = !w && session && isGymType(session.type) ? session : null;
   const header = w ? (
     <div>
       {pages && <PagerDots index={index} total={pages.length} accent={accent} onPick={go} />}
-      <WorkoutHeader w={w} source={w.manual ? 'Ajoutée à la main' : w.garmin ? 'Garmin' : undefined} />
+      {w.gym ? <GymHeader key={w.id} w={w} z={z} onClose={onClose} /> : <WorkoutHeader w={w} source={w.manual ? 'Ajoutée à la main' : w.garmin ? 'Garmin' : undefined} />}
     </div>
   )
-    : session ? (
+    : planned ? null : session ? (
       <div className="flex items-center gap-3 px-5 pb-1">
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl" style={{ backgroundColor: `${accent}26` }}>
           <meta.Icon size={24} color={accent} />
@@ -387,10 +378,10 @@ export function SessionSheet({ session, workout, pager, onClose, onExercise }: {
         </div>
       </div>
     ) : null;
-  const detail = (x: HevyWorkout) => (x.manual ? <ManualDetail w={x} accent={accent} onClose={onClose} /> : x.garmin ? <GarminDetail w={x} accent={accent} /> : <WorkoutDetail w={x} accent={accent} onExercise={onExercise} />);
+  const detail = (x: HevyWorkout) => (x.gym ? <GymDetail w={x} onExercise={onExercise} media={x.media?.length ? <SessionMedia w={x} /> : undefined} watch={x.watch && x.watch.avgHr ? <WatchBlocks g={x.watch} /> : undefined} /> : x.manual ? <ManualDetail w={x} accent={accent} onClose={onClose} /> : x.garmin ? <GarminDetail w={x} accent={accent} /> : <WorkoutDetail w={x} accent={accent} onExercise={onExercise} />);
   return (
-    <BottomSheet open={open} onClose={onClose} header={header}>
-      {w ? (pages ? (
+    <BottomSheet open={open} onClose={onClose} header={header} z={z} scroll={!planned}>
+      {planned ? <PlannedGym s={planned} onClose={onClose} onExercise={onExercise} /> : w ? (pages ? (
         <div className="overflow-hidden">
           <AnimatePresence mode="popLayout" initial={false} custom={dir}>
             <motion.div key={w.id} custom={dir}

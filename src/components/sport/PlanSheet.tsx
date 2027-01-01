@@ -1,4 +1,4 @@
-// Planning d'entraînement : jours de la semaine et type de séance de chaque jour.
+// Planning d'entraînement : jours de la semaine, type de séance et routine de chaque jour.
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -7,6 +7,10 @@ import { SPORT_TYPES, sportMeta, type SportType } from '@/sport/icons';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { useHaptics } from '@/hooks/useHaptics';
 import { BottomSheet } from './BottomSheet';
+import { dayRoutine, setDayRoutine, useGym } from '@/sport/gym/store';
+import { isGymType } from '@/sport/gym/types';
+import { RoutineChips } from './gym/RoutineChips';
+import { RoutineTag } from './gym/ui';
 
 // Ordre d'affichage lundi → dimanche (valeurs getDay())
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
@@ -19,11 +23,13 @@ export function PlanSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const { vibrateLight } = useHaptics();
   const [editing, setEditing] = useState<number | null>(null);
 
+  const items = useGym(s => s.items);
+
   const toggleDay = (d: number) => {
     vibrateLight();
     const days = { ...plan.days };
     const wasEmpty = !Object.keys(days).length;
-    if (days[d]) delete days[d];
+    if (days[d]) delete days[d]; // sa routine reste notée : le jour remis la retrouve
     else days[d] = Object.values(days)[0] ?? 'street';
     updatePlan({ days, ...(wasEmpty ? { since: toLocalDateStr() } : {}) }, code);
   };
@@ -31,6 +37,9 @@ export function PlanSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const setType = (d: number, t: SportType) => {
     vibrateLight();
     updatePlan({ days: { ...plan.days, [d]: t } }, code);
+    // Salle ou Street workout : ses routines s'affichent juste en dessous. Un autre sport n'en a pas
+    if (isGymType(t)) return;
+    if (dayRoutine(items, d)) setDayRoutine(d, null);
     setEditing(null);
   };
 
@@ -60,26 +69,34 @@ export function PlanSheet({ open, onClose }: { open: boolean; onClose: () => voi
             <h3 className="px-1 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>Type de séance</h3>
             {selected.map(d => {
               const meta = sportMeta(plan.days[d]);
+              const routine = isGymType(plan.days[d]) ? dayRoutine(items, d) : null;
               return (
                 <div key={d} className="rounded-2xl" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                   <button type="button" onClick={() => setEditing(editing === d ? null : d)}
-                    className="flex w-full items-center gap-3 px-4 py-3 text-left">
+                    className="flex w-full items-center gap-2 px-4 py-3 text-left min-h-[46px]" aria-expanded={editing === d}>
                     <span className="flex-1 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{NAMES[d]}</span>
-                    <meta.Icon size={18} color={accent} />
-                    <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>{meta.label}</span>
+                    <span className="flex flex-shrink-0"><meta.Icon size={18} color={accent} /></span>
+                    <span className="flex-shrink-0 text-sm" style={{ color: 'var(--text-secondary)' }}>{meta.label}</span>
+                    {routine && <RoutineTag name={routine.name} />}
                   </button>
-                  {editing === d && (
+                  {editing === d && (<>
                     <div className="grid grid-cols-5 gap-1.5 px-3 pb-3">
                       {SPORT_TYPES.map(t => (
                         <button key={t.id} type="button" onClick={() => setType(d, t.id)}
                           className="flex flex-col items-center gap-1 rounded-xl py-2"
                           style={{ backgroundColor: plan.days[d] === t.id ? `${accent}33` : 'var(--bg-card)' }}>
                           <t.Icon size={20} color={plan.days[d] === t.id ? accent : 'var(--text-primary)'} />
-                          <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{t.label}</span>
+                          <span className="text-[12px] leading-tight" style={{ color: 'var(--text-secondary)' }}>{t.label}</span>
                         </button>
                       ))}
                     </div>
-                  )}
+                    {isGymType(plan.days[d]) && (
+                      <div className="mx-3 pb-3 pt-2.5" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                        <p className="mb-2 px-1 text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>Routine</p>
+                        <RoutineChips value={routine?.id ?? null} onPick={id => setDayRoutine(d, id)} bg={{ backgroundColor: 'var(--bg-card)' }} />
+                      </div>
+                    )}
+                  </>)}
                 </div>
               );
             })}

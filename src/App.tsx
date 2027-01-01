@@ -4,32 +4,17 @@ import { seedSettings, applyRemoteSettings, watchSettings } from '@/lib/settings
 import { getFeeds, usePrefs } from '@/lib/prefs';
 import type { CalendarFeed } from '@/types';
 import { AIBubble } from '@/components/layout/AIBubble';
-import { useEffect, lazy, Suspense } from 'react';
+import { useEffect, Suspense } from 'react';
+import { lazyWithReload } from '@/lib/lazyWithReload';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { AgendaScreen } from '@/components/agenda/AgendaScreen';
 import { InboxScreen } from '@/components/inbox/InboxScreen';
 // Écrans secondaires chargés à la demande : l'agenda s'affiche plus vite.
-// Après une mise à jour, l'app encore ouverte peut réclamer un ancien fichier
-// qui n'existe plus : on recharge alors une fois pour prendre la nouvelle version.
-function lazyWithReload<T>(load: () => Promise<T>, pick: (m: T) => React.ComponentType<any>) {
-  return lazy(async () => {
-    try {
-      const module = await load();
-      sessionStorage.removeItem('planneros.chunkReload');
-      return { default: pick(module) };
-    } catch (err) {
-      if (!sessionStorage.getItem('planneros.chunkReload')) {
-        sessionStorage.setItem('planneros.chunkReload', '1');
-        window.location.reload();
-        return new Promise<never>(() => undefined);
-      }
-      throw err;
-    }
-  });
-}
-const SportScreen = lazyWithReload(() => import('@/components/sport/SportScreen'), m => m.SportScreen);
+const SportHome = lazyWithReload(() => import('@/components/sport/gym/SportHome'), m => m.SportHome);
+const LiveManager = lazyWithReload(() => import('@/components/sport/gym/LiveManager'), m => m.LiveManager);
+const SharedRoutineSheet = lazyWithReload(() => import('@/components/sport/gym/SharedRoutineSheet'), m => m.SharedRoutineSheet);
 const BudgetScreen = lazyWithReload(() => import('@/components/budget/BudgetScreen'), m => m.BudgetScreen);
 const MovementSheet = lazyWithReload(() => import('@/components/budget/MovementSheet'), m => m.MovementSheet);
 const AIScreen = lazyWithReload(() => import('@/components/ai/AIScreen'), m => m.AIScreen);
@@ -49,6 +34,8 @@ import { ReminderCenter } from '@/components/layout/ReminderCenter';
 import { SyncManager } from '@/components/layout/SyncManager';
 import { HevyManager } from '@/components/sport/HevyManager';
 import { GymManager } from '@/components/sport/GymManager';
+import { useLive } from '@/sport/gym/live';
+import { readRoutineHash, useRoutineShare } from '@/sport/gym/share';
 import { Notices } from '@/components/layout/Notices';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { guessIcon, guessColor } from '@/lib/nlp';
@@ -113,6 +100,10 @@ export function App() {
   // Sélection multiple dans l'agenda : sa barre d'actions remplace les onglets
   const selecting = useSelection(s => s.on) && activeTab === 'agenda';
 
+  // Musculation : séance en cours, routine reçue par lien (chargées seulement quand il y en a une)
+  const gymLive = useLive(s => !!s.live);
+  const routineLink = useRoutineShare(s => !!s.incoming);
+
   // Initialisation IndexedDB + pont URL Raccourcis iOS (?add=...&time=...) + sync .ics
   useEffect(() => {
     void initialize().then(async () => {
@@ -144,6 +135,9 @@ export function App() {
       // Tâche reçue par lien (#tache=…) : aperçu avant d'ajouter
       readShareHash();
       window.addEventListener('hashchange', readShareHash);
+      // Routine de musculation reçue par lien (#routine=…)
+      readRoutineHash();
+      window.addEventListener('hashchange', readRoutineHash);
       // Calendriers partagés : synchro, et invitation reçue par lien (#calendrier=…)
       startShared();
       readInviteHash();
@@ -230,7 +224,7 @@ export function App() {
         {activeTab === 'inbox' && <InboxScreen />}
         {activeTab === 'agenda' && <AgendaScreen />}
         <Suspense fallback={null}>
-          {activeTab === 'sport' && <SportScreen />}
+          {activeTab === 'sport' && <SportHome />}
           {activeTab === 'budget' && <BudgetScreen />}
           {activeTab === 'ai' && <AIScreen />}
           {activeTab === 'settings' && <SettingsScreen />}
@@ -265,6 +259,10 @@ export function App() {
       <SyncManager />
       <HevyManager />
       <GymManager />
+      <Suspense fallback={null}>
+        {gymLive && <LiveManager />}
+        {routineLink && <SharedRoutineSheet />}
+      </Suspense>
 
       {/* Mode File (micro-tâches une par une) */}
       <QueueScreen />

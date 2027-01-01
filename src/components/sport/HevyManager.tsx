@@ -7,18 +7,10 @@ import { useSportStore } from '@/sport/useSportStore';
 import { getTasksForDate, timeToMinutes, toLocalDateStr } from '@/lib/dateUtils';
 import { callHevy, isSportTask, workoutDate } from '@/sport/hevy';
 import { buildExercises, progressMessages } from '@/sport/progress';
-import type { TaskItem } from '@/types';
+import { isDone, readLinked, writeLinked } from '@/sport/taskLink';
 
 const PERIODIC_MS = 5 * 60_000;
-const LINKED_KEY = 'planneros:hevy:linked'; // séance → tâche cochée (une seule fois)
 const LOOKBACK_DAYS = 7;
-
-function readLinked(): Record<string, string> {
-  try { return JSON.parse(localStorage.getItem(LINKED_KEY) ?? '{}'); } catch { return {}; }
-}
-
-const isDone = (t: TaskItem, date: string) =>
-  t.recurrence !== 'none' ? (t.completedDates ?? []).includes(date) : t.completed;
 
 export function HevyManager() {
   const { syncCode, tasks } = useAppStore(useShallow(s => ({ syncCode: s.settings.syncCode, tasks: s.tasks })));
@@ -87,7 +79,7 @@ export function HevyManager() {
       if (target) { used.add(linked[w.id]); actions.push({ id: target.id, date }); }
     }
     // Enregistré AVANT de cocher : jamais deux fois la même séance
-    localStorage.setItem(LINKED_KEY, JSON.stringify(linked));
+    writeLinked(linked);
     if (!actions.length) return;
     void (async () => {
       const store = useAppStore.getState();

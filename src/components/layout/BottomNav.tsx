@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import { TABS } from './tabs';
 import { NavWheel } from './NavWheel';
 import { useBudgetStore } from '@/budget/useBudgetStore';
-import { useSportStore } from '@/sport/useSportStore';
+import { plusLabel, useSportUI } from '@/sport/gym/ui';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import type { TabId } from '@/types';
@@ -30,18 +30,20 @@ function useNav() {
     if (activeTab === 'budget') {
       useBudgetStore.getState().openEditor({ type: 'expense' });
     } else if (activeTab === 'sport') {
-      useSportStore.getState().openActivityForm(null);
+      useSportUI.getState().plus();
     } else if (activeTab === 'inbox') {
       openCreateModal({ date: null, startTime: null });
     } else {
       openCreateModal({ date: selectedDate });
     }
   };
-  return { activeTab, settings, handleTabPress, handleFabPress };
+  const sportLabel = useSportUI(plusLabel);
+  const fabLabel = activeTab === 'budget' ? 'Ajouter une dépense' : activeTab === 'sport' ? sportLabel : 'Ajouter une tâche';
+  return { activeTab, settings, handleTabPress, handleFabPress, fabLabel };
 }
 
 export function BottomNav() {
-  const { activeTab, settings, handleTabPress, handleFabPress } = useNav();
+  const { activeTab, settings, handleTabPress, handleFabPress, fabLabel } = useNav();
   const bar = !!settings.tabBar;
 
   return (
@@ -96,7 +98,7 @@ export function BottomNav() {
           })}
         </nav>}
 
-        <NavWheel onTap={handleFabPress} label={activeTab === 'budget' ? 'Ajouter une dépense' : 'Ajouter une tâche'} />
+        <NavWheel onTap={handleFabPress} label={fabLabel} />
       </div>
     </div>
   );
@@ -107,14 +109,14 @@ export function BottomNav() {
  * à portée du pouce gauche ; les onglets dessous. Remplace la barre du bas, qui recouvrait le contenu.
  */
 export function SideRail() {
-  const { activeTab, settings, handleTabPress, handleFabPress } = useNav();
+  const { activeTab, settings, handleTabPress, handleFabPress, fabLabel } = useNav();
   return (
     <nav aria-label="Navigation latérale" className="fixed left-0 top-0 bottom-0 z-40 hidden w-[88px] flex-col items-center gap-2 pt-safe pb-safe rail:flex"
       style={{ backgroundColor: 'var(--bg-card)', borderRight: '1px solid var(--border-subtle)' }}>
       <motion.button type="button" onClick={handleFabPress} whileTap={{ scale: 0.9 }}
         className="mt-4 mb-3 flex h-[56px] w-[56px] items-center justify-center rounded-2xl"
         style={{ backgroundColor: settings.accentColor, boxShadow: `0 6px 20px ${settings.accentColor}55` }}
-        aria-label={activeTab === 'budget' ? 'Ajouter une dépense' : 'Ajouter une tâche'}>
+        aria-label={fabLabel}>
         <Plus size={28} className="text-[color:var(--on-accent)]" strokeWidth={2.5} />
       </motion.button>
       {TABS.map(tab => {

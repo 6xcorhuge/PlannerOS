@@ -14,6 +14,11 @@ import { SPORT_TYPES, sportMeta, type SportType } from '@/sport/icons';
 import { BottomSheet } from './BottomSheet';
 import { ExactDuration } from '@/components/common/ExactDuration';
 import { addPhoto, usePhotoSrc } from '@/lib/photos';
+import { openPast } from '@/sport/gym/actions';
+import { dayRoutine, useGym } from '@/sport/gym/store';
+import { isGymType } from '@/sport/gym/types';
+import { RoutineChips } from './gym/RoutineChips';
+import { Big, TextButton } from './gym/ui';
 
 const DURATIONS = [20, 30, 45, 60, 90, 120];
 /** Sports où la distance a un sens */
@@ -44,12 +49,16 @@ export function ActivitySheet() {
   /** Photos (références « photo:<id> ») : elles apparaissent dans les Souvenirs */
   const [photos, setPhotos] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
+  /** Salle ou Street workout, nouvelle séance : sa routine (null : séance libre) */
+  const [rt, setRt] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // À l'ouverture : l'activité à modifier, sinon le sport prévu aujourd'hui et l'heure actuelle
   useEffect(() => {
     if (!form) return;
     setConfirmDelete(false);
+    setMore(false);
     const w = form.w;
     if (w) {
       const s = parseISO(w.start_time);
@@ -64,7 +73,9 @@ export function ActivitySheet() {
       setPhotos((w.media ?? []).map(m => m.url));
     } else {
       const now = new Date();
-      setType(days[String(now.getDay())] ?? 'street');
+      const planned = days[String(now.getDay())] ?? 'street';
+      setType(planned);
+      setRt(isGymType(planned) ? dayRoutine(useGym.getState().items, now.getDay())?.id ?? null : null);
       setDate(toLocalDateStr());
       // Par défaut : une séance qui vient de finir (début = maintenant − 1 h, au quart d'heure)
       const start = Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes() - 60) / 15) * 15);
@@ -74,6 +85,7 @@ export function ActivitySheet() {
     }
   }, [form]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const gym = !form?.w && isGymType(type), details = !gym || more;
   const today = toLocalDateStr();
   const yesterday = toLocalDateStr(addDays(new Date(), -1));
   const meta = sportMeta(type);
@@ -117,6 +129,16 @@ export function ActivitySheet() {
     close();
   };
 
+  /** Noter les séries : la page de séance, avec ce qui est déjà rempli ici */
+  const log = () => {
+    if (future || !isGymType(type)) return;
+    close();
+    openPast({
+      type, rt, start: new Date(startMs).toISOString(), end: new Date(startMs + minutes * 60_000).toISOString(),
+      title: title.trim() || undefined, note: note.trim() || undefined, kcal: cal || undefined, media: photos.length ? photos.map(url => ({ type: 'image', url })) : undefined,
+    });
+  };
+
   const remove = () => {
     if (!form?.w) return;
     if (!confirmDelete) { setConfirmDelete(true); vibrateLight(); return; }
@@ -136,7 +158,7 @@ export function ActivitySheet() {
         <h2 className="text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>
           {form?.w ? "Modifier l'activité" : 'Ajouter une activité'}
         </h2>
-        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Une séance faite sans Hevy ni Garmin : elle compte comme les autres.</p>
+        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Elle compte comme les autres séances.</p>
       </div>
     }>
       <div className="space-y-5 px-5 pb-8 pt-2">
@@ -153,11 +175,17 @@ export function ActivitySheet() {
           </div>
         </div>
 
-        <label className="block">
-          <span className={`block ${label}`} style={{ color: 'var(--text-secondary)' }}>Titre</span>
-          <input value={title} onChange={e => setTitle(e.target.value)} placeholder={meta.title} aria-label="Titre"
-            className="w-full rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-        </label>
+        {gym && (
+          <div>
+            <h4 className={label} style={{ color: 'var(--text-secondary)' }}>Routine</h4>
+            <RoutineChips free value={rt} onPick={setRt} z={65} />
+          </div>
+        )}
+        {details && (<label className="block">
+            <span className={`block ${label}`} style={{ color: 'var(--text-secondary)' }}>Titre</span>
+            <input value={title} onChange={e => setTitle(e.target.value)} placeholder={meta.title} aria-label="Titre"
+              className="w-full rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+          </label>)}
 
         <div>
           <h4 className={label} style={{ color: 'var(--text-secondary)' }}>Quand</h4>
@@ -180,9 +208,18 @@ export function ActivitySheet() {
                 className="w-full rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
             </label>
           </div>
-          {future && <p className="mt-2 text-xs" style={{ color: '#F27979' }}>Cette heure est dans le futur : pour une séance à venir, planifie-la dans l'agenda.</p>}
+          {future && <p className="mt-2 text-xs" style={{ color: 'var(--danger-ink)' }}>Cette heure est dans le futur : pour une séance à venir, planifie-la dans l'agenda.</p>}
         </div>
 
+        {/* Musculation : les séries d'abord ; le reste est rangé */}
+        {gym && (
+          <div>
+            <Big disabled={future} onClick={log}>Noter les séries</Big>
+            {!more && <TextButton onClick={save}>Ajouter sans les séries</TextButton>}
+            <button type="button" aria-expanded={more} onClick={() => setMore(m => !m)} className="min-h-[44px] w-full text-[14px] font-medium" style={{ color: 'var(--text-secondary)' }}>{more ? 'Moins de détails' : 'Titre, calories, note, photos'}</button>
+          </div>
+        )}
+        {details && (<>
         <div>
           <h4 className={label} style={{ color: 'var(--text-secondary)' }}>Durée</h4>
           <div className="grid grid-cols-6 gap-1.5">
@@ -246,11 +283,12 @@ export function ActivitySheet() {
             ))}
           </div>
         </div>
+        </>)}
 
-        <button type="button" onClick={save} disabled={future}
+        {(!gym || more) && <button type="button" onClick={save} disabled={future}
           className="w-full rounded-2xl py-3.5 text-[15px] font-bold disabled:opacity-40" style={{ backgroundColor: accent, color: 'var(--on-accent)' }}>
-          {form?.w ? 'Enregistrer' : "Ajouter l'activité"}
-        </button>
+          {form?.w ? 'Enregistrer' : gym ? 'Ajouter sans les séries' : "Ajouter l'activité"}
+        </button>}
         {form?.w && (
           <button type="button" onClick={remove} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"
             style={{ backgroundColor: 'var(--bg-secondary)', color: '#F27979' }}>

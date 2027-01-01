@@ -1,5 +1,5 @@
 // Onglet Sport : même en-tête et même bandeau que l'Agenda, puis le coup d'œil de la semaine,
-// les séances (prévues, faites, manquées, regroupées) et les statistiques par exercice.
+// les séances (prévues, faites, manquées, regroupées). Les statistiques par exercice sont dans le Carnet.
 import { onColor } from '@/lib/contrast';
 import { notify } from '@/lib/notice';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -19,7 +19,12 @@ import {
 import { sportMeta } from '@/sport/icons';
 import { GROUPS, tileById, type GlanceCtx } from '@/sport/glance';
 import { applyGroups, groupKey, groupSuggestions, type GroupSuggestion } from '@/sport/groups';
-import { buildExercises } from '@/sport/progress';
+import { weightSeries } from '@/sport/gym/calc';
+import { selectMeasures, useGym } from '@/sport/gym/store';
+import { plannedRoutine } from '@/sport/gym/today';
+import { isGymType, type Routine } from '@/sport/gym/types';
+import { useSportUI } from '@/sport/gym/ui';
+import { RoutineTag } from './gym/ui';
 import { useHaptics } from '@/hooks/useHaptics';
 import { WeekStrip } from '@/components/agenda/WeekStrip';
 import { HevyCard } from '@/components/settings/HevyCard';
@@ -31,12 +36,10 @@ import { GlanceEditor } from './GlanceEditor';
 import { GlanceTileView } from './GlanceTile';
 import { GlanceDetail } from './GlanceDetail';
 import { NotificationsSheet } from './NotificationsSheet';
-import { ExerciseStats } from './ExerciseStats';
 import { SyncSheet } from './SyncSheet';
 import { SwipeToGroupRow } from './SwipeToGroupRow';
 import { BottomSheet } from './BottomSheet';
 import { planSession } from './sportActions';
-import { ActivitySheet } from './ActivitySheet';
 import { FlameCalendar } from './FlameCalendar';
 
 const GREEN = '#30D158';
@@ -138,7 +141,7 @@ function GroupRow({ w, onOpenMember, onUngroup }: { w: HevyWorkout; onOpenMember
 }
 
 /** Séance prévue, pas encore faite ou manquée */
-function PlannedRow({ s, accent, onOpen }: { s: Session; accent: string; onOpen: () => void }) {
+function PlannedRow({ s, accent, routine, onOpen }: { s: Session; accent: string; routine: Routine | null; onOpen: () => void }) {
   const meta = sportMeta(s.type);
   const task = s.task;
   const replanned = s.state === 'missed' && task?.sportFor === s.plannedDate && !!task?.date && task.date !== s.plannedDate;
@@ -158,7 +161,9 @@ function PlannedRow({ s, accent, onOpen }: { s: Session; accent: string; onOpen:
       style={{ backgroundColor: 'var(--bg-card)' }}>
       <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: icon.bg }}>{icon.el}</div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{task?.title ?? meta.title}</p>
+        {/* Avec une routine : le type, jamais coupé, puis son nom à côté */}
+        {routine ? <p className="flex items-center gap-2"><span className="flex-shrink-0 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{meta.label}</span><RoutineTag name={routine.name} /></p>
+          : <p className="truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>{task?.title ?? meta.title}</p>}
         <p className="mt-0.5 line-clamp-2 text-xs first-letter:uppercase" style={{ color: 'var(--text-secondary)' }}>{info}</p>
       </div>
       <span className="flex-shrink-0 text-sm font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
@@ -171,12 +176,19 @@ function PlannedRow({ s, accent, onOpen }: { s: Session; accent: string; onOpen:
 export function SportScreen() {
   const { tasks, settings } = useAppStore(useShallow(s => ({ tasks: s.tasks, settings: s.settings })));
   const {
-    workouts, templates, health, syncing, pull, connected, plan, updatePlan, focusDate, setFocusDate, messages, markRead, clearMessages,
+    workouts, health: watchHealth, syncing, pull, connected, plan, updatePlan, focusDate, setFocusDate, messages, markRead, clearMessages,
   } = useSportStore(useShallow(s => ({
-    workouts: s.workouts, templates: s.templates, health: s.health, syncing: s.syncing, pull: s.pull,
-    connected: s.connected || s.garminConnected || (s.plan.manual?.length ?? 0) > 0, plan: s.plan, updatePlan: s.updatePlan, focusDate: s.focusDate,
+    workouts: s.workouts, health: s.health, syncing: s.syncing, pull: s.pull,
+    connected: s.connected || s.garminConnected || s.gym.length > 0 || (s.plan.manual?.length ?? 0) > 0, plan: s.plan, updatePlan: s.updatePlan, focusDate: s.focusDate,
     setFocusDate: s.setFocusDate, messages: s.messages, markRead: s.markRead, clearMessages: s.clearMessages,
   })));
+  const items = useGym(s => s.items);
+  // Poids noté dans Mesures : la tuile « Poids » le montre aussi, comme ceux de Garmin
+  const health = useMemo(() => {
+    const out = { ...watchHealth };
+    for (const [d, weightKg] of weightSeries(selectMeasures(items), {})) out[d] = { ...out[d], weightKg };
+    return out;
+  }, [watchHealth, items]);
   const { vibrateLight, vibrateMedium } = useHaptics();
   const accent = settings.accentColor;
   const code = settings.syncCode;
@@ -195,7 +207,7 @@ export function SportScreen() {
   const [swipeId, setSwipeId] = useState<string | null>(null);
   const [selecting, setSelecting] = useState<{ anchor: HevyWorkout; ids: string[] } | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
-  const [exerciseKey, setExerciseKey] = useState<string | null>(null);
+  const openExo = useSportUI.getState().openExo;
   const [notice, setNotice] = useState<string | null>(null);
   const [pager, setPager] = useState<HevyWorkout[] | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -227,7 +239,6 @@ export function SportScreen() {
   const pieces = useMemo(() => weekPieces(plan, units, weekDates(mondayOf(new Date()))), [plan, units]);
   const { auto, question } = useMemo(() => pendingMatches(plan, units, tasks, today), [plan, units, tasks, today]);
   const suggestions = useMemo(() => groupSuggestions(workouts, plan.groups, plan.groupNo, today), [workouts, plan.groups, plan.groupNo, today]);
-  const exercises = useMemo(() => buildExercises(workouts, templates), [workouts, templates]);
   const unread = messages.filter(m => !m.read).length;
   const badge = suggestions.length + unread;
 
@@ -247,6 +258,8 @@ export function SportScreen() {
     setFocusDate(null);
   }, [focusDate]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Musculation manquée : son détail (« Je l'ai faite », « Replanifier »). Autre sport manqué : on replanifie tout de suite */
+  const openPlanned = (s: Session) => { if (s.state === 'missed' && !isGymType(s.type)) planSession(s); else setOpenKey(s.key); };
   const openSession = sessions.find(s => s.key === openKey) ?? null;
   // Régularité : séances faites / séances prévues (passées) sur les 4 dernières semaines
   const regularity = useMemo(() => {
@@ -350,24 +363,10 @@ export function SportScreen() {
 
   const header = (
     <div className="flex min-w-0 flex-col items-start justify-center min-h-[44px]">
-      {connected && <span className="text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>{weekLabel}</span>}
-      <span className="max-w-full truncate text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>{connected ? weekTitle : 'Sport'}</span>
+      <span className="text-[13px] font-semibold" style={{ color: 'var(--accent-ink)' }}>{weekLabel}</span>
+      <span className="max-w-full truncate text-[24px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>{weekTitle}</span>
     </div>
   );
-
-  if (!connected) {
-    return (
-      <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
-        <div className="flex-shrink-0 px-4 pt-safe pb-1"><div className="mb-2">{header}</div></div>
-        <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-32 space-y-3">
-          <HevyCard onStatus={setNotice} />
-          <GarminCard onStatus={setNotice} />
-          {notice && <p className="px-2 text-xs" style={{ color: 'var(--text-secondary)' }}>{notice}</p>}
-        </div>
-        <ActivitySheet />
-      </div>
-    );
-  }
 
   const glance = plan.glance.filter(id => tileById(id));
   const openTile = (id: string) => { vibrateLight(); setTileOpen(id); };
@@ -427,7 +426,7 @@ export function SportScreen() {
         }} />
       </div>
 
-      <div className="flex-1 overflow-y-auto scroll-touch px-4 pt-2 pb-32 space-y-4">
+      <div className="flex-1 overflow-y-auto scroll-touch px-4 pt-2 space-y-4" style={{ paddingBottom: 'calc(var(--bar-bottom) + 190px)' }}>
         {/* Coup d'œil */}
         <div>
           <div className="grid grid-cols-3 gap-2">
@@ -471,7 +470,7 @@ export function SportScreen() {
                 <div key={s.key} style={{ opacity: ok ? 1 : 0.35, pointerEvents: ok ? 'auto' : 'none', transition: 'opacity .2s' }}>
                   {w && !w.members ? <DoneRow w={w} onOpen={() => toggleSelect(w)} selected={selecting.ids.includes(w.id)} />
                     : w ? <GroupRow w={w} onOpenMember={() => undefined} onUngroup={() => undefined} />
-                    : <PlannedRow s={s} accent={accent} onOpen={() => undefined} />}
+                    : <PlannedRow s={s} accent={accent} routine={plannedRoutine(items, plan, s.plannedDate)} onOpen={() => undefined} />}
                 </div>
               );
             }
@@ -484,8 +483,7 @@ export function SportScreen() {
               </SwipeToGroupRow>
             );
             return (
-              <PlannedRow key={s.key} s={s} accent={accent}
-                onOpen={() => { vibrateLight(); if (s.state === 'missed') planSession(s); else setOpenKey(s.key); }} />
+              <PlannedRow key={s.key} s={s} accent={accent} routine={plannedRoutine(items, plan, s.plannedDate)} onOpen={() => { vibrateLight(); openPlanned(s); }} />
             );
           }) : (
             <button type="button" onClick={() => setPlanOpen(true)} className="w-full rounded-2xl p-4 text-left text-sm"
@@ -495,28 +493,34 @@ export function SportScreen() {
           )}
         </div>
 
-        <ExerciseStats exercises={exercises} openKey={exerciseKey} onOpen={setExerciseKey} />
+        {/* Rien de relié : proposé une fois tout en bas, sans cacher le calendrier */}
+        {!connected && (
+          <div className="space-y-3 pt-2">
+            <HevyCard onStatus={setNotice} />
+            <GarminCard onStatus={setNotice} />
+            {notice && <p className="px-2 text-xs" style={{ color: 'var(--text-secondary)' }}>{notice}</p>}
+          </div>
+        )}
       </div>
 
       <GlanceDetail id={tileOpen} ctx={ctx} onClose={() => setTileOpen(null)}
         onOpenWorkout={w => { setTileOpen(null); setOpenWorkout(w); }} />
       <SessionSheet session={openWorkout ? null : openSession} workout={openWorkout} pager={pager}
         onClose={() => { setOpenKey(null); setOpenWorkout(null); setPager(null); }}
-        onExercise={key => { vibrateLight(); setExerciseKey(key); }} />
+        onExercise={key => { vibrateLight(); openExo(key); }} />
       <FlameCalendar open={calendarOpen} onClose={() => setCalendarOpen(false)}
         onOpenWorkout={(w, members) => openUnit(w, members)}
         onOpenSession={s => {
           if (!s.plannedDate) return;
           setWeekOffset(differenceInCalendarWeeks(parseISO(s.plannedDate), new Date(), { weekStartsOn: 1 }));
-          if (s.state === 'missed') planSession(s); else setOpenKey(s.key);
+          openPlanned(s);
         }} />
       <PlanSheet open={planOpen} onClose={() => setPlanOpen(false)} />
-      <ActivitySheet />
       <GlanceEditor open={editorOpen} onClose={() => setEditorOpen(false)} ctx={ctx} />
       <NotificationsSheet open={notifOpen} onClose={() => setNotifOpen(false)}
         suggestions={suggestions} defaultTitle={defaultTitle} onAccept={acceptGroup} onRefuse={refuseGroups}
         messages={messages} onClearMessages={clearMessages}
-        onOpenExercise={key => { setNotifOpen(false); setExerciseKey(key); }}
+        onOpenExercise={key => { setNotifOpen(false); openExo(key); }}
         onTab={t => { if (t === 'messages') markRead(); }} />
       <SyncSheet open={syncOpen} onClose={() => setSyncOpen(false)} />
 
@@ -525,7 +529,7 @@ export function SportScreen() {
         {selecting && (
           <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
             className="fixed left-4 right-4 z-[45] mx-auto flex max-w-md items-center gap-2 rounded-2xl p-2 shadow-xl"
-            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 100px)', backgroundColor: '#2C2C2E' }}>
+            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 150px)', backgroundColor: '#2C2C2E' }}>
             <button type="button" onClick={() => setSelecting(null)} className="flex-1 rounded-xl py-3 text-sm font-semibold text-white">
               Annuler
             </button>

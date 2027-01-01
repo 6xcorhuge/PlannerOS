@@ -23,6 +23,7 @@ import { formatDuration, generateId, minutesToTime, toLocalDateStr } from '@/lib
 import { fmtMs, isList, isSolo, listsOf, progressOf, queueOf, soloStep } from '@/lib/queue';
 import { hasShareLink, useShare } from '@/lib/share';
 import { hasInvite, openInvite } from '@/lib/shared';
+import { hasRoutineLink, useRoutineShare } from '@/sport/gym/share';
 import { QueuePanel } from '@/components/queue/QueuePanel';
 
 const nowMs = () => Date.now();
@@ -310,6 +311,7 @@ export function InboxScreen() {
                 // Lien de partage collé ici : on ouvre l'aperçu de la tâche reçue
                 const v = e.target.value;
                 if (hasShareLink(v)) { setDraft(''); e.target.blur(); void useShare.getState().open(v, true); }
+                else if (hasRoutineLink(v)) { setDraft(''); e.target.blur(); void useRoutineShare.getState().open(v, true); }
                 else if (hasInvite(v)) { setDraft(''); e.target.blur(); openInvite(v, true); }
                 else setDraft(v);
               }} enterKeyHint="next" placeholder="Ajouter une tâche…" aria-label="Ajouter une tâche"

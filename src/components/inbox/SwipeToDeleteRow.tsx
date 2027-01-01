@@ -21,10 +21,12 @@ interface Props {
   onTap: () => void;
   /** Action en glissant vers la droite (au-delà d'un tiers de la ligne) */
   right?: { label: string; color: string; icon: ReactNode; onAction: () => void };
+  /** Ligne d'un tableau : pas de coins arrondis */
+  square?: boolean;
   children: ReactNode;
 }
 
-export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, onTap, right, children }: Props) {
+export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, onTap, right, square, children }: Props) {
   const x = useMotionValue(0);
   const rowRef = useRef<HTMLDivElement>(null);
   const [armed, setArmed] = useState(false);
@@ -85,7 +87,7 @@ export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, on
   };
 
   return (
-    <div ref={rowRef} className="relative overflow-hidden rounded-2xl">
+    <div ref={rowRef} className={`relative overflow-hidden ${square ? '' : 'rounded-2xl'}`}>
       {right && (
         <motion.div className="absolute inset-0 flex items-center rounded-2xl pl-5" style={{ opacity: rightOpacity, backgroundColor: right.color }} aria-hidden>
           <span className="flex flex-col items-center gap-1 text-white transition-transform" style={{ transform: rightArmed ? 'scale(1.1)' : 'scale(1)' }}>
@@ -96,7 +98,7 @@ export function SwipeToDeleteRow({ id, openId, setOpenId, disabled, onDelete, on
       )}
       {/* Action révélée derrière la ligne */}
       <motion.div
-        className="absolute inset-0 flex justify-end rounded-2xl"
+        className={`absolute inset-0 flex justify-end ${square ? '' : 'rounded-2xl'}`}
         style={{ opacity: actionOpacity, backgroundColor: 'var(--danger-bg)' }}
       >
         <motion.button

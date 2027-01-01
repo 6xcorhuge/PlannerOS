@@ -3,7 +3,8 @@ import { EnergyIcon } from '@/components/common/EnergyIcon';
 import { onColor } from '@/lib/contrast';
 import { notify } from '@/lib/notice';
 import { motion, AnimatePresence, useDragControls } from 'framer-motion';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
+import { lazyWithReload } from '@/lib/lazyWithReload';
 import { addDays, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import {
@@ -34,6 +35,14 @@ import { copyForQueue, queuedCopy } from '@/lib/queue';
 import { isSportTask } from '@/sport/hevy';
 import { useSportStore } from '@/sport/useSportStore';
 import { openHevy } from '@/components/sport/sportActions';
+import { taskForPlanned } from '@/sport/plan';
+import { useGym } from '@/sport/gym/store';
+import { plannedRoutine } from '@/sport/gym/today';
+import { isGymType } from '@/sport/gym/types';
+import { useSportUI } from '@/sport/gym/ui';
+import { useLive } from '@/sport/gym/live';
+
+const RoutineCard = lazyWithReload(() => import('@/components/sport/gym/RoutineCard'), m => m.RoutineCard);
 
 interface TaskDetailSheetProps {
   task: TaskItem | null;
@@ -96,6 +105,8 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [askName, setAskName] = useState(false);
 
+  const sportPlan = useSportStore(s => s.plan), hevy = useSportStore(s => s.connected);
+  const gymItems = useGym(s => s.items), liveOn = useLive(s => !!s.live);
   const openedNews = useShared(s => s.opened);
 
   // Réinitialiser les confirmations quand on ouvre une autre tâche
@@ -119,6 +130,11 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
   const tplOf = (settings.templates ?? []).find(t => t.id === liveTask.templateId);
   // Date de l'occurrence affichée (l'id d'une occurrence est « série__date »)
   const occurrenceDate = task.id.includes('__') ? task.id.split('__')[1] : date;
+  // Séance de musculation du planning (Salle, Street workout) : sa routine, et « Commencer la séance »
+  const plannedDay = liveTask.sportFor ?? occurrenceDate;
+  const dayType = sportPlan.days[String(parseISO(plannedDay).getDay())];
+  const gymTask = isSportTask(liveTask) && isGymType(dayType) && taskForPlanned(tasks, plannedDay)?.id.split('__')[0] === liveTask.id ? dayType : null;
+  const routine = gymTask ? plannedRoutine(gymItems, sportPlan, plannedDay) : null;
 
   /** Pour une tâche récurrente, demande d'abord : cette occurrence ou toute la série ? */
   const withScope = (action: PendingAction) => {
@@ -430,32 +446,36 @@ export function TaskDetailSheet({ task, date, onClose, onReplace }: TaskDetailSh
 
               {liveTask.sharedCal && <SharedTaskPanel key={liveTask.id} task={liveTask} date={occurrenceDate} done={taskDone} onClose={onClose} />}
               {!liveTask.sharedDeleted && (<>
-              {/* Séance de sport : performances (passée) ou Hevy (à venir) */}
+              {/* Séance de sport : performances (passée), routine du jour ou Hevy (à venir) */}
               {isSportTask(liveTask) && (() => {
                 const done = isRecurring ? (liveTask.completedDates ?? []).includes(occurrenceDate) : liveTask.completed;
                 const past = done || occurrenceDate < toLocalDateStr();
+                const btn = 'mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 min-h-[48px] text-[15px] font-semibold';
+                const look = { backgroundColor: liveTask.color, color: onColor(liveTask.color) };
+                const showSport = () => {
+                  useSportStore.getState().setFocusDate(liveTask.sportFor ?? occurrenceDate);
+                  onClose();
+                  useAppStore.getState().setActiveTab('sport');
+                };
+                if (past) return <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={showSport} className={btn} style={look}><Trophy size={18} /> Voir performances</motion.button>;
+                // Sans routine, ceux qui sont reliés à Hevy gardent leur bouton
+                if (!gymTask || (!routine && hevy)) return <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={openHevy} className={btn} style={look}><ExternalLink size={18} /> Ouvrir Hevy</motion.button>;
                 return (
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.97 }}
-                    onClick={() => {
-                      if (past) {
-                        useSportStore.getState().setFocusDate(liveTask.sportFor ?? occurrenceDate);
-                        onClose();
-                        useAppStore.getState().setActiveTab('sport');
-                      } else openHevy();
-                    }}
-                    className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-3.5 min-h-[48px] text-[15px] font-semibold"
-                    style={{ backgroundColor: liveTask.color, color: onColor(liveTask.color) }}
-                  >
-                    {past ? <Trophy size={18} /> : <ExternalLink size={18} />}
-                    {past ? 'Voir performances' : 'Ouvrir Hevy'}
-                  </motion.button>
+                  <>
+                    {routine && <Suspense fallback={null}><RoutineCard routine={routine} onOpen={showSport} /></Suspense>}
+                    {occurrenceDate === toLocalDateStr() && (
+                      <motion.button type="button" whileTap={{ scale: 0.97 }} className={btn} style={look}
+                        onClick={() => { onClose(); useSportUI.getState().launch({ rt: routine?.id ?? null, type: gymTask }); }}>
+                        <Play size={18} /> {liveOn ? 'Reprendre la séance' : 'Commencer la séance'}
+                      </motion.button>
+                    )}
+                  </>
                 );
               })()}
 
               {/* Focus + ajouter les étapes à la file de la boîte (copie sans horaire : pas de minuteur lié à l'agenda) */}
-              {(() => {
+              {/* (pas pour une séance de musculation : on la commence, elle ne va ni en Focus ni dans la file) */}
+              {!gymTask && (() => {
                 // Toute tâche à étapes sauf les événements importés (une tâche créée par l'IA compte aussi)
                 const canQueue = liveTask.source !== 'calendar_ics' && !liveTask.anchor;
                 const inQueue = canQueue && !!queuedCopy(tasks, liveTask, occurrenceDate);

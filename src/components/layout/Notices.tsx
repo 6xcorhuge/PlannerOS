@@ -1,5 +1,5 @@
 // Capsule de verre des réponses à un geste. Toujours en bas, sans rien couvrir d'utile :
-// - Agenda, Focus, barre d'onglets : juste au-dessus de la barre ;
+// - Agenda, Sport, Focus, barre d'onglets : juste au-dessus de la barre ;
 // - autres onglets : sur la ligne du bouton +, dans l'espace vide à sa gauche ;
 // - iPad : centrée en bas du contenu.
 import { useEffect, useMemo, useRef } from 'react';
@@ -10,6 +10,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useQueueStore } from '@/store/useQueueStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { useSelection } from '@/lib/selection';
+import { useLive } from '@/sport/gym/live';
 import { formatDuration } from '@/lib/dateUtils';
 import { planAdvance, useOverflow } from '@/lib/overflow';
 import { notify, useNotice } from '@/lib/notice';
@@ -23,6 +24,9 @@ export function Notices() {
   const tabBar = useAppStore(s => !!s.settings.tabBar);
   const focus = useAppStore(s => !!s.focusTaskId);
   const queue = useQueueStore(s => s.open);
+  // Sport : au-dessus de la bulle, de la séance réduite, ou du repos d'une séance ouverte
+  const session = useLive(s => (tab !== 'sport' ? null : s.open ? 'open' : s.live ? 'bar' : null));
+  const bubble = tab === 'agenda' || tab === 'sport';
   const selecting = useSelection(s => s.on) && tab === 'agenda';
   const { vibrateLight } = useHaptics();
   useCelebration(focus || queue);
@@ -35,9 +39,9 @@ export function Notices() {
 
   // Place : au-dessus d'une barre, ou à côté du bouton +
   const full = focus || queue;
-  const beside = !full && !selecting && !tabBar && tab !== 'agenda';
-  const lift = selecting ? 134 : full ? 62 : (tabBar ? 64 : 0) + (tab === 'agenda' ? 62 : 0);
-  const railLift = selecting ? 134 : full || tab === 'agenda' ? 62 : 0;
+  const beside = !full && !selecting && !tabBar && !bubble;
+  const lift = selecting ? 134 : full ? 62 : session === 'open' ? 74 : (tabBar ? 64 : 0) + (bubble ? 62 : 0) + (session === 'bar' ? 66 : 0);
+  const railLift = selecting ? 134 : session === 'open' ? 74 : full || bubble ? 62 + (session === 'bar' ? 66 : 0) : 0;
 
   return createPortal(
     <div className={`notice-slot pointer-events-none fixed inset-x-0 z-[130] flex justify-center ${full ? '' : 'rail:left-[88px]'}`}
