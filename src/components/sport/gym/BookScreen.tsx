@@ -30,8 +30,8 @@ export function BookScreen() {
   return (
     <div className="flex h-full flex-col" style={{ backgroundColor: 'var(--bg-app)' }}>
       <div className="flex-shrink-0 px-4 pb-3 pt-safe">
-        <h1 className="flex h-11 items-center text-[24px] font-bold" style={P}>Carnet d’entraînement</h1>
-        <div role="group" aria-label="Carnet d’entraînement" className="mt-1 flex rounded-full p-[3px]" style={CARD}>
+        <h1 className="flex h-11 items-center text-[28px] font-bold tracking-tight" style={P}>Carnet</h1>
+        <div role="group" aria-label="Carnet" className="mt-1 flex rounded-full p-[3px]" style={CARD}>
           {TABS.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => { vibrateLight(); useSportUI.getState().go('book', id); }}
               className="min-h-[38px] flex-auto rounded-full px-1 text-[14px] font-semibold tap44" style={tab === id ? { ...LIFT, ...P } : S}>{label}</button>

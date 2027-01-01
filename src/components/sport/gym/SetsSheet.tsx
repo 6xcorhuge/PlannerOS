@@ -1,7 +1,8 @@
 // Séries et récup d'un exercice d'une routine (petite feuille).
-import { Minus, Plus, Trash2 } from 'lucide-react';
+import { Link2, Minus, Plus, Trash2 } from 'lucide-react';
 import { BottomSheet } from '../BottomSheet';
 import { plural } from '@/sport/gym/calc';
+import { withRest } from '@/sport/gym/superset';
 import { MAX_REST, MAX_SETS, type RoutineItem } from '@/sport/gym/types';
 import { Big, ExoImage, Round, TextButton } from './ui';
 import { LIFT, P, restLabel, restStep, S, SOFT, useExoOf } from './kit';
@@ -17,14 +18,15 @@ export function Stepper({ label, value, onMinus, onPlus, min, max }: { label: st
     </div>
   );
 }
-export function SetsSheet({ items, index, onChange, onIndex, onRemove, onClose, z = 55 }: {
-  items: RoutineItem[]; index: number | null;
-  onChange: (items: RoutineItem[]) => void; onIndex: (i: number) => void; onRemove: (i: number) => void; onClose: () => void; z?: number;
+export function SetsSheet<T extends RoutineItem>({ items, index, onChange, onIndex, onRemove, onLink, onClose, z = 55 }: {
+  items: T[]; index: number | null;
+  onChange: (items: T[]) => void; /** Choisir avec quoi enchaîner cet exercice */ onLink: (i: number) => void; onIndex: (i: number) => void; onRemove: (i: number) => void; onClose: () => void; z?: number;
 }) {
   const exoOf = useExoOf();
   const i = index ?? -1, cur = items[i];
   const set = (patch: Partial<RoutineItem>) => onChange(items.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const uniform = items.every(x => x.sets === cur?.sets && x.rest === cur?.rest);
+  const linked = !!cur?.ss && items.some((x, k) => k !== i && x.ss === cur.ss);
   const exo = cur && exoOf(cur.ex, 'Exercice inconnu');
   return (
     <BottomSheet open={!!cur} onClose={onClose} size="compact" z={z}>
@@ -39,7 +41,12 @@ export function SetsSheet({ items, index, onChange, onIndex, onRemove, onClose, 
             <Round label="Retirer l’exercice" Icon={Trash2} color="var(--danger-ink)" onClick={() => onRemove(i)} />
           </div>
           <Stepper label="Séries" value={String(cur.sets)} min={cur.sets <= 1} max={cur.sets >= MAX_SETS} onMinus={() => set({ sets: cur.sets - 1 })} onPlus={() => set({ sets: cur.sets + 1 })} />
-          <Stepper label="Récup" value={restLabel(cur.rest)} min={cur.rest <= 0} max={cur.rest >= MAX_REST} onMinus={() => set({ rest: restStep(cur.rest, -1) })} onPlus={() => set({ rest: restStep(cur.rest, 1) })} />
+          <Stepper label={linked ? 'Récup en fin de tour' : 'Récup'} value={restLabel(cur.rest)} min={cur.rest <= 0} max={cur.rest >= MAX_REST} onMinus={() => onChange(withRest(items, i, restStep(cur.rest, -1)))} onPlus={() => onChange(withRest(items, i, restStep(cur.rest, 1)))} />
+          {items.length > 1 && (
+            <button type="button" onClick={() => onLink(i)} className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl text-[16px] font-semibold" style={{ ...SOFT, ...P }}>
+              <Link2 size={18} /> {linked ? 'Modifier le superset' : 'Enchaîner en superset'}
+            </button>
+          )}
           {items.length > 1 && (
             <button type="button" disabled={uniform} onClick={() => onChange(items.map(x => ({ ...x, sets: cur.sets, rest: cur.rest })))}
               className="min-h-[44px] w-full text-[16px] font-semibold" style={{ color: uniform ? 'var(--text-secondary)' : 'var(--accent-ink)' }}>

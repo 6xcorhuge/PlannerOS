@@ -1,10 +1,9 @@
 // « Ajouter une activité » (bouton + de l'onglet Sport) : une séance faite sans Hevy ni Garmin,
-// y compris un jour passé. Elle compte comme les autres : puzzle, flamme, rattrapage, statistiques.
+// y compris un jour passé. Elle compte comme les autres : flamme, rattrapage, statistiques.
 // Rangée dans le planning sport, donc synchronisée avec le code de synchro.
 import { useEffect, useState } from 'react';
-import { addDays, format, parseISO } from 'date-fns';
-import { fr } from 'date-fns/locale';
-import { Trash2, Camera, ImagePlus, X } from 'lucide-react';
+import { addDays, parseISO } from 'date-fns';
+import { Trash2, Camera, ChevronDown, ImagePlus, X } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
 import { useHaptics } from '@/hooks/useHaptics';
@@ -12,7 +11,6 @@ import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import type { HevyWorkout } from '@/sport/hevy';
 import { SPORT_TYPES, sportMeta, type SportType } from '@/sport/icons';
 import { BottomSheet } from './BottomSheet';
-import { ExactDuration } from '@/components/common/ExactDuration';
 import { addPhoto, usePhotoSrc } from '@/lib/photos';
 import { openPast } from '@/sport/gym/actions';
 import { dayRoutine, useGym } from '@/sport/gym/store';
@@ -71,6 +69,7 @@ export function ActivitySheet() {
       setNote(w.description ?? '');
       setTitle(w.title !== sportMeta(w.manual?.type).title ? w.title : '');
       setPhotos((w.media ?? []).map(m => m.url));
+      setMore(!!(w.description || w.media?.length || w.garmin?.calories || w.title !== sportMeta(w.manual?.type).title));
     } else {
       const now = new Date();
       const planned = days[String(now.getDay())] ?? 'street';
@@ -85,7 +84,7 @@ export function ActivitySheet() {
     }
   }, [form]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const gym = !form?.w && isGymType(type), details = !gym || more;
+  const gym = !form?.w && isGymType(type);
   const today = toLocalDateStr();
   const yesterday = toLocalDateStr(addDays(new Date(), -1));
   const meta = sportMeta(type);
@@ -150,112 +149,84 @@ export function ActivitySheet() {
     backgroundColor: active ? accent : 'var(--bg-secondary)',
     color: active ? 'var(--on-accent)' : 'var(--text-primary)',
   });
-  const label = 'mb-2 text-xs font-semibold uppercase';
+  const label = 'mb-2 block px-1 text-[14px] font-semibold';
+  const grey = { color: 'var(--text-secondary)' }, soft = { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' };
+  // 16 px au moins : en dessous, l'iPhone zoome dans la page. appearance-none : ses champs date et heure débordaient de leur colonne
+  const field = 'block h-12 w-full min-w-0 appearance-none rounded-xl px-3 text-[16px] font-medium outline-none';
 
   return (
-    <BottomSheet open={!!form} onClose={close} z={60} header={
-      <div className="px-5 pb-2">
-        <h2 className="text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>
-          {form?.w ? "Modifier l'activité" : 'Ajouter une activité'}
-        </h2>
-        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Elle compte comme les autres séances.</p>
-      </div>
+    <BottomSheet open={!!form} onClose={close} z={60} scroll={false} header={
+      <h2 className="px-5 pb-3 text-[22px] font-bold" style={{ color: 'var(--text-primary)' }}>{form?.w ? "Modifier l'activité" : 'Ajouter une activité'}</h2>
     }>
-      <div className="space-y-5 px-5 pb-8 pt-2">
-        <div>
-          <h4 className={label} style={{ color: 'var(--text-secondary)' }}>Sport</h4>
-          <div className="grid grid-cols-5 gap-1.5">
-            {SPORT_TYPES.map(t => (
-              <button key={t.id} type="button" onClick={() => setType(t.id)} aria-pressed={type === t.id}
-                className="flex flex-col items-center gap-1 rounded-xl px-1 py-2" style={chip(type === t.id)}>
-                <t.Icon size={20} color={type === t.id ? '#FFFFFF' : accent} />
-                <span className="text-[10.5px] font-semibold leading-tight">{t.label}</span>
-              </button>
-            ))}
-          </div>
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overflow-x-hidden scroll-touch px-5 pb-5 pt-1">
+        <div className="grid grid-cols-[repeat(5,minmax(0,1fr))] gap-1.5" role="group" aria-label="Sport">
+          {SPORT_TYPES.map(t => (
+            <button key={t.id} type="button" onClick={() => { vibrateLight(); setType(t.id); }} aria-pressed={type === t.id} aria-label={t.label}
+              className="flex h-[66px] flex-col items-center justify-center gap-1.5 rounded-2xl" style={chip(type === t.id)}>
+              <t.Icon size={22} color={type === t.id ? 'var(--on-accent)' : 'var(--accent-ink)'} />
+              <span className="max-w-full truncate px-0.5 text-[12px] font-semibold leading-none">{t.id === 'street' ? 'Street' : t.label}</span>
+            </button>
+          ))}
         </div>
 
         {gym && (
           <div>
-            <h4 className={label} style={{ color: 'var(--text-secondary)' }}>Routine</h4>
+            <h4 className={label} style={grey}>Routine</h4>
             <RoutineChips free value={rt} onPick={setRt} z={65} />
           </div>
         )}
-        {details && (<label className="block">
-            <span className={`block ${label}`} style={{ color: 'var(--text-secondary)' }}>Titre</span>
-            <input value={title} onChange={e => setTitle(e.target.value)} placeholder={meta.title} aria-label="Titre"
-              className="w-full rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-          </label>)}
 
         <div>
-          <h4 className={label} style={{ color: 'var(--text-secondary)' }}>Quand</h4>
-          <div className="flex gap-2">
+          <h4 className={label} style={grey}>Quand</h4>
+          <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-2">
             {[[today, "Aujourd'hui"], [yesterday, 'Hier']].map(([d, l]) => (
-              <button key={d} type="button" onClick={() => setDate(d)} className="rounded-xl px-3.5 py-2.5 text-sm font-semibold" style={chip(date === d)}>{l}</button>
+              <button key={d} type="button" onClick={() => setDate(d)} aria-pressed={date === d} className="h-12 rounded-xl px-3.5 text-[15px] font-semibold" style={chip(date === d)}>{l}</button>
             ))}
-            <input type="date" value={date} max={today} onChange={e => e.target.value && setDate(e.target.value)} aria-label="Date"
-              className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+            <input type="date" value={date} max={today} onChange={e => e.target.value && setDate(e.target.value)} aria-label="Date" className={field} style={soft} />
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <label className="block">
-              <span className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>Début · <span className="first-letter:uppercase">{format(parseISO(date), 'EEE d MMM', { locale: fr })}</span></span>
-              <input type="time" value={time} onChange={e => setTime(e.target.value)} aria-label="Heure de début"
-                className="w-full rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>Fin</span>
-              <input type="time" value={endTime} onChange={e => setEnd(e.target.value)} aria-label="Heure de fin"
-                className="w-full rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-            </label>
-          </div>
-          {future && <p className="mt-2 text-xs" style={{ color: 'var(--danger-ink)' }}>Cette heure est dans le futur : pour une séance à venir, planifie-la dans l'agenda.</p>}
-        </div>
-
-        {/* Musculation : les séries d'abord ; le reste est rangé */}
-        {gym && (
-          <div>
-            <Big disabled={future} onClick={log}>Noter les séries</Big>
-            {!more && <TextButton onClick={save}>Ajouter sans les séries</TextButton>}
-            <button type="button" aria-expanded={more} onClick={() => setMore(m => !m)} className="min-h-[44px] w-full text-[14px] font-medium" style={{ color: 'var(--text-secondary)' }}>{more ? 'Moins de détails' : 'Titre, calories, note, photos'}</button>
-          </div>
-        )}
-        {details && (<>
-        <div>
-          <h4 className={label} style={{ color: 'var(--text-secondary)' }}>Durée</h4>
-          <div className="grid grid-cols-6 gap-1.5">
-            {DURATIONS.map(m => (
-              <button key={m} type="button" onClick={() => setMinutes(m)} className="rounded-xl py-2.5 text-xs font-semibold" style={chip(minutes === m)}>
-                {m < 60 ? `${m}m` : m % 60 ? `${Math.floor(m / 60)}h${m % 60}` : `${m / 60}h`}
-              </button>
+          <div className="mt-2 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
+            {([['Début', time, setTime, 'Heure de début'], ['Fin', endTime, setEnd, 'Heure de fin']] as [string, string, (v: string) => void, string][]).map(([l, v, on, name]) => (
+              <label key={l} className="flex h-12 min-w-0 items-center overflow-hidden rounded-xl pl-3" style={soft}>
+                <span className="flex-shrink-0 text-[15px]" style={grey}>{l}</span>
+                <input type="time" value={v} onChange={e => on(e.target.value)} aria-label={name} className="h-full min-w-0 flex-1 appearance-none bg-transparent px-3 text-right text-[16px] font-semibold tabular-nums outline-none" />
+              </label>
             ))}
           </div>
-          <ExactDuration minutes={minutes} accent={accent} onChange={setMinutes} />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          {WITH_DISTANCE.includes(type) && (
-            <label className="block">
-              <span className={`block ${label}`} style={{ color: 'var(--text-secondary)' }}>Distance (km)</span>
-              <input inputMode="decimal" value={km} onChange={e => setKm(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="Facultatif"
-                className="w-full rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-            </label>
+          {!gym && (
+            <div className="mt-2 grid grid-cols-[repeat(6,minmax(0,1fr))] gap-1.5" role="group" aria-label="Durée">
+              {DURATIONS.map(m => (
+                <button key={m} type="button" onClick={() => setMinutes(m)} aria-pressed={minutes === m} className="h-11 rounded-xl text-[13px] font-semibold" style={chip(minutes === m)}>
+                  {m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h`}
+                </button>
+              ))}
+            </div>
           )}
-          <label className="block">
-            <span className={`block ${label}`} style={{ color: 'var(--text-secondary)' }}>Calories</span>
-            <input inputMode="numeric" value={kcal} onChange={e => setKcal(e.target.value.replace(/\D/g, ''))} placeholder="Facultatif"
-              className="w-full rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-          </label>
+          {future && <p className="mt-2 px-1 text-[13px]" role="status" style={{ color: 'var(--danger-ink)' }}>Cette heure est dans le futur : pour une séance à venir, planifie-la dans l'agenda.</p>}
         </div>
 
-        <label className="block">
-          <span className={`block ${label}`} style={{ color: 'var(--text-secondary)' }}>Note</span>
-          <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Ce que tu as fait, comment tu t'es senti…"
-            className="w-full resize-none rounded-xl px-3 py-2.5 text-sm outline-none" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
-        </label>
+        {WITH_DISTANCE.includes(type) && (
+          <label className="flex h-12 items-center rounded-xl pl-3" style={soft}>
+            <span className="flex-shrink-0 text-[15px]" style={grey}>Distance</span>
+            <input inputMode="decimal" value={km} onChange={e => setKm(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="Facultatif" aria-label="Distance en km"
+              className="h-full min-w-0 flex-1 bg-transparent px-2 text-right text-[16px] font-semibold outline-none" />
+            <span className="pr-3 text-[15px]" style={grey}>km</span>
+          </label>
+        )}
 
-        {/* Photos : depuis la photothèque ou l'appareil photo */}
         <div>
-          <span className={`block ${label}`} style={{ color: 'var(--text-secondary)' }}>Photos</span>
+          <button type="button" aria-expanded={more} onClick={() => { vibrateLight(); setMore(m => !m); }} className="flex min-h-[44px] w-full items-center justify-center gap-1.5 text-[15px] font-semibold" style={{ color: 'var(--accent-ink)' }}>
+            {more ? 'Moins de détails' : 'Plus de détails'}<ChevronDown size={17} className="transition-transform" style={{ transform: more ? 'rotate(180deg)' : 'none' }} aria-hidden />
+          </button>
+          {more && (
+            <div className="space-y-4 pt-2">
+              <label className="block"><span className={label} style={grey}>Titre</span>
+                <input value={title} onChange={e => setTitle(e.target.value)} placeholder={meta.title} aria-label="Titre" className={field} style={soft} /></label>
+              <label className="block"><span className={label} style={grey}>Calories</span>
+                <input inputMode="numeric" value={kcal} onChange={e => setKcal(e.target.value.replace(/\D/g, ''))} placeholder="Facultatif" className={field} style={soft} /></label>
+              <label className="block"><span className={label} style={grey}>Note</span>
+                <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Comment tu t'es senti…" className="block w-full resize-none rounded-xl px-3 py-3 text-[16px] outline-none" style={soft} /></label>
+              <div>
+                <span className={label} style={grey}>Photos</span>
           <div className="flex flex-wrap gap-2">
             {photos.map(ref => (
               <div key={ref} className="relative h-20 w-20">
@@ -282,20 +253,21 @@ export function ActivitySheet() {
               </label>
             ))}
           </div>
+              </div>
+            </div>
+          )}
         </div>
-        </>)}
 
-        {(!gym || more) && <button type="button" onClick={save} disabled={future}
-          className="w-full rounded-2xl py-3.5 text-[15px] font-bold disabled:opacity-40" style={{ backgroundColor: accent, color: 'var(--on-accent)' }}>
-          {form?.w ? 'Enregistrer' : gym ? 'Ajouter sans les séries' : "Ajouter l'activité"}
-        </button>}
         {form?.w && (
-          <button type="button" onClick={remove} className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"
-            style={{ backgroundColor: 'var(--bg-secondary)', color: '#F27979' }}>
-            <Trash2 size={16} /> {confirmDelete ? 'Toucher encore pour supprimer' : "Supprimer l'activité"}
+          <button type="button" onClick={remove} className="flex min-h-[48px] w-full items-center justify-center gap-2 text-[16px] font-semibold" style={{ color: 'var(--danger-ink)' }}>
+            <Trash2 size={17} /> {confirmDelete ? 'Toucher encore pour supprimer' : "Supprimer l'activité"}
           </button>
         )}
       </div>
+      <div className="flex-shrink-0 px-5 pb-safe"><div className="pb-3 pt-2">
+        {gym ? <><Big disabled={future} onClick={log}>Noter les séries</Big>{!future && <TextButton onClick={save}>Ajouter sans les séries</TextButton>}</>
+          : <Big disabled={future} onClick={save}>{form?.w ? 'Enregistrer' : "Ajouter l'activité"}</Big>}
+      </div></div>
     </BottomSheet>
   );
 }

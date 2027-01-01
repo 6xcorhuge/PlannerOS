@@ -16,11 +16,12 @@ export function toWorkout(s: GymSession): HevyWorkout {
   const known = cache.get(s);
   if (known) return known;
   const seconds = Math.max(0, (Date.parse(s.end) - Date.parse(s.start)) / 1000);
+  const groups = new Map([...new Set(s.exos.flatMap(e => e.ss ?? []))].map((id, i) => [id as string | undefined, i]));
   const w: HevyWorkout = {
     id: `pos-${s.id}`, title: sessionTitle(s), description: s.note ?? null, start_time: s.start, end_time: s.end, updated_at: s.end,
     gym: { type: s.type, routine: isLinked(s) ? s.rt!.id : null },
     exercises: s.exos.filter(e => e.sets.length).map((e, index) => ({
-      index, title: e.name, notes: null, exercise_template_id: e.ex,
+      index, title: e.name, notes: null, exercise_template_id: e.ex, superset_id: groups.get(e.ss) ?? null,
       sets: e.sets.map((x, i) => ({ index: i, type: 'normal', weight_kg: x.kg ?? null, reps: x.reps ?? null, distance_meters: null, duration_seconds: x.s ?? null, rpe: x.rpe ?? null })),
     })),
     ...(s.media?.length ? { media: s.media } : {}),

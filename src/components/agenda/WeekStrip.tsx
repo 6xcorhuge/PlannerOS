@@ -2,7 +2,6 @@
 // Mêmes 7 colonnes que la vue mois (MonthCalendar) : les jours restent alignés d'une vue à l'autre.
 import { dotColors } from '@/lib/anchors';
 import { animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from 'framer-motion';
-import { Puzzle } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
@@ -20,8 +19,6 @@ export interface SportStripProps {
   weekOffset: number;
   onWeekOffsetChange: (offset: number) => void;
   states: Record<string, DayState>;
-  /** Jours où une séance est prévue : petite pièce de puzzle dessous, pleine quand la séance est faite */
-  planned: Record<string, 'todo' | 'done'>;
   /** Jours où la séance faite n'était pas prévue (ni rattrapage) : rond pâle */
   extra: Record<string, boolean>;
   onPress: () => void;
@@ -177,9 +174,6 @@ const Week = memo(function Week({ index, start, shown, selectedDate, today, task
             </span>
             <span className="flex h-1.5 items-center gap-0.5">
               {dots[i].map(c => <span key={c} className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: c }} />)}
-              {sport?.planned[dateStr] && <Puzzle size={11} strokeWidth={2.4} color="#FF9F0A"
-                fill={sport.planned[dateStr] === 'done' ? '#FF9F0A' : 'none'}
-                aria-label={sport.planned[dateStr] === 'done' ? 'Pièce gagnée' : 'Séance prévue'} />}
             </span>
           </motion.button>
         );

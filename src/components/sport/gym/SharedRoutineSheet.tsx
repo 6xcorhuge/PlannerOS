@@ -12,6 +12,8 @@ import { useGym } from '@/sport/gym/store';
 import { useSportUI } from '@/sport/gym/ui';
 import type { CustomExo } from '@/sport/gym/types';
 import { itemLine, routineTotal } from './routineText';
+import { SupersetTag } from './Superset';
+import { supersetPlaces } from '@/sport/gym/superset';
 import { Big, ExoImage, TextButton } from './ui';
 import { P, S } from './kit';
 
@@ -34,6 +36,7 @@ export function SharedRoutineSheet() {
 function Preview({ r, link, pasted, onClose }: { r: SharedRoutine; link: string; pasted: boolean; onClose: () => void }) {
   const items = useGym(s => s.items);
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
+  const places = supersetPlaces(r.items);
   const inSafari = !pasted && needsHomeScreenInstall();
   // Exercices sur mesure de l'ami : pas encore chez toi, on montre ceux du lien
   const seen = { ...Object.fromEntries(r.custom.map((c: CustomExo) => [`ex:${c.id}`, { updatedAt: 0, data: c }])), ...items };
@@ -50,15 +53,16 @@ function Preview({ r, link, pasted, onClose }: { r: SharedRoutine; link: string;
       <p className="text-[13px] font-semibold" style={S}>Routine partagée avec toi</p>
       <h2 className="mt-1 break-words text-[24px] font-bold leading-tight" style={P}>{r.name}</h2>
       <p className="mb-2 text-[14px]" style={S}>{routineTotal(r.items)}</p>
-      {r.items.map(x => {
+      {r.items.map((x, i) => {
         const exo = exoById(seen, x.ex);
         return (
-          <div key={x.ex} className="flex min-h-[60px] items-center gap-3">
+          <div key={i} className="flex min-h-[60px] items-center gap-3">
             <ExoImage exo={exo} name="?" />
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 text-[15px] font-semibold leading-tight" style={P}>{exo?.name ?? 'Exercice inconnu'}</p>
-              <p className="text-[13px]" style={S}>{itemLine(x)}</p>
+              <p className="text-[13px]" style={S}>{itemLine(x, places[i])}</p>
             </div>
+            {places[i] && <SupersetTag n={places[i].n} />}
           </div>
         );
       })}

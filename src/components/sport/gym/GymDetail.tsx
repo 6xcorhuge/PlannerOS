@@ -13,6 +13,7 @@ import { DEFAULT_REST, DEFAULT_SETS } from '@/sport/gym/types';
 import { ActionBar } from './ActionBar';
 import { SetLine } from './ExoSheet';
 import { RoutineSheet, type RoutineDraft } from './RoutineSheet';
+import { SupersetBar } from './Superset';
 import { ExoImage, H3, Round, Tile } from './ui';
 import { P, S, SOFT, useExoOf } from './kit';
 
@@ -22,7 +23,7 @@ export function GymHeader({ w, z, onClose }: { w: HevyWorkout; z: number; onClos
   const id = sessionIdOf(w.id)!;
   const toRoutine = () => {
     const s = sessionById(id);
-    if (s) setDraft({ items: s.exos.map(e => ({ ex: e.ex, sets: Math.min(10, e.sets.length || DEFAULT_SETS), rest: e.rest ?? DEFAULT_REST })) });
+    if (s) setDraft({ items: s.exos.map(e => ({ ex: e.ex, sets: Math.min(10, e.sets.length || DEFAULT_SETS), rest: e.rest ?? DEFAULT_REST, ...(e.ss ? { ss: e.ss } : {}) })) });
   };
   return (
     <div className="flex items-start gap-2 px-4 pb-3">
@@ -83,7 +84,8 @@ export function GymDetail({ w, media, watch, onExercise }: { w: HevyWorkout; /**
           {w.exercises.map((e, ei) => {
             const exo = exoOf(e.exercise_template_id, e.title);
             return (
-              <div key={`${e.exercise_template_id}-${ei}`} className="overflow-hidden rounded-3xl" style={SOFT}>
+              <div key={`${e.exercise_template_id}-${ei}`} className="relative overflow-hidden rounded-3xl" style={SOFT}>
+                {e.superset_id != null && <SupersetBar n={e.superset_id} />}
                 <button type="button" onClick={() => onExercise?.(e.exercise_template_id)} className="flex min-h-[64px] w-full items-center gap-3 px-3 text-left">
                   <ExoImage exo={exo} name={e.title} /><span className="line-clamp-2 min-w-0 flex-1 text-[16px] font-semibold leading-tight" style={P}>{e.title}</span><ChevronRight size={18} style={S} className="flex-shrink-0" />
                 </button>

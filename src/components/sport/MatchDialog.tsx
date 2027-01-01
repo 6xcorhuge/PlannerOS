@@ -5,7 +5,7 @@ import { fr } from 'date-fns/locale';
 import { useAppStore } from '@/store/useAppStore';
 import { workoutDate } from '@/sport/hevy';
 import type { MatchQuestion } from '@/sport/plan';
-import { Puzzle } from 'lucide-react';
+import { Flame } from 'lucide-react';
 import { mondayOf } from '@/sport/plan';
 import { toLocalDateStr } from '@/lib/dateUtils';
 import { BottomSheet } from './BottomSheet';
@@ -23,12 +23,12 @@ export function MatchDialog({ question, onAnswer }: { question: MatchQuestion | 
           {question.bonus ? (
             <>
               <p className="flex items-center gap-2 text-[19px] font-bold" style={{ color: 'var(--text-primary)' }}>
-                <Puzzle size={22} color="#FF9F0A" fill="#FF9F0A" /> Pièce joker ?
+                <Flame size={22} color="#FF9F0A" fill="#FF9F0A" /> Séance joker ?
               </p>
               <p className="mt-2 text-[16px] leading-snug" style={{ color: 'var(--text-primary)' }}>
-                Tu as <b>{question.pieces?.count}/{question.pieces?.total} pièces</b> {question.week && question.week === mondayStr() ? 'cette semaine' : 'la semaine dernière'},
+                Tu as <b>{question.pieces?.count}/{question.pieces?.total} séances</b> {question.week && question.week === mondayStr() ? 'cette semaine' : 'la semaine dernière'},
                 mais tu as fait <b>« {question.workout.title} »</b> le {day(workoutDate(question.workout))} en plus.
-                L'utiliser comme pièce joker pour la séance du {day(question.target)} ?
+                L'utiliser comme joker pour la séance du {day(question.target)} ?
               </p>
             </>
           ) : (
@@ -41,7 +41,7 @@ export function MatchDialog({ question, onAnswer }: { question: MatchQuestion | 
             <button type="button" onClick={() => onAnswer(false)} className="rounded-2xl py-3.5 text-[15px] font-semibold"
               style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>Non</button>
             <button type="button" onClick={() => onAnswer(true)} className="rounded-2xl py-3.5 text-[15px] font-semibold"
-              style={{ backgroundColor: question.bonus ? '#FF9F0A' : accent, color: onColor(question.bonus ? 'var(--warning-ink)' : accent) }}>{question.bonus ? 'Oui, pièce joker' : 'Oui'}</button>
+              style={{ backgroundColor: question.bonus ? '#FF9F0A' : accent, color: onColor(question.bonus ? 'var(--warning-ink)' : accent) }}>{question.bonus ? 'Oui, joker' : 'Oui'}</button>
           </div>
         </div>
       )}

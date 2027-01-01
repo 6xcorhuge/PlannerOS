@@ -37,12 +37,13 @@ export interface Exo {
 export interface CustomExo { id: string; name: string; zone: Zone | null; others: Zone[]; mode: 'reps' | 'time' }
 
 /** Exercice prévu dans une routine : séries et récupération (s) */
-export interface RoutineItem { ex: string; sets: number; rest: number }
+/** ss : exercices d'un même superset (voir superset.ts). Le même exercice peut revenir plusieurs fois */
+export interface RoutineItem { ex: string; sets: number; rest: number; ss?: string }
 export interface Routine { id: string; name: string; order: number; items: RoutineItem[] }
 
 /** Une série faite. Kilos négatifs : assistance ; absents : poids du corps */
 export interface SetLog { kg?: number; reps?: number; s?: number; rpe?: number }
-export interface SessionExo { ex: string; /** nom au moment de la séance */ name: string; rest?: number; mode: Mode; sets: SetLog[] }
+export interface SessionExo { ex: string; /** nom au moment de la séance */ name: string; rest?: number; mode: Mode; sets: SetLog[]; ss?: string }
 export interface GymSession {
   id: string;
   type: 'gym' | 'street';

@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { packCode, readCode, sendLink } from '@/lib/share';
 import { saveRoutine, useGym } from './store';
+import { tidy } from './superset';
 import { MAX_REST, MAX_SETS, ZONES, type CustomExo, type Routine, type RoutineItem } from './types';
 
 const LINK_RE = /#routine=([zj][A-Za-z0-9_-]+)/;
@@ -15,8 +16,9 @@ export interface SharedRoutine { name: string; items: RoutineItem[]; custom: Cus
 export async function shareRoutine(r: Pick<Routine, 'name' | 'items'>): Promise<'shared' | 'copied' | 'cancelled' | 'error' | 'toolong'> {
   const { items } = useGym.getState();
   const custom = r.items.flatMap(i => { const c = items[`ex:${i.ex}`]?.data as CustomExo | undefined; return c ? [c] : []; });
+  const groups = [...new Set(r.items.flatMap(i => i.ss ?? []))];
   const code = await packCode({
-    n: r.name, i: r.items.map(i => [i.ex, i.sets, i.rest]),
+    n: r.name, i: r.items.map(i => [i.ex, i.sets, i.rest, ...(i.ss ? [groups.indexOf(i.ss)] : [])]),
     x: custom.length ? custom.map(c => [c.id, c.name, c.zone ? ZONES.indexOf(c.zone) : -1, c.others.map(z => ZONES.indexOf(z)), c.mode === 'time' ? 1 : 0]) : undefined,
   });
   if (!code) return 'toolong';
@@ -34,14 +36,12 @@ export async function parseRoutine(text: string): Promise<SharedRoutine | null> 
       const others = Array.isArray(x[3]) ? [...new Set(x[3].flatMap((z: unknown) => ZONES[z as number] ?? []))] : [];
       return [{ id: x[0], name: x[1].trim().slice(0, MAX_TITLE), zone: ZONES[x[2] as number] ?? null, others, mode: x[4] === 1 ? 'time' : 'reps' }];
     });
-    const seen = new Set<string>();
     const items = (Array.isArray(o?.i) ? o.i : []).slice(0, MAX_ITEMS).flatMap((x: unknown): RoutineItem[] => {
-      if (!Array.isArray(x) || typeof x[0] !== 'string' || !ID_RE.test(x[0]) || seen.has(x[0])) return [];
-      seen.add(x[0]);
-      return [{ ex: x[0], sets: num(x[1], 1, MAX_SETS, 3), rest: num(x[2], 0, MAX_REST, 120) }];
+      if (!Array.isArray(x) || typeof x[0] !== 'string' || !ID_RE.test(x[0])) return [];
+      return [{ ex: x[0], sets: num(x[1], 1, MAX_SETS, 3), rest: num(x[2], 0, MAX_REST, 120), ...(Number.isInteger(x[3]) && (x[3] as number) >= 0 && (x[3] as number) < MAX_ITEMS ? { ss: `s${x[3]}` } : {}) }];
     });
     const name = typeof o?.n === 'string' ? o.n.trim().slice(0, MAX_TITLE) : '';
-    return items.length ? { name: name || 'Routine partagée', items, custom } : null;
+    return items.length ? { name: name || 'Routine partagée', items: tidy(items), custom } : null;
   } catch {
     return null;
   }

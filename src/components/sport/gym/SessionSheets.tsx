@@ -74,7 +74,7 @@ export function FinishSheet({ l, open, onSave, onQuit, onClose }: { l: Live; ope
         <div className="mb-2 mt-5"><H3>Exercices effectués</H3></div>
         <div className="rounded-2xl px-3" style={SOFT}>
           {l.exos.filter(e => e.sets.some(s => s.done)).map((e, i) => (
-            <div key={e.ex} className="flex min-h-[52px] items-center gap-3 py-1.5" style={{ borderTop: i ? '1px solid var(--border-subtle)' : undefined }}>
+            <div key={e.k} className="flex min-h-[52px] items-center gap-3 py-1.5" style={{ borderTop: i ? '1px solid var(--border-subtle)' : undefined }}>
               <ExoImage exo={exoOf(e.ex, e.name)} name={e.name} size={37} />
               <span className="min-w-0 flex-1 truncate text-[15px] font-semibold" style={P}>{e.name}</span>
               <span className="text-[14px]" style={S}>{plural(e.sets.filter(s => s.done).length, 'série')}</span>

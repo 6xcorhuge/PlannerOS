@@ -1,8 +1,9 @@
 // Feuille qui monte du bas, même allure que la feuille de l'Agenda (coins arrondis, poignée).
 // Se ferme en glissant la poignée vers le bas, ou en touchant le fond.
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
+import { useNotice } from '@/lib/notice';
 
 /** Deux hauteurs de feuille pour toute l'app : grande (contenu riche) et compacte (question, petit choix).
  *  Toujours la même hauteur à l'ouverture ; jamais sous la barre d'état. */
@@ -20,6 +21,7 @@ export function BottomSheet({ open, onClose, children, header, size = 'large', z
   header?: ReactNode;
 }) {
   const controls = useDragControls();
+  useEffect(() => { if (!open) return; useNotice.setState(s => ({ sheets: s.sheets + 1 })); return () => useNotice.setState(s => ({ sheets: s.sheets - 1 })); }, [open]);
   const height = size === 'compact' ? SHEET_COMPACT : SHEET_LARGE;
   // Rendu à la racine de la page : rien (défilement, barre d'onglets) ne peut la couper
   return createPortal(
@@ -56,7 +58,7 @@ export function BottomSheet({ open, onClose, children, header, size = 'large', z
               </div>
               {header}
             </div>
-            <div className={scroll ? 'flex-1 overflow-y-auto scroll-touch pb-safe' : 'flex min-h-0 flex-1 flex-col overflow-hidden'}>{children}</div>
+            <div className={scroll ? 'flex-1 overflow-y-auto overflow-x-hidden scroll-touch pb-safe' : 'flex min-h-0 flex-1 flex-col overflow-hidden'}>{children}</div>
           </motion.div>
         </>
       )}

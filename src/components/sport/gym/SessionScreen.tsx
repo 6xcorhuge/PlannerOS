@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowDown, ArrowUp, Check, ChevronDown, Ellipsis, Play, Plus, Repeat2, Square, Timer, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, Ellipsis, Link2, Play, Plus, Repeat2, Square, Timer, Trash2, X } from 'lucide-react';
 import { useHaptics } from '@/hooks/useHaptics';
 import { useNow } from '@/hooks/useNow';
 import { toLocalDateStr } from '@/lib/dateUtils';
@@ -13,12 +13,14 @@ import { useSportStore } from '@/sport/useSportStore';
 import { clock, num, previousSets, restText, shortText, suggestion } from '@/sport/gym/calc';
 import { finishSession, giveUp, refOf } from '@/sport/gym/actions';
 import {
-  addExos, addSet, check, checkAll, doneSets, isForgotten, liveStats, liveTitle, moveExo, removeExo, removeSet, replaceExo, setRest, setValues, shiftRest, startTimer, stopRest, stopTimer,
+  addExos, addSet, check, checkAll, doneSets, isForgotten, linkExos, liveStats, liveTitle, moveExo, nextInSuperset, removeExo, removeSet, replaceExo, setRest, setValues, shiftRest, startTimer, stopRest, stopTimer,
   uncheck, useLive, type Live, type LiveExo, type LiveSet, type Slot,
 } from '@/sport/gym/live';
 import { order, press, readField, shownText, valueText, writeField, type Field, type Key } from '@/sport/gym/pad';
 import type { SetLog } from '@/sport/gym/types';
+import { supersetPlaces, type SupersetPlace } from '@/sport/gym/superset';
 import { ActionBar } from './ActionBar';
+import { SupersetBar, SupersetSheet, SupersetTag } from './Superset';
 import { ExoPicker } from './ExoPicker';
 import { FinishSheet, QuitSheet, RestSheet, RpeSheet } from './SessionSheets';
 import { Keypad } from './Keypad';
@@ -63,16 +65,31 @@ function Page({ slot, l }: { slot: Slot; l: Live }) {
   const [swiped, setSwiped] = useState<string | null>(null);
   const [start] = useState(l);
   const scroller = useRef<HTMLDivElement>(null);
+  /** Superset : série à faire maintenant, et feuille pour choisir avec quoi enchaîner */
+  const [upNext, setUpNext] = useState<string | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
+  const places = supersetPlaces(l.exos);
+  /** Série cochée dans un superset : la page va toute seule à l'exercice suivant du tour */
+  const follow = (k: string) => {
+    const to = direct ? nextInSuperset(useLive.getState()[slot]!, k) : null;
+    setUpNext(to?.set ?? null);
+    if (to) window.setTimeout(() => scroller.current?.querySelector(`[data-set="${to.set}"]`)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 180);
+  };
 
   // Valeurs de la dernière séance de chaque exercice, avant celle-ci
   const exKey = l.exos.map(e => e.ex).join();
-  const prevs = useMemo(() => new Map(exKey.split(',').map(ex => [ex, previousSets(workouts, ex, l.start, `pos-${l.id}`)])), [workouts, exKey, l.start, l.id]);
-  const shownOf = (e: LiveExo, i: number): SetLog => suggestion(e.sets, i, prevs.get(e.ex) ?? [], e.mode);
+  const known = useMemo(() => new Map(exKey.split(',').map(ex => [ex, previousSets(workouts, ex, l.start, `pos-${l.id}`)])), [workouts, exKey, l.start, l.id]);
+  // Exercice présent deux fois : la seconde reprend les séries de la fois d'avant là où la première s'arrête
+  const prevOf = (e: LiveExo) => {
+    const all = known.get(e.ex) ?? [], from = l.exos.slice(0, l.exos.indexOf(e)).reduce((n, x) => n + (x.ex === e.ex ? x.sets.length : 0), 0);
+    return from < all.length ? all.slice(from) : all;
+  };
+  const shownOf = (e: LiveExo, i: number): SetLog => suggestion(e.sets, i, prevOf(l.exos.find(x => x.k === e.k) ?? e), e.mode);
   const stats = liveStats(l);
 
   const openCell = (ex: string, set: string, field: Field) => { vibrateLight(); setRpe(null); setCell({ ex, set, field, text: null }); };
-  const current = cell && l.exos.find(e => e.ex === cell.ex)?.sets.find(s => s.id === cell.set);
-  const exoOfCell = cell && l.exos.find(e => e.ex === cell.ex);
+  const current = cell && l.exos.find(e => e.k === cell.ex)?.sets.find(s => s.id === cell.set);
+  const exoOfCell = cell && l.exos.find(e => e.k === cell.ex);
   const shownValue = cell && exoOfCell && current ? current[cell.field] ?? shownOf(exoOfCell, exoOfCell.sets.indexOf(current))[cell.field] : undefined;
   const key = (k: Key) => {
     if (!cell) return;
@@ -86,7 +103,7 @@ function Page({ slot, l }: { slot: Slot; l: Live }) {
   };
   const next = () => {
     if (!cell) return;
-    const flat = l.exos.flatMap(e => e.sets.flatMap(s => order(e.mode).map(field => ({ ex: e.ex, set: s.id, field }))));
+    const flat = l.exos.flatMap(e => e.sets.flatMap(s => order(e.mode).map(field => ({ ex: e.k, set: s.id, field }))));
     const i = flat.findIndex(c => c.ex === cell.ex && c.set === cell.set && c.field === cell.field);
     setCell(flat[i + 1] && flat[i + 1].ex === cell.ex ? { ...flat[i + 1], text: null } : null);
   };
@@ -101,27 +118,27 @@ function Page({ slot, l }: { slot: Slot; l: Live }) {
     setSwiped(null);
     if (direct && e.mode !== 'reps' && !s.done) {
       vibrateMedium();
-      if (l.timer?.set === s.id) patch(stopTimer(shownOf(e, i))); else { setCell(null); patch(startTimer(e.ex, s.id)); }
+      if (l.timer?.set === s.id) { patch(stopTimer(shownOf(e, i))); follow(e.k); } else { setCell(null); patch(startTimer(e.k, s.id)); }
       return;
     }
-    if (s.done) { vibrateLight(); patch(uncheck(e.ex, s.id)); return; }
+    if (s.done) { vibrateLight(); patch(uncheck(e.k, s.id)); return; }
     const before = doneSets(l).length;
-    patch(check(e.ex, s.id, shownOf(e, i)));
+    patch(check(e.k, s.id, shownOf(e, i)));
     // Rien à cocher : on ouvre la case qui manque
-    if (doneSets(useLive.getState()[slot]!).length === before) openCell(e.ex, s.id, e.mode === 'reps' ? 'reps' : 's');
-    else { vibrateMedium(); if (cell?.set === s.id) setCell(null); }
+    if (doneSets(useLive.getState()[slot]!).length === before) openCell(e.k, s.id, e.mode === 'reps' ? 'reps' : 's');
+    else { vibrateMedium(); if (cell?.set === s.id) setCell(null); follow(e.k); }
   };
   const dropSet = (e: LiveExo, s: LiveSet) => {
     const i = e.sets.indexOf(s);
-    patch(removeSet(e.ex, s.id));
-    notify('Série supprimée', { Icon: Trash2, undo: () => patch(x => ({ ...x, exos: x.exos.map(y => (y.ex === e.ex ? { ...y, sets: [...y.sets.slice(0, i), s, ...y.sets.slice(i)] } : y)) })) });
+    patch(removeSet(e.k, s.id));
+    notify('Série supprimée', { Icon: Trash2, undo: () => patch(x => ({ ...x, exos: x.exos.map(y => (y.k === e.k ? { ...y, sets: [...y.sets.slice(0, i), s, ...y.sets.slice(i)] } : y)) })) });
   };
   const dropExo = (ex: string) => {
-    const i = l.exos.findIndex(e => e.ex === ex), gone = l.exos[i];
+    const i = l.exos.findIndex(e => e.k === ex), gone = l.exos[i];
     patch(removeExo(ex));
-    notify('Exercice retiré', { Icon: Trash2, undo: () => patch(x => (x.exos.some(e => e.ex === ex) ? x : { ...x, exos: [...x.exos.slice(0, i), gone, ...x.exos.slice(i)] })) });
+    notify('Exercice retiré', { Icon: Trash2, undo: () => patch(x => (x.exos.some(e => e.k === ex) ? x : { ...x, exos: [...x.exos.slice(0, i), gone, ...x.exos.slice(i)] })) });
   };
-  const at = menu ? l.exos.findIndex(e => e.ex === menu) : -1;
+  const at = menu ? l.exos.findIndex(e => e.k === menu) : -1;
   const changed = JSON.stringify(l) !== JSON.stringify(start);
   // « Tout cocher » n'a de sens que s'il y a des valeurs à reprendre
   const fillable = !direct && l.exos.some(e => e.sets.some((s, i) => { const v = shownOf(e, i); return !s.done && !!(e.mode === 'reps' ? v.reps : v.s); }));
@@ -150,10 +167,10 @@ function Page({ slot, l }: { slot: Slot; l: Live }) {
           </button>
         )}
         <div className="space-y-2.5">
-          {l.exos.map(e => (
-            <Card key={e.ex} e={e} direct={direct} prev={prevs.get(e.ex) ?? []} timer={l.timer ?? null} cell={cell?.ex === e.ex ? cell : null} rpeSet={rpe?.set ?? null} swiped={swiped} setSwiped={setSwiped}
-              onCell={(s, f) => openCell(e.ex, s, f)} onRpe={s => { vibrateLight(); setCell(null); setRpe({ ex: e.ex, set: s }); }} onTick={(s, i) => tick(e, s, i)} onDrop={s => dropSet(e, s)}
-              onAdd={() => { vibrateLight(); patch(addSet(e.ex)); }} onRest={() => setRestOf(e.ex)} onMenu={() => { setCell(null); setMenu(e.ex); }} />
+          {l.exos.map((e, i) => (
+            <Card place={places[i]} upNext={upNext} key={e.k} e={e} direct={direct} prev={prevOf(e)} timer={l.timer ?? null} cell={cell?.ex === e.k ? cell : null} rpeSet={rpe?.set ?? null} swiped={swiped} setSwiped={setSwiped}
+              onCell={(s, f) => openCell(e.k, s, f)} onRpe={s => { vibrateLight(); setCell(null); setRpe({ ex: e.k, set: s }); }} onTick={(s, i) => tick(e, s, i)} onDrop={s => dropSet(e, s)}
+              onAdd={() => { vibrateLight(); patch(addSet(e.k)); }} onRest={() => setRestOf(e.k)} onMenu={() => { setCell(null); setMenu(e.k); }} />
           ))}
         </div>
         <div className={l.exos.length ? 'mt-3' : 'mt-6'}>
@@ -167,17 +184,20 @@ function Page({ slot, l }: { slot: Slot; l: Live }) {
       {cell && exoOfCell ? <Keypad field={cell.field} negative={(cell.text ?? writeField(cell.field, shownValue)).startsWith('-')} hint={dumbbellHint(exoOfCell.name)} onKey={key} onNext={next} onClose={() => { seenHint(exoOfCell.name); setCell(null); }} />
         : l.rest && <RestBar rest={l.rest} onShift={d => { vibrateLight(); patch(shiftRest(d)); }} onSkip={() => { vibrateLight(); patch(stopRest); }} />}
 
-      <RpeSheet open={!!rpe} value={l.exos.find(e => e.ex === rpe?.ex)?.sets.find(s => s.id === rpe?.set)?.rpe} onClose={() => setRpe(null)}
+      <RpeSheet open={!!rpe} value={l.exos.find(e => e.k === rpe?.ex)?.sets.find(s => s.id === rpe?.set)?.rpe} onClose={() => setRpe(null)}
         onChange={v => { patch(setValues(rpe!.ex, rpe!.set, { rpe: v })); setRpe(null); }} />
-      <RestSheet exo={l.exos.find(e => e.ex === restOf) ?? null} onClose={() => setRestOf(null)} onChange={v => patch(setRest(restOf!, v))} />
+      <RestSheet exo={l.exos.find(e => e.k === restOf) ?? null} onClose={() => setRestOf(null)} onChange={v => patch(setRest(restOf!, v))} />
       <ExoPicker open={!!picking} single={typeof picking === 'object'} already={l.exos.map(e => e.ex)} onClose={() => setPicking(null)}
         onPick={ids => patch(typeof picking === 'object' && picking ? replaceExo(picking.replace, refOf(ids[0])) : addExos(ids.map(refOf)))} />
       <ActionBar title={at < 0 ? null : l.exos[at].name} onClose={() => setMenu(null)} actions={[
         { label: 'Monter', Icon: ArrowUp, run: () => patch(moveExo(menu!, -1)), off: at <= 0 },
         { label: 'Descendre', Icon: ArrowDown, run: () => patch(moveExo(menu!, 1)), off: at >= l.exos.length - 1 },
+        ...(l.exos.length > 1 ? [{ label: 'Superset', Icon: Link2, run: () => setLinking(menu) }] : []),
         { label: 'Remplacer', Icon: Repeat2, run: () => setPicking({ replace: menu! }) },
         { label: 'Retirer', Icon: Trash2, run: () => dropExo(menu!), red: true },
       ]} />
+      <SupersetSheet list={l.exos.map(e => ({ id: e.k, ex: e.ex, name: e.name, ss: e.ss }))} at={linking ? l.exos.findIndex(e => e.k === linking) : -1} z={55} onClose={() => setLinking(null)}
+        onSave={others => { const k = linking!; patch(linkExos(k, others.map(o => l.exos[o].k))); setUpNext(null); }} />
       <FinishSheet l={l} open={ask === 'finish'} onClose={() => setAsk(null)} onSave={() => { if (finishSession(l)) setAsk(null); }} onQuit={() => { setAsk(null); giveUp(l); }} />
       <QuitSheet l={l} open={ask === 'quit'} onClose={() => setAsk(null)} onQuit={() => { setAsk(null); if (direct) giveUp(l); else useLive.getState().drop('draft'); }} />
     </div>
@@ -224,8 +244,8 @@ function When({ l, patch, future }: { l: Live; patch: (f: (l: Live) => Live) => 
   );
 }
 
-function Card({ e, direct, prev, timer, cell, rpeSet, swiped, setSwiped, onCell, onRpe, onTick, onDrop, onAdd, onRest, onMenu }: {
-  e: LiveExo; direct: boolean; prev: SetLog[]; timer: Live['timer'] | null; cell: Cell | null; rpeSet: string | null; swiped: string | null; setSwiped: (id: string | null) => void;
+function Card({ e, place, upNext, direct, prev, timer, cell, rpeSet, swiped, setSwiped, onCell, onRpe, onTick, onDrop, onAdd, onRest, onMenu }: {
+  e: LiveExo; /** Place dans son superset */ place: SupersetPlace | null; /** Série à faire maintenant (superset) */ upNext: string | null; direct: boolean; prev: SetLog[]; timer: Live['timer'] | null; cell: Cell | null; rpeSet: string | null; swiped: string | null; setSwiped: (id: string | null) => void;
   onCell: (set: string, f: Field) => void; onRpe: (set: string) => void; onTick: (s: LiveSet, i: number) => void; onDrop: (s: LiveSet) => void; onAdd: () => void; onRest: () => void; onMenu: () => void;
 }) {
   const exo = useExoOf()(e.ex, e.name);
@@ -233,12 +253,15 @@ function Card({ e, direct, prev, timer, cell, rpeSet, swiped, setSwiped, onCell,
   const grid = { display: 'grid', gridTemplateColumns: fields.length > 1 ? COLS.two : COLS.one, columnGap: 6, alignItems: 'center' } as const;
   const names: Record<Field, string> = { kg: 'kg', reps: 'Réps', s: 'Temps' };
   return (
-    <section className="overflow-hidden rounded-3xl pb-3" style={CARD} aria-label={e.name}>
+    <section className="relative overflow-hidden rounded-3xl pb-3" style={CARD} aria-label={e.name}>
+      {place && <SupersetBar n={place.n} />}
       <div className="flex items-center gap-3 px-3 pt-3.5">
         <ExoImage exo={exo} name={e.name} />
         <div className="min-w-0 flex-1">
           <h2 className="line-clamp-2 text-[16px] font-bold leading-tight" style={P}>{e.name}</h2>
-          {direct && <button type="button" onClick={onRest} className="tap44 flex items-center gap-1.5 text-[15px] font-semibold" style={{ color: 'var(--accent-ink)' }} aria-label={`Repos : ${e.rest ? restText(e.rest) : 'aucun'}`}><Timer size={14} /> {e.rest ? restText(e.rest) : 'Sans repos'}</button>}
+          {place && <SupersetTag n={place.n} />}
+          {/* Dans un superset, on ne se repose qu'à la fin du tour : le repos est écrit sous le dernier exercice */}
+          {direct && place && !place.last ? null : direct && <button type="button" onClick={onRest} className="tap44 flex items-center gap-1.5 text-[15px] font-semibold" style={{ color: 'var(--accent-ink)' }} aria-label={`Repos : ${e.rest ? restText(e.rest) : 'aucun'}`}><Timer size={14} /> {e.rest ? restText(e.rest) : 'Sans repos'}</button>}
         </div>
         <button type="button" aria-label={`Actions : ${e.name}`} onClick={onMenu} className="flex h-11 w-11 items-center justify-center"><Ellipsis size={20} style={S} /></button>
       </div>
@@ -267,7 +290,7 @@ function Card({ e, direct, prev, timer, cell, rpeSet, swiped, setSwiped, onCell,
                 <button type="button" onClick={() => onRpe(s.id)} aria-label={`Série ${i + 1}, effort ressenti : ${s.rpe ?? 'non noté'}`} className="tap44 h-[38px] rounded-xl text-[15px] font-bold tabular-nums"
                   style={{ ...(s.done && s.rpe ? { backgroundColor: 'transparent' } : SOFT), color: s.rpe ? 'var(--text-primary)' : 'var(--text-secondary)', boxShadow: rpeSet === s.id ? 'inset 0 0 0 2px var(--accent-color)' : undefined }}>{s.rpe ? num(s.rpe) : '–'}</button>
                 <button type="button" onClick={() => onTick(s, i)} aria-pressed={!!s.done} aria-label={running ? `Arrêter le chrono, série ${i + 1}` : direct && e.mode !== 'reps' && !s.done ? `Lancer le chrono, série ${i + 1}` : `Série ${i + 1} faite`}
-                  className="tap44 flex h-[38px] items-center justify-center rounded-xl" style={running ? { backgroundColor: 'var(--danger-bg)', color: '#FFFFFF' } : s.done ? { backgroundColor: GREEN, color: '#111111' } : { ...SOFT, ...S }}>
+                  className="tap44 flex h-[38px] items-center justify-center rounded-xl" style={running ? { backgroundColor: 'var(--danger-bg)', color: '#FFFFFF' } : upNext === s.id && !s.done ? { ...SOFT, ...P, boxShadow: 'inset 0 0 0 2px var(--accent-color)' } : s.done ? { backgroundColor: GREEN, color: '#111111' } : { ...SOFT, ...S }}>
                   {running ? <Square size={15} fill="currentColor" /> : direct && e.mode !== 'reps' && !s.done ? <Play size={17} style={P} /> : <Check size={20} strokeWidth={s.done ? 2.8 : 2.2} />}
                 </button>
               </div>

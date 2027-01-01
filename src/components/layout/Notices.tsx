@@ -26,7 +26,9 @@ export function Notices() {
   const queue = useQueueStore(s => s.open);
   // Sport : au-dessus de la bulle, de la séance réduite, ou du repos d'une séance ouverte
   const session = useLive(s => (tab !== 'sport' ? null : s.open ? 'open' : s.live ? 'bar' : null));
-  const bubble = tab === 'agenda' || tab === 'sport';
+  // Une feuille ouverte cache la barre : la capsule descend à sa place
+  const sheet = useNotice(s => s.sheets > 0);
+  const bubble = (tab === 'agenda' || tab === 'sport') && !sheet;
   const selecting = useSelection(s => s.on) && tab === 'agenda';
   const { vibrateLight } = useHaptics();
   useCelebration(focus || queue);
@@ -39,9 +41,9 @@ export function Notices() {
 
   // Place : au-dessus d'une barre, ou à côté du bouton +
   const full = focus || queue;
-  const beside = !full && !selecting && !tabBar && !bubble;
-  const lift = selecting ? 134 : full ? 62 : session === 'open' ? 74 : (tabBar ? 64 : 0) + (bubble ? 62 : 0) + (session === 'bar' ? 66 : 0);
-  const railLift = selecting ? 134 : session === 'open' ? 74 : full || bubble ? 62 + (session === 'bar' ? 66 : 0) : 0;
+  const beside = !full && !selecting && !tabBar && !bubble && !sheet;
+  const lift = selecting ? 134 : full ? 62 : sheet ? 0 : session === 'open' ? 74 : (tabBar ? 64 : 0) + (bubble ? 62 : 0) + (session === 'bar' ? 66 : 0);
+  const railLift = selecting ? 134 : sheet && !full ? 0 : session === 'open' ? 74 : full || bubble ? 62 + (session === 'bar' ? 66 : 0) : 0;
 
   return createPortal(
     <div className={`notice-slot pointer-events-none fixed inset-x-0 z-[130] flex justify-center ${full ? '' : 'rail:left-[88px]'}`}

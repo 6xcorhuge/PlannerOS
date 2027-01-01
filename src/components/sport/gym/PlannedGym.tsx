@@ -13,6 +13,8 @@ import { useSportUI } from '@/sport/gym/ui';
 import { planSession } from '../sportActions';
 import { RoutineChips } from './RoutineChips';
 import { itemLine, routineTotal } from './routineText';
+import { SupersetBar, SupersetTag } from './Superset';
+import { supersetPlaces } from '@/sport/gym/superset';
 import { Big, ExoImage, H3, Round, TextButton } from './ui';
 import { P, S, SOFT, spanOf, useExoOf } from './kit';
 
@@ -21,6 +23,7 @@ export function PlannedGym({ s, onClose, onExercise }: { s: Session; onClose: ()
   const exoOf = useExoOf();
   const date = s.plannedDate!, day = parseISO(date), today = toLocalDateStr();
   const routine = plannedRoutine(items, plan, date), type = s.type === 'street' ? 'street' : 'gym';
+  const places = supersetPlaces(routine?.items ?? []);
   const missed = s.state === 'missed', now = doDate(s) === today;
   const long = format(day, 'EEEE d MMMM', { locale: fr });
   const didIt = () => {
@@ -47,12 +50,14 @@ export function PlannedGym({ s, onClose, onExercise }: { s: Session; onClose: ()
         <Round label="Fermer" Icon={X} onClick={onClose} />
       </div>
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto scroll-touch px-4 pb-4">
-        {routine ? routine.items.map(x => {
+        {routine ? routine.items.map((x, i) => {
           const exo = exoOf(x.ex, 'Exercice inconnu');
           return (
-            <button key={x.ex} type="button" onClick={() => onExercise?.(x.ex)} className="flex min-h-[64px] w-full items-center gap-3 rounded-2xl px-3 text-left" style={SOFT}>
+            <button key={i} type="button" onClick={() => onExercise?.(x.ex)} className="relative flex overflow-hidden min-h-[64px] w-full items-center gap-3 rounded-2xl px-3 text-left" style={SOFT}>
+              {places[i] && <SupersetBar n={places[i].n} />}
               <ExoImage exo={exo} size={46} />
-              <span className="min-w-0 flex-1"><span className="line-clamp-2 text-[15px] font-semibold leading-tight" style={P}>{exo.name}</span><span className="text-[13px]" style={S}>{itemLine(x)}</span></span>
+              <span className="min-w-0 flex-1"><span className="line-clamp-2 text-[15px] font-semibold leading-tight" style={P}>{exo.name}</span><span className="text-[13px]" style={S}>{itemLine(x, places[i])}</span></span>
+              {places[i] && <SupersetTag n={places[i].n} />}
               <ChevronRight size={18} style={S} className="flex-shrink-0" />
             </button>
           );

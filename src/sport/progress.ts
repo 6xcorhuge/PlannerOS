@@ -141,7 +141,10 @@ export function buildExercises(workouts: HevyWorkout[], templates: Record<string
       map.set(key, info);
       continue;
     }
-    for (const e of w.exercises) {
+    // Le même exercice fait en plusieurs fois dans la séance compte comme un seul
+    const byKey = new Map<string, HevyExercise>();
+    for (const e of w.exercises) { const k = e.exercise_template_id || e.title, had = byKey.get(k); byKey.set(k, had ? { ...had, sets: [...had.sets, ...e.sets] } : e); }
+    for (const e of byKey.values()) {
       if (!e.sets.some(s => s.type !== 'warmup')) continue;
       const t = templates[e.exercise_template_id];
       const key = e.exercise_template_id || e.title;

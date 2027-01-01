@@ -10,7 +10,7 @@ import { P, S } from './kit';
 
 export function ExoPicker({ open, already, single, onPick, onClose, z = 55 }: {
   open: boolean;
-  /** Déjà dans la liste : cochés, et sans effet */
+  /** Déjà dans la liste : signalés, mais on peut les reprendre (circuit, même exercice plus tard) */
   already: string[];
   /** Un seul choix (remplacer) : le toucher suffit */
   single?: boolean;
@@ -28,7 +28,6 @@ function Picker({ already, single, onPick, onClose, z }: { already: string[]; si
   const [creating, setCreating] = useState<ExoDraft | null>(null);
   const pick = (ids: string[]) => { onPick(ids); onClose(); };
   const toggle = (id: string) => {
-    if (already.includes(id)) return;
     if (single) pick([id]); else setChosen(c => (c.includes(id) ? c.filter(x => x !== id) : [...c, id]));
   };
   return (
@@ -40,15 +39,16 @@ function Picker({ already, single, onPick, onClose, z }: { already: string[]; si
       <div className="min-h-0 flex-1 overflow-y-auto scroll-touch px-4 pb-4">
         <ExoList
           row={e => {
-            const there = already.includes(e.id), on = there || chosen.includes(e.id);
+            const there = already.includes(e.id), on = chosen.includes(e.id);
             return (
-              <div style={{ opacity: there ? 0.45 : 1 }}>
-                <ExoRow exo={e} pressed={on} label={there ? `${e.name}, déjà ajouté` : e.name} onTap={() => toggle(e.id)} right={single && !there ? null : (
+              <div>
+                <ExoRow exo={e} pressed={on} label={there ? `${e.name}, déjà ajouté` : e.name} onTap={() => toggle(e.id)} right={single ? null : (<>
+                  {there && <span className="flex-shrink-0 text-[13px]" style={S}>Déjà ajouté</span>}
                   <span className="flex h-[26px] w-[26px] flex-shrink-0 items-center justify-center rounded-full"
                     style={on ? { backgroundColor: 'var(--accent-color)', color: 'var(--on-accent)' } : { boxShadow: 'inset 0 0 0 2px var(--text-secondary)' }}>
                     {on && <Check size={16} strokeWidth={3} />}
                   </span>
-                )} />
+                </>)} />
               </div>
             );
           }}

@@ -16,10 +16,12 @@ interface NoticeState {
   item: Notice | null;
   /** Change à chaque ajout ou retrait de la file : l'icône de la file réagit dans la barre de l'agenda */
   queueHit: number;
+  /** Feuilles ouvertes (BottomSheet) : elles cachent la barre du bas */
+  sheets: number;
   clear: () => void;
 }
 let seq = 0;
-export const useNotice = create<NoticeState>(set => ({ item: null, queueHit: 0, clear: () => set({ item: null }) }));
+export const useNotice = create<NoticeState>(set => ({ item: null, queueHit: 0, sheets: 0, clear: () => set({ item: null }) }));
 
 export function notify(text: string, o: { Icon?: LucideIcon; undo?: () => unknown; action?: Notice['action']; queue?: boolean } = {}): void {
   const { queue, ...rest } = o;

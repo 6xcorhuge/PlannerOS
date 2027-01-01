@@ -13,7 +13,7 @@ import { useSportStore } from '@/sport/useSportStore';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import {
-  assignWorkouts, dayStates, inferType, weekPieces, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
+  assignWorkouts, dayStates, inferType, isPlannedDate, mondayOf, pendingMatches, taskForPlanned, weekDates, weekSessions, type Session,
   planStart, streakBefore, weekLit,
 } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
@@ -232,9 +232,6 @@ export function SportScreen() {
   const weekWorkouts = workouts.filter(w => dates.includes(workoutDate(w)));
   const plannedCount = sessions.filter(s => s.kind === 'planned').length;
   const sessionsDone = sessions.filter(s => s.state === 'done').length;
-  // Puzzle : une pièce par jour prévu, gagnée dès qu'une séance le couvre
-  const stripPlanned = useMemo(() => Object.fromEntries(stripWeeks.flatMap(w => { const p = weekPieces(plan, units, w); return p.planned.map(d => [d, p.done.includes(d) ? 'done' : 'todo'] as const); })), [plan, units, dKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shownPieces = useMemo(() => weekPieces(plan, units, dates), [plan, units, dKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Pas de question par-dessus la page d'une séance
   const inSession = useLive(l => !!l.open);
   const { auto, question } = useMemo(() => pendingMatches(plan, units, tasks, today), [plan, units, tasks, today]);
@@ -407,7 +404,6 @@ export function SportScreen() {
           weekOffset,
           onWeekOffsetChange: o => { vibrateLight(); setWeekOffset(o); },
           states,
-          planned: stripPlanned,
           extra: extraDays,
           onPress: () => { vibrateLight(); setPlanOpen(true); },
         }} />
@@ -551,7 +547,7 @@ export function SportScreen() {
             <p className="mt-2 text-[15px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
               {flameNotice.lost > 0
                 ? `Ta série de ${flameNotice.lost} semaine${flameNotice.lost > 1 ? 's' : ''} s'arrête. Ne lâche rien : planifie tes séances pour rallumer la flamme cette semaine.`
-                : 'Il manquait des pièces la semaine dernière. Réessaie cette semaine : chaque séance prévue faite te donne une pièce.'}
+                : 'Il manquait des séances la semaine dernière. Réessaie cette semaine : toutes les séances prévues faites allument la flamme.'}
             </p>
             <div className="mt-6 space-y-2">
               <button type="button" onClick={() => closeNotice(true)} className="w-full rounded-2xl py-3.5 text-[15px] font-bold" style={{ backgroundColor: '#FF9F0A', color: onColor('#FF9F0A') }}>
