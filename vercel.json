@@ -3,7 +3,7 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/((?!api/|assets/|icons/|sw\\.js|push-sw\\.js|workbox-).*)", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/api/sante/:token", "destination": "/api/budget/sync?sante=:token" }, { "source": "/((?!api/|assets/|icons/|sw\\.js|push-sw\\.js|workbox-).*)", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/sw.js",

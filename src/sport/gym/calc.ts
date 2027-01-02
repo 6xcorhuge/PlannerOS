@@ -1,5 +1,6 @@
 // Calculs de la musculation : volume, médailles, répartition entre les zones, meilleures séries. Aucune donnée enregistrée ici.
 import { workoutDate, type HevyExercise, type HevySet, type HevyWorkout } from '../hevy';
+import { dayValue } from './measures';
 import { ZONES, type Exo, type Mode, type SetLog, type Zone } from './types';
 
 /** Retrouve un exercice (catalogue, sur mesure, Hevy) d'après son identifiant */
@@ -51,7 +52,7 @@ export type WeightSeries = [string, number][];
 export function weightSeries(measures: [string, Record<string, number>][], health: Record<string, { weightKg?: number }>): WeightSeries {
   const days = new Map<string, number>();
   for (const [d, h] of Object.entries(health)) if (h.weightKg) days.set(d, h.weightKg);
-  for (const [d, m] of measures) if (m.poids) days.set(d, m.poids);
+  for (const [d, m] of measures) { const kg = dayValue(m, 'poids'); if (kg) days.set(d, kg); }
   return [...days].sort((a, b) => a[0].localeCompare(b[0]));
 }
 /** Dernier poids connu à cette date ; à défaut, le premier noté ensuite */

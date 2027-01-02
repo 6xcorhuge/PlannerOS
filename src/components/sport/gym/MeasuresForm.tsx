@@ -8,7 +8,7 @@ import { notify } from '@/lib/notice';
 import { BottomSheet } from '../BottomSheet';
 import { useSportStore } from '@/sport/useSportStore';
 import { saveMeasures, useGym } from '@/sport/gym/store';
-import { MEASURES, parseMeasure, type Measure } from '@/sport/gym/measures';
+import { MEASURES, parseMeasure, santeKey, type Measure } from '@/sport/gym/measures';
 import { Big, H3 } from './ui';
 import { P, S, SOFT } from './kit';
 
@@ -41,7 +41,7 @@ function Form({ start, onClose }: { start: string; onClose: () => void }) {
       <label key={m.id} className="flex min-h-[50px] min-w-0 items-center gap-1.5 rounded-2xl px-3.5" style={{ ...SOFT, boxShadow: bad ? 'inset 0 0 0 2px var(--danger-ink)' : undefined }}>
         <span className="flex-shrink-0 text-[16px]" style={P}>{m.side ?? m.label}</span>
         <input value={typed[m.id] ?? field(saved[m.id])} onChange={e => setTyped(t => ({ ...t, [m.id]: e.target.value }))} inputMode="decimal" maxLength={6} autoComplete="off"
-          placeholder={m.id === 'poids' && garmin ? field(Math.round(garmin * 10) / 10) : '–'} aria-label={`${m.label} en ${m.unit}`} aria-invalid={bad}
+          placeholder={saved[santeKey(m.id)] ? field(saved[santeKey(m.id)]) : m.id === 'poids' && garmin ? field(Math.round(garmin * 10) / 10) : '–'} aria-label={m.unit ? `${m.label} en ${m.unit}` : m.label} aria-invalid={bad}
           className="min-w-0 flex-1 bg-transparent py-3 text-right text-[17px] font-bold tabular-nums outline-none" style={P} />
         <span className="w-6 flex-shrink-0 text-[14px]" style={S}>{m.unit}</span>
       </label>
