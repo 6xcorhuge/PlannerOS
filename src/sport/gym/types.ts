@@ -5,6 +5,8 @@
 //   ex:<id>    exercice sur mesure        fav:<id>   exercice favori
 //   rt:<id>    routine                    jour:<0-6> routine prévue ce jour de semaine (getDay)
 //   se:<id>    séance faite               mes:<AAAA-MM-JJ> mesures du corps (chiffrées avant envoi)
+//   hv:<id>    exercice Hevy relié         ph:<id>   vignette d'une photo
+import type { Media } from '../hevy';
 import type { SportType } from '../icons';
 
 /** Les 6 zones de la toile */
@@ -42,8 +44,11 @@ export interface RoutineItem { ex: string; sets: number; rest: number; ss?: stri
 export interface Routine { id: string; name: string; order: number; items: RoutineItem[] }
 
 /** Une série faite. Kilos négatifs : assistance ; absents : poids du corps */
-export interface SetLog { kg?: number; reps?: number; s?: number; rpe?: number }
-export interface SessionExo { ex: string; /** nom au moment de la séance */ name: string; rest?: number; mode: Mode; sets: SetLog[]; ss?: string }
+/** t : série particulière venue de Hevy (absent : normale) ; m : mètres */
+export interface SetLog { kg?: number; reps?: number; s?: number; rpe?: number; m?: number; t?: 'warmup' | 'dropset' | 'failure' }
+export interface SessionExo { ex: string; /** nom au moment de la séance */ name: string; rest?: number; mode: Mode; sets: SetLog[]; ss?: string; /** exercice d'origine chez Hevy */ hv?: string; note?: string }
+/** Séance copiée de Hevy. at : version copiée ; own : corrigée ici depuis, Hevy ne la modifie plus */
+export interface FromHevy { id: string; at: string; as?: SportType; own?: true }
 export interface GymSession {
   id: string;
   type: 'gym' | 'street';
@@ -55,8 +60,9 @@ export interface GymSession {
   title?: string;
   exos: SessionExo[];
   note?: string;
-  media?: { type: string; url: string }[];
+  media?: Media[];
   kcal?: number;
+  from?: FromHevy;
 }
 
 export const DEFAULT_SETS = 3;

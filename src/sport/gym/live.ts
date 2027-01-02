@@ -11,8 +11,8 @@ import { DEFAULT_REST, DEFAULT_SETS, LIBRE, MAX_REST, type GymSession, type Mode
 
 export interface LiveSet extends SetLog { id: string; done?: boolean }
 /** k : repère de cette ligne dans la séance (le même exercice peut y être deux fois) */
-export interface LiveExo { k: string; ss?: string; ex: string; name: string; mode: Mode; rest: number; sets: LiveSet[] }
-export interface Live extends Pick<GymSession, 'id' | 'type' | 'start' | 'rt' | 'title' | 'note' | 'media' | 'kcal'> {
+export interface LiveExo { k: string; ss?: string; hv?: string; note?: string; ex: string; name: string; mode: Mode; rest: number; sets: LiveSet[] }
+export interface Live extends Pick<GymSession, 'id' | 'type' | 'start' | 'rt' | 'title' | 'note' | 'media' | 'kcal' | 'from'> {
   /** live : en direct ; past : séance passée ; edit : correction d'une séance enregistrée */
   kind: 'live' | 'past' | 'edit';
   /** Fin (séance passée ou corrigée) */
@@ -81,8 +81,8 @@ export function newLive({ kind, type, start, end, routine, refs, ...more }: {
 }
 /** Séance enregistrée → page de correction */
 export const editOf = (s: GymSession): Live => ({
-  id: s.id, kind: 'edit', type: s.type, start: s.start, end: s.end, rt: s.rt, title: s.title, note: s.note, media: s.media, kcal: s.kcal,
-  exos: s.exos.map(e => ({ k: generateId(), ...(e.ss ? { ss: e.ss } : {}), ex: e.ex, name: e.name, mode: e.mode, rest: e.rest ?? DEFAULT_REST, sets: e.sets.map(x => ({ ...x, id: generateId(), done: true })) })),
+  id: s.id, kind: 'edit', type: s.type, start: s.start, end: s.end, rt: s.rt, title: s.title, note: s.note, media: s.media, kcal: s.kcal, from: s.from,
+  exos: s.exos.map(e => ({ k: generateId(), ...(e.ss ? { ss: e.ss } : {}), ...(e.hv ? { hv: e.hv } : {}), ...(e.note ? { note: e.note } : {}), ex: e.ex, name: e.name, mode: e.mode, rest: e.rest ?? DEFAULT_REST, sets: e.sets.map(x => ({ ...x, id: generateId(), done: true })) })),
 });
 
 // ——— Lecture ———
@@ -97,9 +97,9 @@ export const liveStats = (l: Live) => {
 export function toSession(l: Live, end: string): GymSession {
   const opt = <T,>(k: string, v: T | undefined) => (v ? { [k]: v } : {});
   return {
-    id: l.id, type: l.type, start: l.start, end: end > l.start ? end : l.start, ...opt('rt', l.rt), ...opt('title', l.title?.trim()), ...opt('note', l.note), ...opt('media', l.media?.length ? l.media : undefined), ...opt('kcal', l.kcal),
-    exos: tidy(l.exos).map(e => ({ ex: e.ex, name: e.name, mode: e.mode, rest: e.rest, ...(e.ss ? { ss: e.ss } : {}), sets: e.sets.filter(s => s.done).map(({ kg, reps, s, rpe }): SetLog => ({
-      ...(kg ? { kg } : {}), ...(reps !== undefined ? { reps } : {}), ...(s !== undefined ? { s } : {}), ...(rpe !== undefined ? { rpe } : {}),
+    id: l.id, type: l.type, start: l.start, end: end > l.start ? end : l.start, ...opt('rt', l.rt), ...opt('title', l.title?.trim()), ...opt('note', l.note), ...opt('media', l.media?.length ? l.media : undefined), ...opt('kcal', l.kcal), ...(l.from ? { from: { ...l.from, own: true as const } } : {}),
+    exos: tidy(l.exos).map(e => ({ ex: e.ex, name: e.name, mode: e.mode, rest: e.rest, ...(e.ss ? { ss: e.ss } : {}), ...(e.hv ? { hv: e.hv } : {}), ...(e.note ? { note: e.note } : {}), sets: e.sets.filter(s => s.done).map(({ kg, reps, s, rpe, m, t }): SetLog => ({
+      ...(kg ? { kg } : {}), ...(reps !== undefined ? { reps } : {}), ...(s !== undefined ? { s } : {}), ...(rpe !== undefined ? { rpe } : {}), ...(m ? { m } : {}), ...(t ? { t } : {}),
     })) })).filter(e => e.sets.length || l.rt),
   };
 }

@@ -288,15 +288,15 @@ function SessionMedia({ w }: { w: HevyWorkout }) {
           style={{ width: many ? '80%' : '100%', backgroundColor: 'var(--bg-secondary)' }}>
           {m.type === 'video'
             ? <video src={m.url} poster={m.thumbnail_url ?? undefined} controls playsInline preload="none" className="max-h-[420px] w-full object-cover" />
-            : <SessionPhoto url={m.url} />}
+            : <SessionPhoto url={m.url} from={m.src} />}
         </div>
       ))}
     </div>
   );
 }
 
-function SessionPhoto({ url }: { url: string }) {
-  const src = usePhotoSrc(url, true);
+function SessionPhoto({ url, from }: { url: string; from?: string }) {
+  const src = usePhotoSrc(url, true, from);
   return src ? <img src={src} alt="" loading="lazy" className="max-h-[420px] w-full object-cover" /> : <div className="aspect-[4/3] w-full" />;
 }
 

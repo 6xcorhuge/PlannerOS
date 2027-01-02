@@ -149,7 +149,7 @@ const GARMIN_TYPES: [RegExp, SportType][] = [
 
 export function inferType(w: HevyWorkout, fallback?: SportType): SportType {
   if (w.manual) return w.manual.type;
-  if (w.gym) return w.gym.type;
+  if (w.gym) return w.gym.as ?? w.gym.type;
   if (w.members?.length) {
     const types = w.members.map(m => inferType(m));
     return types.find(t => t === 'street' || t === 'gym') ?? types[0];

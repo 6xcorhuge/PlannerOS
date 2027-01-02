@@ -7,7 +7,7 @@ import { unlinkTask } from '../taskLink';
 import { useSportStore } from '../useSportStore';
 import { exoById } from './catalog';
 import { doneSets, editOf, newLive, toSession, useLive, type ExoRef, type Live, type Slot } from './live';
-import { toWorkout } from './session';
+import { toWorkout, workoutIdOf } from './session';
 import { deleteSession, routineById, saveSession, selectSessions, useGym } from './store';
 import type { GymSession, Routine } from './types';
 import { useSportUI } from './ui';
@@ -35,10 +35,10 @@ export function finishSession(l: Live, end = l.kind === 'live' ? new Date().toIS
   try { saveSession(toSession(l, end)); } catch { notify('Séance trop longue pour être enregistrée'); return false; }
   publish();
   // Jour corrigé : la tâche de l'ancien jour se décoche, celle du nouveau se cochera toute seule
-  if (before && toLocalDateStr(new Date(before.start)) !== toLocalDateStr(new Date(l.start))) unlinkTask(`pos-${l.id}`, toLocalDateStr(new Date(before.start)));
+  if (before && toLocalDateStr(new Date(before.start)) !== toLocalDateStr(new Date(l.start))) unlinkTask(workoutIdOf(l), toLocalDateStr(new Date(before.start)));
   useLive.getState().drop(l.kind === 'live' ? 'live' : 'draft');
   notify(l.kind === 'edit' ? 'Séance corrigée' : 'Séance enregistrée', { Icon: Check });
-  useSportUI.getState().openView(`pos-${l.id}`);
+  useSportUI.getState().openView(workoutIdOf(l));
   return true;
 }
 /** Abandonner : la séance part, mais « Annuler » la ramène quelques secondes */
@@ -52,6 +52,6 @@ export function removeSession(id: string) {
   if (!s) return;
   const undo = deleteSession(id);
   publish();
-  const relink = unlinkTask(`pos-${id}`, workoutDate(toWorkout(s)));
+  const relink = unlinkTask(workoutIdOf(s), workoutDate(toWorkout(s)));
   notify('Séance supprimée', { Icon: Trash2, undo: () => { relink(); undo(); publish(); } });
 }

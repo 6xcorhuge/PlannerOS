@@ -5,7 +5,7 @@ import { ZONES, type Exo, type Mode, type SetLog, type Zone } from './types';
 /** Retrouve un exercice (catalogue, sur mesure, Hevy) d'après son identifiant */
 export type ExoOf = (id: string, title: string) => Exo;
 
-export const logOf = (s: HevySet): SetLog => ({ kg: s.weight_kg ?? undefined, reps: s.reps ?? undefined, s: s.duration_seconds ?? undefined, rpe: s.rpe ?? undefined });
+export const logOf = (s: HevySet): SetLog => ({ kg: s.weight_kg ?? undefined, reps: s.reps ?? undefined, s: s.duration_seconds ?? undefined, rpe: s.rpe ?? undefined, ...(s.distance_meters ? { m: s.distance_meters } : {}) });
 export const workSets = (e: HevyExercise) => e.sets.filter(s => s.type !== 'warmup');
 
 // ---------- Textes ----------
@@ -22,6 +22,7 @@ export const plural = (n: number, word: string) => `${n.toLocaleString('fr-FR')}
 /** Une série en toutes lettres. Sans kilos : « 8 × PDC » (poids du corps) */
 export function setText(s: SetLog, body = false): string {
   const load = !s.kg ? '' : s.kg < 0 ? `Assistance ${num(-s.kg)}${NB}kg` : `${body ? 'Lest ' : ''}${kgText(s.kg)}`;
+  if (!s.reps && s.m) return [load, s.m >= 1000 ? `${num(s.m / 1000)}${NB}km` : `${num(s.m)}${NB}m`, s.s ? clock(s.s) : ''].filter(Boolean).join(' · ');
   if (s.reps === undefined && s.s !== undefined) return load ? `${load} · ${clock(s.s)}` : clock(s.s);
   return load ? `${load} × ${s.reps ?? 0}` : `${s.reps ?? 0} × PDC`;
 }

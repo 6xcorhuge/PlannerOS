@@ -1,20 +1,28 @@
 // Connexion à Hevy (Hevy Pro) : la clé API est envoyée une fois au serveur
 // PlannerOS, qui la garde et récupère les séances pour tous tes appareils.
-import { useEffect, useState } from 'react';
-import { Dumbbell, RefreshCw, Unlink } from 'lucide-react';
+import { Suspense, useEffect, useState } from 'react';
+import { ArrowRightLeft, Dumbbell, RefreshCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
 import { callHevy } from '@/sport/hevy';
+import { isHevy } from '@/sport/hevyRead';
+import { lazyWithReload } from '@/lib/lazyWithReload';
+
+// Avec le catalogue d'exercices : chargée seulement quand on l'ouvre
+const HevySheet = lazyWithReload(() => import('@/components/sport/gym/HevySheet'), m => m.HevySheet);
 
 export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
   const settings = useAppStore(state => state.settings);
   const code = settings.syncCode;
-  const { connected, setConnected, replaceAll, pull, syncing, workouts } = useSportStore(
-    useShallow(s => ({ connected: s.connected, setConnected: s.setConnected, replaceAll: s.replaceAll, pull: s.pull, syncing: s.syncing, workouts: s.workouts }))
+  const { connected, setConnected, replaceAll, pull, syncing, raw } = useSportStore(
+    useShallow(s => ({ connected: s.connected, setConnected: s.setConnected, replaceAll: s.replaceAll, pull: s.pull, syncing: s.syncing, raw: s.raw }))
   );
   const [keyInput, setKeyInput] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Feuille Hevy : copier, ou se déconnecter. Reste montée une fois ouverte (la copie continue si on la ferme) */
+  const [sheet, setSheet] = useState<{ open: boolean; leaving: boolean } | null>(null);
+  const count = raw.filter(isHevy).length;
   const [userName, setUserName] = useState<string | null>(null);
 
   // L'autre appareil a peut-être déjà relié Hevy : on vérifie côté serveur
@@ -42,21 +50,6 @@ export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
     }
   };
 
-  const handleDisconnect = async () => {
-    if (!code) return;
-    setBusy(true);
-    try {
-      const r = await callHevy(code, 'disconnect');
-      await replaceAll(r.workouts ?? []);
-      setConnected(false);
-      onStatus('Hevy déconnecté. La clé a été effacée du serveur.');
-    } catch (err) {
-      onStatus(err instanceof Error ? err.message : 'Action impossible');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
       <div>
@@ -76,7 +69,7 @@ export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
       ) : connected ? (
         <>
           <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            {userName ? `Compte ${userName} · ` : ''}{workouts.length} séance{workouts.length > 1 ? 's' : ''}
+            {userName ? `Compte ${userName} · ` : ''}{count} séance{count > 1 ? 's' : ''}
           </p>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -90,14 +83,14 @@ export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
             </button>
             <button
               type="button"
-              disabled={busy}
-              onClick={() => void handleDisconnect()}
-              className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold disabled:opacity-60"
+              onClick={() => setSheet({ open: true, leaving: false })}
+              className="flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold"
               style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
             >
-              <Unlink size={16} /> Déconnecter
+              <ArrowRightLeft size={16} /> Copier ici
             </button>
           </div>
+          <button type="button" onClick={() => setSheet({ open: true, leaving: true })} className="min-h-[44px] w-full text-sm font-semibold" style={{ color: 'var(--danger-ink)' }}>Déconnecter</button>
         </>
       ) : (
         <>
@@ -125,6 +118,7 @@ export function HevyCard({ onStatus }: { onStatus: (msg: string) => void }) {
           </button>
         </>
       )}
+      {sheet && <Suspense fallback={null}><HevySheet open={sheet.open} leaving={sheet.leaving} onClose={() => setSheet(x => x && { ...x, open: false })} /></Suspense>}
     </div>
   );
 }

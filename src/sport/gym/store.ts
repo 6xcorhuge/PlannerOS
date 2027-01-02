@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { generateId, toLocalDateStr } from '@/lib/dateUtils';
 import { seal, unseal } from '@/lib/seal';
+import type { HevyLink, HevyLinks } from '../hevyRead';
 import { gymDb, type Row } from './db';
 import type { CustomExo, GymSession, Item, Items, Routine } from './types';
 
@@ -20,6 +21,8 @@ interface GymState {
   syncError: string | null;
   load: () => Promise<void>;
   put: (key: string, data: unknown) => void;
+  /** Beaucoup d'un coup (copie de Hevy). Renvoie les clés trop longues, laissées de côté */
+  putAll: (entries: Record<string, unknown>) => string[];
   remove: (key: string) => void;
   /** « Annuler » : remet ces éléments comme ils étaient (undefined : n'existait pas) */
   restore: (before: Record<string, Item | undefined>) => void;
@@ -30,7 +33,7 @@ interface GymState {
   reset: () => Promise<void>;
 }
 
-const KEY = /^(ex|fav|rt|jour|se|mes):[A-Za-z0-9_-]{1,64}$/;
+const KEY = /^(ex|fav|rt|jour|se|mes|hv|ph):[A-Za-z0-9_-]{1,64}$/;
 const secret = (key: string) => key.startsWith('mes:');
 const isItem = (v: unknown): v is Item => !!v && typeof v === 'object' && Number.isFinite((v as Item).updatedAt);
 const clean = ({ updatedAt, data, deleted }: Item): Item => (deleted ? { updatedAt, deleted: true } : { updatedAt, data });
@@ -64,6 +67,12 @@ export const useGym = create<GymState>((set, get) => {
     put: (key, data) => {
       if (JSON.stringify(data).length > MAX_SIZE - 200) throw new Error('Trop long pour être enregistré');
       apply({ [key]: { updatedAt: stamp(get().items[key]), data } });
+    },
+    putAll: (entries) => {
+      const out: Items = {}, tooLong: string[] = [];
+      for (const [k, data] of Object.entries(entries)) { if (JSON.stringify(data).length > MAX_SIZE - 200) tooLong.push(k); else out[k] = { updatedAt: stamp(get().items[k]), data }; }
+      if (Object.keys(out).length) apply(out);
+      return tooLong;
     },
     remove: (key) => { if (get().items[key]) apply({ [key]: { updatedAt: stamp(get().items[key]), deleted: true } }); },
     restore: (before) => apply(Object.fromEntries(Object.entries(before).map(([k, v]) => {
@@ -172,9 +181,17 @@ function memo<T>(read: (items: Items) => T) {
   let last: Items | null = null, out: T;
   return (items: Items) => { if (items !== last) { last = items; out = read(items); } return out; };
 }
+/** Comme memo, mais garde aussi le résultat d'avant s'il est identique : rien ne se recalcule quand autre chose change */
+function steady<T>(read: (items: Items) => T) {
+  let text = '', out: T;
+  return memo(items => { const v = read(items), t = JSON.stringify(v); if (t !== text) { text = t; out = v; } return out; });
+}
 export const selectRoutines = memo(items => live<Routine>(items, 'rt:').map(x => x[1]).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'fr')));
 export const selectFavorites = memo(items => new Set(live<unknown>(items, 'fav:').map(x => x[0])));
 export const selectSessions = memo(items => live<GymSession>(items, 'se:').map(x => x[1]).sort((a, b) => a.start.localeCompare(b.start)));
+export const selectLinks = steady(items => Object.fromEntries(live<HevyLink>(items, 'hv:')) as HevyLinks);
+/** Séances copiées de Hevy puis supprimées ici : elles ne reviennent pas tant que Hevy reste relié */
+export const selectGone = steady(items => Object.entries(items).flatMap(([k, v]) => (v.deleted && k.startsWith('se:') ? /-h(.+)$/.exec(k)?.[1] ?? [] : [])));
 export const selectMeasures = memo(items => live<Record<string, number>>(items, 'mes:').sort((a, b) => a[0].localeCompare(b[0])));
 export const routineById = (items: Items, id: string | null | undefined): Routine | null => {
   const v = id ? items[`rt:${id}`] : undefined;

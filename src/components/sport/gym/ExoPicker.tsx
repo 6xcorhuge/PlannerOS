@@ -8,22 +8,24 @@ import { plural } from '@/sport/gym/calc';
 import { Big, Round } from './ui';
 import { P, S } from './kit';
 
-export function ExoPicker({ open, already, single, onPick, onClose, z = 55 }: {
+export function ExoPicker({ open, already, single, title, onPick, onClose, z = 55 }: {
   open: boolean;
   /** Déjà dans la liste : signalés, mais on peut les reprendre (circuit, même exercice plus tard) */
   already: string[];
   /** Un seul choix (remplacer) : le toucher suffit */
   single?: boolean;
+  /** Titre, à la place de « Remplacer par » */
+  title?: string;
   onPick: (ids: string[]) => void; onClose: () => void; z?: number;
 }) {
   return (
     <BottomSheet open={open} onClose={onClose} z={z} scroll={false}>
-      <Picker already={already} single={single} onPick={onPick} onClose={onClose} z={z} />
+      <Picker already={already} single={single} title={title} onPick={onPick} onClose={onClose} z={z} />
     </BottomSheet>
   );
 }
 
-function Picker({ already, single, onPick, onClose, z }: { already: string[]; single?: boolean; onPick: (ids: string[]) => void; onClose: () => void; z: number }) {
+function Picker({ already, single, title, onPick, onClose, z }: { already: string[]; single?: boolean; title?: string; onPick: (ids: string[]) => void; onClose: () => void; z: number }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [creating, setCreating] = useState<ExoDraft | null>(null);
   const pick = (ids: string[]) => { onPick(ids); onClose(); };
@@ -34,7 +36,7 @@ function Picker({ already, single, onPick, onClose, z }: { already: string[]; si
     <>
       <div className="flex flex-shrink-0 items-center px-4 pb-3">
         <Round label="Retour" Icon={ChevronLeft} onClick={onClose} />
-        <h2 className="flex-1 pr-11 text-center text-[20px] font-bold" style={P}>{single ? 'Remplacer par' : 'Exercices'}</h2>
+        <h2 className="flex-1 truncate pr-11 text-center text-[20px] font-bold" style={P}>{title ?? (single ? 'Remplacer par' : 'Exercices')}</h2>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto scroll-touch px-4 pb-4">
         <ExoList

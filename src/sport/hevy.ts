@@ -8,8 +8,10 @@ export interface HevySet {
   index: number; type: string; weight_kg: number | null; reps: number | null;
   distance_meters: number | null; duration_seconds: number | null; rpe: number | null;
 }
-export interface HevyExercise { index: number; title: string; notes: string | null; exercise_template_id: string; superset_id?: number | null; sets: HevySet[] }
+export interface HevyExercise { index: number; title: string; notes: string | null; exercise_template_id: string; superset_id?: number | null; sets: HevySet[]; /** exercice Hevy relié à celui de PlannerOS : son identifiant d'origine */ hv?: string }
 export interface HevyTemplate { primary: string | null; secondary: string[]; type?: string | null; equipment?: string | null; thumb?: string | null }
+/** src : adresse de la photo chez Hevy, pour les appareils qui n'ont que la vignette */
+export interface Media { type: string; url: string; thumbnail_url?: string | null; src?: string }
 export interface HevyWorkout {
   id: string; title: string; description: string | null;
   start_time: string; end_time: string; updated_at: string; exercises: HevyExercise[];
@@ -20,11 +22,12 @@ export interface HevyWorkout {
   /** Activités regroupées en une seule (enchaînées à quelques minutes d'écart) */
   members?: HevyWorkout[];
   /** Photos et vidéos ajoutées à la séance dans Hevy */
-  media?: { type: string; url: string; thumbnail_url?: string | null }[];
+  media?: Media[];
   /** Activité ajoutée à la main dans PlannerOS (synchronisée avec le planning sport) */
   manual?: { type: SportType };
   /** Séance notée dans PlannerOS (src/sport/gym) ; routine : elle en suit encore les exercices */
-  gym?: { type: 'gym' | 'street'; routine: string | null };
+  /** sid : son identifiant chez nous ; as : autre sport (course notée dans Hevy…) */
+  gym?: { type: 'gym' | 'street'; routine: string | null; sid?: string; as?: SportType };
 }
 export interface HealthDay {
   sleepSec?: number; sleepScore?: number; hrv?: number; restingHr?: number; steps?: number;
@@ -45,7 +48,8 @@ export interface GarminSummary {
   bodyBattery?: number | null; intensityMin?: number | null; avgCadence?: number | null; maxSpeed?: number | null; avgRespiration?: number | null;
 }
 
-export type HevyAction = 'status' | 'connect' | 'disconnect' | 'pull' | 'plan' | 'plan-save' | 'garmin-connect' | 'garmin-disconnect';
+export type HevyAction = 'status' | 'connect' | 'disconnect' | 'pull' | 'plan' | 'plan-save' | 'garmin-connect' | 'garmin-disconnect' | 'routines';
+export interface HevyRoutine { id: string; title: string; exercises: { title: string; exercise_template_id: string; superset_id: number | null; rest: number | null; sets: number }[] }
 
 export async function callHevy(code: string, action: HevyAction, apiKey?: string, plan?: unknown, force?: boolean) {
   const res = await fetch('/api/hevy/sync', {
@@ -56,12 +60,19 @@ export async function callHevy(code: string, action: HevyAction, apiKey?: string
   const data = (await res.json().catch(() => ({}))) as {
     error?: string; connected?: boolean; count?: number; userName?: string | null;
     webhook?: boolean; workouts?: HevyWorkout[]; connectedAt?: number; changed?: number;
-    templates?: Record<string, HevyTemplate>; plan?: unknown; garmin?: boolean;
+    templates?: Record<string, HevyTemplate>; plan?: unknown; garmin?: boolean; routines?: HevyRoutine[];
     garminWatch?: HevyWorkout[]; health?: Record<string, HealthDay>; garminReport?: Record<string, string> | null;
     sources?: { hevy: { at: number; error: string | null } | null; garmin: { at: number; healthAt: number | null; error: string | null } | null };
   };
   if (!res.ok) throw new Error(data.error ?? `Erreur ${res.status}`);
   return data;
+}
+
+/** Une photo de séance, par le serveur (Hevy ne laisse pas toujours une autre app la lire) */
+export async function hevyPhoto(code: string, url: string): Promise<Blob> {
+  const res = await fetch('/api/hevy/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, action: 'photo', url }) });
+  if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) throw new Error('Photo indisponible');
+  return res.blob();
 }
 
 // ---------- Statistiques ----------

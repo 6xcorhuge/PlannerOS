@@ -10,8 +10,10 @@ const FIRST_YEAR = 2026;
 /** Au-delà, la suite part dans une autre réponse (Vercel : 4,5 Mo au plus) */
 const MAX_REPLY = 2_500_000;
 
-/** « se:20270105-… » → 2027 ; tout le reste ensemble */
-const groupOf = (id: string) => /^se:(20\d\d)\d{4}-/.exec(id)?.[1] ?? 'base';
+/** Les vignettes des photos pèsent lourd : réparties en seize, pour ne relire que les nouvelles */
+const PHOTO_GROUPS = Array.from({ length: 16 }, (_, i) => `ph${i}`);
+/** « se:20270105-… » → 2027 ; une photo → ph0 à ph15 ; tout le reste ensemble */
+const groupOf = (id: string) => (id.startsWith('ph:') ? PHOTO_GROUPS[id.charCodeAt(id.length - 1) % 16] : /^se:(20\d\d)\d{4}-/.exec(id)?.[1] ?? 'base');
 const toItem = (r: SyncRecord): Item => (r.task === null ? { updatedAt: r.updatedAt, deleted: true } : { updatedAt: r.updatedAt, data: r.task.data });
 
 export async function syncSport(space: string, body: { sport?: unknown; since?: unknown; from?: unknown }) {
@@ -36,16 +38,17 @@ export async function syncSport(space: string, body: { sport?: unknown; since?: 
   let next: string | undefined;
   if (since === 0 || version === null || version > since - OVERLAP_MS) {
     const years = Array.from({ length: new Date(serverTime).getUTCFullYear() + 2 - FIRST_YEAR }, (_, i) => String(FIRST_YEAR + i)).reverse();
-    const groups = ['base', ...years];
+    const groups = ['base', ...years, ...PHOTO_GROUPS];
     let size = 0;
     for (const g of groups.slice(Math.max(0, groups.indexOf(String(body.from ?? 'base'))))) {
       const v = await store.syncVersion(place(g));
       if (v === null || (since > 0 && v <= since - OVERLAP_MS)) continue;
-      if (size > MAX_REPLY && since === 0) { next = g; break; }
+      if (size > MAX_REPLY) { next = g; break; }
       const records = await store.syncGetAll(place(g));
       for (const [id, r] of Object.entries(records)) {
         if (accepted[id] || (since > 0 && r.receivedAt <= since - OVERLAP_MS)) continue;
         items[id] = toItem(r);
+        if (since > 0) size += JSON.stringify(r).length;
       }
       // Relecture complète : l'oubli au bout d'un an repart de maintenant, sinon les vieilles années s'effaceraient
       if (since === 0) { size += JSON.stringify(records).length; await store.syncPut(place(g), {}); }

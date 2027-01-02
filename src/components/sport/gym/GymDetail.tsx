@@ -7,7 +7,6 @@ import { useSportStore } from '@/sport/useSportStore';
 import { formatMinutes, workoutDate, workoutStats, type HevyWorkout } from '@/sport/hevy';
 import { allMedals, logOf, plural, setText, split, volumeText, weightSeries, zonePoints } from '@/sport/gym/calc';
 import { openEdit, removeSession, sessionById } from '@/sport/gym/actions';
-import { sessionIdOf } from '@/sport/gym/session';
 import { selectMeasures, useGym } from '@/sport/gym/store';
 import { DEFAULT_REST, DEFAULT_SETS } from '@/sport/gym/types';
 import { ActionBar } from './ActionBar';
@@ -17,10 +16,13 @@ import { SupersetBar } from './Superset';
 import { ExoImage, H3, Round, Tile } from './ui';
 import { P, S, SOFT, useExoOf } from './kit';
 
+/** Séries particulières notées dans Hevy */
+const SET_KIND: Record<string, string> = { warmup: 'Échauffement · ', dropset: 'Dégressive · ', failure: 'Échec · ' };
+
 export function GymHeader({ w, z, onClose }: { w: HevyWorkout; z: number; onClose: () => void }) {
   const [menu, setMenu] = useState(false);
   const [draft, setDraft] = useState<RoutineDraft | null>(null);
-  const id = sessionIdOf(w.id)!;
+  const id = w.gym!.sid!;
   const toRoutine = () => {
     const s = sessionById(id);
     if (s) setDraft({ items: s.exos.map(e => ({ ex: e.ex, sets: Math.min(10, e.sets.length || DEFAULT_SETS), rest: e.rest ?? DEFAULT_REST, ...(e.ss ? { ss: e.ss } : {}) })) });
@@ -88,7 +90,8 @@ export function GymDetail({ w, media, watch, onExercise }: { w: HevyWorkout; /**
                 <button type="button" onClick={() => onExercise?.(e.exercise_template_id)} className="flex min-h-[64px] w-full items-center gap-3 px-3 text-left">
                   <ExoImage exo={exo} name={e.title} /><span className="line-clamp-2 min-w-0 flex-1 text-[16px] font-semibold leading-tight" style={P}>{e.title}</span><ChevronRight size={18} style={S} className="flex-shrink-0" />
                 </button>
-                {e.sets.map((s, si) => <SetLine key={si} n={si + 1} text={setText(logOf(s), exo.body)} rpe={s.rpe ?? undefined}>
+                {e.notes && <p className="px-4 pb-2 text-[14px] leading-snug" style={S}>{e.notes}</p>}
+                {e.sets.map((s, si) => <SetLine key={si} n={si + 1} text={`${SET_KIND[s.type] ?? ''}${setText(logOf(s), exo.body)}`} rpe={s.rpe ?? undefined}>
                   {medals.has(`${w.id}|${ei}|${si}`) && <Medal size={18} color="#FFD60A" className="flex-shrink-0" role="img" aria-label="Record" aria-hidden={false} />}
                 </SetLine>)}
               </div>

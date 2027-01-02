@@ -1,9 +1,10 @@
 // Photos des activités ajoutées à la main.
 // - la photo en bonne qualité reste sur l'appareil (IndexedDB) ;
-// - une miniature légère est synchronisée avec le code de synchro (élément « photo:<id> »),
-//   pour que l'autre appareil voie aussi la photo (en plus petit).
+// - une miniature légère est synchronisée avec le code de synchro, avec les données du sport (élément « ph:<id> ») :
+//   rangée dans IndexedDB et envoyée une seule fois. Les anciennes sont dans les préférences (« photo:<id> »), toujours lues.
 // Une activité référence ses photos par « photo:<id> » dans media[].url.
 import { useEffect, useState } from 'react';
+import { useGym } from '@/sport/gym/store';
 import { usePrefs } from './prefs';
 import { generateId } from './dateUtils';
 
@@ -51,7 +52,7 @@ const toDataUrl = (b: Blob) => new Promise<string>((resolve, reject) => {
 });
 
 /** Enregistre une photo : renvoie sa référence « photo:<id> » */
-export async function addPhoto(file: File): Promise<string> {
+export async function addPhoto(file: Blob): Promise<string> {
   const id = generateId();
   const full = await resize(file, 1600, 0.82);
   await idb('readwrite', s => s.put(full, id));
@@ -61,31 +62,33 @@ export async function addPhoto(file: File): Promise<string> {
     thumb = await toDataUrl(await resize(file, px, q));
     if (thumb.length < 18_000) break;
   }
-  usePrefs.getState().put(`${PHOTO_PREFIX}${id}`, { thumb });
+  useGym.getState().put(`ph:${id}`, { thumb });
   return `${PHOTO_PREFIX}${id}`;
 }
 
 export async function removePhoto(ref: string) {
   const id = ref.slice(PHOTO_PREFIX.length);
   try { await idb('readwrite', s => s.delete(id)); } catch { /* rien */ }
-  usePrefs.getState().put(`${PHOTO_PREFIX}${id}`, null);
+  useGym.getState().remove(`ph:${id}`);
+  if (usePrefs.getState().items[ref]) usePrefs.getState().put(ref, null);
 }
 
-const thumbOf = (ref: string) => (usePrefs.getState().items[ref]?.data as { thumb?: string } | null)?.thumb ?? null;
-
-/** Adresse affichable d'une photo : URL normale, ou photo de l'appareil (pleine qualité si demandé), sinon miniature */
-export function usePhotoSrc(url: string, full = false): string | null {
+/** Adresse affichable d'une photo : URL normale, ou photo de l'appareil (pleine qualité si demandé), sinon l'original chez Hevy (src), sinon miniature */
+export function usePhotoSrc(url: string, full = false, src?: string): string | null {
   const isRef = url.startsWith(PHOTO_PREFIX);
-  const thumb = usePrefs(s => (isRef ? (s.items[url]?.data as { thumb?: string } | null)?.thumb ?? null : null));
+  const fresh = useGym(s => (isRef ? (s.items[`ph:${url.slice(PHOTO_PREFIX.length)}`]?.data as { thumb?: string } | undefined)?.thumb ?? null : null));
+  const old = usePrefs(s => (isRef && !fresh ? (s.items[url]?.data as { thumb?: string } | null)?.thumb ?? null : null));
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!isRef || !full) return;
     let live = true; let made: string | null = null;
+    // Pas sur cet appareil : l'original chez Hevy s'il répond, sinon la miniature reste
+    const remote = () => { if (!src) return; const img = new Image(); img.onload = () => { if (live) setBlobUrl(src); }; img.src = src; };
     idb<Blob | undefined>('readonly', s => s.get(url.slice(PHOTO_PREFIX.length)) as IDBRequest<Blob | undefined>)
-      .then(b => { if (live && b) { made = URL.createObjectURL(b); setBlobUrl(made); } })
-      .catch(() => { /* pas sur cet appareil : miniature */ });
+      .then(b => { if (!live) return; if (b) { made = URL.createObjectURL(b); setBlobUrl(made); } else remote(); })
+      .catch(remote);
     return () => { live = false; if (made) URL.revokeObjectURL(made); };
-  }, [url, full, isRef]);
+  }, [url, full, isRef, src]);
   if (!isRef) return url;
-  return blobUrl ?? thumb ?? thumbOf(url);
+  return blobUrl ?? fresh ?? old;
 }

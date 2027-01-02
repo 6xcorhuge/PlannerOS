@@ -2,7 +2,7 @@
 // toutes les 2 min, 3 s après un changement) et donne les séances au reste de l'onglet Sport.
 import { useEffect } from 'react';
 import { useAppStore } from '@/store/useAppStore';
-import { selectSessions, useGym } from '@/sport/gym/store';
+import { selectGone, selectLinks, selectSessions, useGym } from '@/sport/gym/store';
 import { toWorkout } from '@/sport/gym/session';
 import { useSportStore } from '@/sport/useSportStore';
 
@@ -12,10 +12,10 @@ const AFTER_CHANGE_MS = 3_000;
 export function GymManager() {
   const code = useAppStore(s => s.settings.syncCode);
   const items = useGym(s => s.items);
-  const sessions = selectSessions(items);
+  const sessions = selectSessions(items), links = selectLinks(items), gone = selectGone(items);
 
   useEffect(() => { void useGym.getState().load(); }, []);
-  useEffect(() => { useSportStore.getState().setGym(sessions.map(toWorkout)); }, [sessions]);
+  useEffect(() => { useSportStore.getState().setGym(sessions.map(toWorkout), links, gone); }, [sessions, links, gone]);
 
   useEffect(() => {
     if (!code) return;

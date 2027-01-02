@@ -5,6 +5,8 @@ import { useAppStore } from '@/store/useAppStore';
 import { useSportStore } from '@/sport/useSportStore';
 import { useHaptics } from '@/hooks/useHaptics';
 import { startSession } from '@/sport/gym/actions';
+import { autoLink } from '@/sport/gym/hevyLink';
+import { useGym } from '@/sport/gym/store';
 import { useLive } from '@/sport/gym/live';
 import { useSportUI, type SportPage } from '@/sport/gym/ui';
 import { ActivitySheet } from '../ActivitySheet';
@@ -28,6 +30,9 @@ export function SportHome() {
   // Une séance en cours prend la place de la page Entraînement : réduite, on se retrouve sur le Calendrier
   const live = useLive(s => !!s.live);
   useEffect(() => { if (live && page === 'train') useSportUI.setState({ page: 'calendar' }); }, [live, page]);
+  // Exercices venus de Hevy : reliés aux nôtres dès qu'ils arrivent
+  const raw = useSportStore(s => s.raw), loaded = useGym(s => s.loaded);
+  useEffect(() => { autoLink(raw); }, [raw, loaded]);
   // Séance demandée (bouton +, Agenda)
   useEffect(() => { if (start) { useSportUI.getState().done(); startSession(start.rt, start.type); } }, [start]);
   // Séance à montrer (Agenda, Entraînement) : c'est le Calendrier qui l'ouvre

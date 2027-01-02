@@ -1,12 +1,15 @@
 // État de la synchronisation : Hevy, Garmin Connect → PlannerOS, montre → Garmin Connect.
-import { AlertCircle, CheckCircle2, Dumbbell, ExternalLink, Loader2, RefreshCw, Watch } from 'lucide-react';
+import { useState } from 'react';
+import { AlertCircle, ArrowRightLeft, CheckCircle2, Dumbbell, ExternalLink, Loader2, RefreshCw, Watch } from 'lucide-react';
 import { openGarminConnect } from './sportActions';
 import { format, formatDistanceToNowStrict, isToday, isYesterday, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store/useAppStore';
 import { useSportStore, type SyncSource } from '@/sport/useSportStore';
+import { isHevy } from '@/sport/hevyRead';
 import { BottomSheet } from './BottomSheet';
+import { HevySheet } from './gym/HevySheet';
 
 const GREEN = '#30D158';
 const RED = '#F27979';
@@ -44,11 +47,12 @@ function Row({ Icon, title, src, syncing, lines }: { Icon: typeof Watch; title: 
 
 export function SyncSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { accent, code } = useAppStore(useShallow(s => ({ accent: s.settings.accentColor, code: s.settings.syncCode })));
-  const { syncing, pull, sources, connected, garminConnected, workouts, health } = useSportStore(useShallow(s => ({
+  const { syncing, pull, sources, connected, garminConnected, workouts, raw, health } = useSportStore(useShallow(s => ({
     syncing: s.syncing, pull: s.pull, sources: s.sources, connected: s.connected, garminConnected: s.garminConnected,
-    workouts: s.workouts, health: s.health,
+    workouts: s.workouts, raw: s.raw, health: s.health,
   })));
-  const lastHevy = workouts.find(w => !w.garmin && !w.manual);
+  const [move, setMove] = useState(false);
+  const lastHevy = raw.find(isHevy);
   // Dernière donnée venue de la montre : activité (ou renfo rattaché à une séance Hevy)
   const lastWatch = workouts.find(w => !w.manual && (w.garmin || w.watch));
   const lastHealth = Object.keys(health).sort().reverse()[0];
@@ -60,6 +64,10 @@ export function SyncSheet({ open, onClose }: { open: boolean; onClose: () => voi
         {connected && (
           <Row Icon={Dumbbell} title="Hevy" src={sources.hevy} syncing={syncing}
             lines={[lastHevy ? `Dernière séance reçue : ${lastHevy.title}, ${when(lastHevy.start_time)}` : 'Aucune séance reçue']} />
+        )}
+        {connected && (
+          <button type="button" onClick={() => setMove(true)} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold"
+            style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--accent-ink)' }}><ArrowRightLeft size={17} /> Copier Hevy dans PlannerOS</button>
         )}
         {garminConnected && (
           <>
@@ -100,6 +108,7 @@ export function SyncSheet({ open, onClose }: { open: boolean; onClose: () => voi
           {syncing ? 'Synchronisation…' : 'Actualiser maintenant'}
         </button>
       </div>
+    <HevySheet open={open && move} onClose={() => setMove(false)} />
     </BottomSheet>
   );
 }

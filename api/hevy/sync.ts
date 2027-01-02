@@ -3,10 +3,10 @@
 import { handle, json, readJson } from '../_lib/push.js';
 import { normalizeCode, spaceId } from '../_lib/space.js';
 import { garminConnect, garminDisconnect, GarminError, garminExtras, garminPull, garminStatus, garminWorkouts } from '../_lib/garmin.js';
-import { connect, disconnect, getPlan, HevyError, listTemplates, listWorkouts, pull, savePlan, status } from '../_lib/hevy.js';
+import { connect, disconnect, getPlan, HevyError, listRoutines, listTemplates, listWorkouts, photo, pull, savePlan, status } from '../_lib/hevy.js';
 
 export const POST = handle(async (req) => {
-  const data = (await readJson(req)) as { code?: unknown; action?: unknown; apiKey?: unknown; plan?: unknown; force?: unknown } | null;
+  const data = (await readJson(req)) as { code?: unknown; action?: unknown; apiKey?: unknown; plan?: unknown; force?: unknown; url?: unknown } | null;
   const code = normalizeCode(data?.code);
   if (!code) return json({ error: 'Active d’abord la synchro (Paramètres › Sauvegarde et synchro).' }, 400);
   const space = spaceId(code);
@@ -51,6 +51,10 @@ export const POST = handle(async (req) => {
       case 'garmin-disconnect':
         await garminDisconnect(space);
         return json({ garmin: false, workouts: await listWorkouts(space) });
+      case 'routines':
+        return json({ routines: await listRoutines(space) });
+      case 'photo':
+        return await photo(space, typeof data.url === 'string' ? data.url : '');
       case 'plan':
         return json({ plan: await getPlan(space) });
       case 'plan-save': {

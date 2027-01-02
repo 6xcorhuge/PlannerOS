@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { db } from '@/lib/db';
 import { callHevy, mergeWatch, type HealthDay, type HevyTemplate, type HevyWorkout, type StoredWorkout } from './hevy';
+import { isHevy, readHevy, type HevyLinks } from './hevyRead';
 import { DEFAULT_GLANCE, emptyPlan, type SportPlan } from './plan';
 import { LEGACY_TILES, tileById } from './glance';
 
@@ -51,7 +52,10 @@ interface SportState {
   watch: HevyWorkout[];
   /** Séances notées dans PlannerOS (données dans gym/store.ts) */
   gym: HevyWorkout[];
-  setGym: (gym: HevyWorkout[]) => void;
+  setGym: (gym: HevyWorkout[], links?: HevyLinks, gone?: string[]) => void;
+  /** Exercices Hevy reliés aux nôtres, et séances Hevy supprimées ici */
+  links: HevyLinks;
+  gone: string[];
   health: Record<string, HealthDay>;
   garminReport: Record<string, string> | null;
   templates: Record<string, HevyTemplate>;
@@ -89,14 +93,16 @@ interface SportState {
 }
 
 /** Séances PlannerOS et Hevy (avec la montre) + activités Garmin + activités ajoutées à la main */
-const combine = (raw: HevyWorkout[], watch: HevyWorkout[], plan: SportPlan, gym: HevyWorkout[]) => {
+const combine = ({ raw: all, watch, plan, gym, links, templates, gone }: Pick<SportState, 'raw' | 'watch' | 'plan' | 'gym' | 'links' | 'templates' | 'gone'>) => {
   // Les séances PlannerOS passent par le rapprochement avec la montre, comme celles de Hevy : une seule séance, pas deux.
   // La même séance notée aussi dans Hevy (horaires qui se chevauchent) : celle de PlannerOS compte seule.
   // Ses photos, elles, suivent.
   const same = (g: HevyWorkout, w: HevyWorkout) => g.start_time < w.end_time && w.start_time < g.end_time;
+  // Une séance copiée de Hevy porte le même identifiant : la copie remplace l'original.
+  const copied = new Set(gym.map(g => g.id)), raw = all.filter(w => !(isHevy(w) && (copied.has(w.id) || gone.includes(w.id)))).map(w => readHevy(w, links, templates));
   const own = gym.length ? raw.filter(w => !gym.some(g => same(g, w))) : raw;
   const mine = gym.map(g => {
-    const more = raw.filter(w => w.media?.length && same(g, w)).flatMap(w => w.media!);
+    const more = raw.filter(w => w.media?.length && same(g, w)).flatMap(w => w.media!).filter(m => !g.media?.some(x => x.url === m.url || x.src === m.url));
     return more.length ? { ...g, media: [...(g.media ?? []), ...more] } : g;
   });
   const merged = mergeWatch([...mine, ...own], watch);
@@ -110,6 +116,8 @@ export const useSportStore = create<SportState>((set, get) => ({
   workouts: [],
   raw: [],
   gym: [],
+  links: {},
+  gone: [],
   watch: extras0.watch,
   health: extras0.health,
   garminReport: extras0.report,
@@ -142,11 +150,11 @@ export const useSportStore = create<SportState>((set, get) => ({
     set({ messages: [] });
   },
 
-  setGym: (gym) => set(s => ({ gym, workouts: combine(s.raw, s.watch, s.plan, gym) })),
+  setGym: (gym, links, gone) => set(s => { const next = { gym, links: links ?? s.links, gone: gone ?? s.gone }; return { ...next, workouts: combine({ ...s, ...next }) }; }),
 
   load: async () => {
     const raw = (await db.workouts.toArray()) as HevyWorkout[];
-    set({ raw, workouts: combine(raw, get().watch, get().plan, get().gym) });
+    set(s => ({ raw, workouts: combine({ ...s, raw }) }));
   },
 
   replaceAll: async (workouts, templates, extras) => {
@@ -161,10 +169,10 @@ export const useSportStore = create<SportState>((set, get) => ({
       report: extras?.report !== undefined ? extras.report : get().garminReport,
     };
     localStorage.setItem(EXTRA_KEY, JSON.stringify(ex));
-    set(s => ({
-      raw: workouts, watch: ex.watch, health: ex.health, garminReport: ex.report,
-      workouts: combine(workouts, ex.watch, s.plan, s.gym), templates: templates ?? s.templates,
-    }));
+    set(s => {
+      const next = { raw: workouts, watch: ex.watch, templates: templates ?? s.templates };
+      return { ...next, health: ex.health, garminReport: ex.report, workouts: combine({ ...s, ...next }) };
+    });
   },
 
   setConnected: (v) => {
@@ -210,7 +218,7 @@ export const useSportStore = create<SportState>((set, get) => ({
   updatePlan: (patch, code) => {
     const plan: SportPlan = { ...get().plan, ...patch, updatedAt: Date.now() };
     localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
-    set(s => ({ plan, workouts: combine(s.raw, s.watch, plan, s.gym) }));
+    set(s => ({ plan, workouts: combine({ ...s, plan }) }));
     if (code) void callHevy(code, 'plan-save', undefined, plan).catch(() => undefined);
   },
 
@@ -220,7 +228,7 @@ export const useSportStore = create<SportState>((set, get) => ({
     if ((r.updatedAt ?? 0) <= get().plan.updatedAt) return;
     const plan = withDefaults(r);
     localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
-    set(s => ({ plan, workouts: combine(s.raw, s.watch, plan, s.gym) }));
+    set(s => ({ plan, workouts: combine({ ...s, plan }) }));
   },
 
   setFocusDate: (d) => set({ focusDate: d }),

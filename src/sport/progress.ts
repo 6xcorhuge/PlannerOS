@@ -156,7 +156,7 @@ export function buildExercises(workouts: HevyWorkout[], templates: Record<string
       const point: ExPoint = { date, start: w.start_time, workoutId: w.id, values: {} };
       info.points.push(point);
       map.set(key, info);
-      entries.set(key, [...(entries.get(key) ?? []), { e, kind: kindOf(e, t, !!w.gym), point }]);
+      entries.set(key, [...(entries.get(key) ?? []), { e, kind: kindOf(e, t, !!w.gym || !!e.hv), point }]);
     }
   }
   for (const [key, list] of entries) {

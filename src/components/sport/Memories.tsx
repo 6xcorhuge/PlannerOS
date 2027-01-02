@@ -11,7 +11,7 @@ import { inferType } from '@/sport/plan';
 import { sportMeta } from '@/sport/icons';
 import { usePhotoSrc } from '@/lib/photos';
 
-export interface Memory { w: HevyWorkout; url: string; thumb: string; video: boolean; date: string }
+export interface Memory { w: HevyWorkout; url: string; thumb: string; video: boolean; date: string; src?: string }
 
 /** Une entrée par photo ou vidéo de séance, de la plus ancienne à la plus récente */
 export function memoriesOf(units: HevyWorkout[]): Memory[] {
@@ -22,7 +22,7 @@ export function memoriesOf(units: HevyWorkout[]): Memory[] {
       const video = m.type === 'video';
       const thumb = video ? m.thumbnail_url ?? '' : m.url;
       if (!thumb && !video) continue;
-      out.push({ w, url: m.url, thumb: thumb || m.url, video, date: workoutDate(w) });
+      out.push({ w, url: m.url, thumb: thumb || m.url, video, date: workoutDate(w), src: m.src });
     }
   }
   return out.sort((a, b) => Date.parse(a.w.start_time) - Date.parse(b.w.start_time));
@@ -30,7 +30,7 @@ export function memoriesOf(units: HevyWorkout[]): Memory[] {
 
 /** Photo de séance avec ses chiffres en surimpression (durée, volume, séries) */
 function MemoryCard({ m, accent, onOpenWorkout }: { m: Memory; accent: string; onOpenWorkout: (w: HevyWorkout) => void }) {
-  const src = usePhotoSrc(m.url, true);
+  const src = usePhotoSrc(m.url, true, m.src);
   const st = workoutStats(m.w);
   const meta = sportMeta(inferType(m.w));
   const cells = [

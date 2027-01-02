@@ -18,6 +18,7 @@ import {
 } from '@/sport/gym/live';
 import { order, press, readField, shownText, valueText, writeField, type Field, type Key } from '@/sport/gym/pad';
 import type { SetLog } from '@/sport/gym/types';
+import { workoutIdOf } from '@/sport/gym/session';
 import { supersetPlaces, type SupersetPlace } from '@/sport/gym/superset';
 import { ActionBar } from './ActionBar';
 import { SupersetBar, SupersetSheet, SupersetTag } from './Superset';
@@ -78,7 +79,7 @@ function Page({ slot, l }: { slot: Slot; l: Live }) {
 
   // Valeurs de la dernière séance de chaque exercice, avant celle-ci
   const exKey = l.exos.map(e => e.ex).join();
-  const known = useMemo(() => new Map(exKey.split(',').map(ex => [ex, previousSets(workouts, ex, l.start, `pos-${l.id}`)])), [workouts, exKey, l.start, l.id]);
+  const known = useMemo(() => new Map(exKey.split(',').map(ex => [ex, previousSets(workouts, ex, l.start, workoutIdOf(l))])), [workouts, exKey, l.start, l.id]);
   // Exercice présent deux fois : la seconde reprend les séries de la fois d'avant là où la première s'arrête
   const prevOf = (e: LiveExo) => {
     const all = known.get(e.ex) ?? [], from = l.exos.slice(0, l.exos.indexOf(e)).reduce((n, x) => n + (x.ex === e.ex ? x.sets.length : 0), 0);
@@ -147,7 +148,7 @@ function Page({ slot, l }: { slot: Slot; l: Live }) {
     if (direct) { useLive.getState().show(null); return; }
     if (changed && stats.all) setAsk('quit'); else useLive.getState().drop('draft');
   };
-  const setPhotos = (f: (refs: string[]) => string[]) => patch(x => ({ ...x, media: f((x.media ?? []).map(m => m.url)).map(url => ({ type: 'image', url })) }));
+  const setPhotos = (f: (refs: string[]) => string[]) => patch(x => ({ ...x, media: f((x.media ?? []).map(m => m.url)).map(url => x.media?.find(m => m.url === url) ?? { type: 'image', url }) }));
   const save = () => { if (direct || !stats.done) setAsk('finish'); else finishSession(l); };
 
   return (

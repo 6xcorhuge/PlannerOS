@@ -302,3 +302,9 @@ Cadrage relu en entier, tous les écrans regardés (rendus en local), code actue
 - « Commencer la séance » remplace « Ouvrir Hevy » seulement si le jour a une routine : les amis reliés à Hevy gardent leur bouton.
 - Le lien de partage d'une routine contient ses exercices perso.
 - Une séance passée ou corrigée vit avec les séances PlannerOS, pas dans `plan.manual` : celui-ci part d'un bloc avec le planning.
+
+### Reprise de Hevy (2 janvier 2027)
+- Correspondance : `src/sport/gym/hevyNames.ts` (nom anglais → exercice du catalogue). Un lien par exercice Hevy est enregistré (`hv:<id>`) ; les noms inconnus sont montrés à la personne, sinon créés tels quels.
+- Hevy relié : les séances sont lues avec nos exercices (`hevyRead.ts`), sans rien copier. Assistance : kilos positifs chez Hevy, négatifs ici.
+- Copie (`hevyMove.ts`) : séances, routines, photos. Une séance copiée garde l'identifiant de Hevy (rattrapages, regroupements et tâches restent justes). On peut la relancer ; une séance corrigée ici n'est plus modifiée par Hevy.
+- Les vignettes des photos sont des éléments `ph:<id>` du sport, rangés en seize groupes côté serveur.

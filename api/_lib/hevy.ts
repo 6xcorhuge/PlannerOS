@@ -28,12 +28,12 @@ export interface HevyWorkout {
     hrZones?: number[] | null; aerobicTE?: number | null; anaerobicTE?: number | null; trainingLoad?: number | null;
     bodyBattery?: number | null; intensityMin?: number | null; avgCadence?: number | null; maxSpeed?: number | null; avgRespiration?: number | null;
   };
-  exercises: { index: number; title: string; notes: string | null; exercise_template_id: string; superset_id?: number | null; sets: HevySet[] }[];
+  exercises: { index: number; title: string; notes: string | null; exercise_template_id: string; superset_id?: number | null; /** nom du même champ dans les réponses de Hevy */ supersets_id?: number | null; sets: HevySet[] }[];
   media?: { type: string; url: string; thumbnail_url?: string | null }[];
 }
 interface HevyAccount { apiKey: string; token: string; since: string; connectedAt: number; userName?: string; schema?: number }
-/** Version du format des séances : une version plus récente réimporte tout (ex. photos ajoutées) */
-const SCHEMA = 2;
+/** Version du format des séances : une version plus récente réimporte tout (ex. photos ajoutées, supersets) */
+const SCHEMA = 3;
 
 const k = {
   account: (space: string) => `planneros:hevy:acct:${space}`,
@@ -103,7 +103,7 @@ function slim(w: HevyWorkout): HevyWorkout {
     start_time: w.start_time, end_time: w.end_time, updated_at: w.updated_at,
     media: (w.media ?? []).filter(m => m?.url).map(m => ({ type: m.type, url: m.url, thumbnail_url: m.thumbnail_url ?? null })),
     exercises: (w.exercises ?? []).map(e => ({
-      index: e.index, title: e.title, notes: e.notes ?? null, exercise_template_id: e.exercise_template_id, superset_id: e.superset_id ?? null,
+      index: e.index, title: e.title, notes: e.notes ?? null, exercise_template_id: e.exercise_template_id, superset_id: e.superset_id ?? e.supersets_id ?? null,
       sets: (e.sets ?? []).map(s => ({
         index: s.index, type: s.type, weight_kg: s.weight_kg ?? null, reps: s.reps ?? null,
         distance_meters: s.distance_meters ?? null, duration_seconds: s.duration_seconds ?? null, rpe: s.rpe ?? null,
@@ -121,6 +121,36 @@ async function fetchAll(apiKey: string) {
     if (page >= (r.page_count ?? 1)) break;
   }
   return all;
+}
+
+/** Routines de la personne, au plus simple (nombre de séries et repos) */
+export async function listRoutines(space: string) {
+  const acct = await getStore().kvGet<HevyAccount>(k.account(space));
+  if (!acct) throw new HevyError('Hevy n’est pas relié.');
+  type R = { id: string; title: string; exercises?: { index?: number; title?: string; exercise_template_id: string; superset_id?: number | null; supersets_id?: number | null; rest_seconds?: number | string | null; sets?: unknown[] }[] };
+  const out = [];
+  for (let page = 1; page <= 20; page++) {
+    const r = await hevy<{ page_count: number; routines: R[] }>(acct.apiKey, `/routines?page=${page}&pageSize=10`);
+    for (const x of r.routines ?? []) out.push({
+      id: x.id, title: x.title,
+      exercises: (x.exercises ?? []).map(e => ({
+        title: e.title ?? '', exercise_template_id: e.exercise_template_id, superset_id: e.superset_id ?? e.supersets_id ?? null,
+        rest: e.rest_seconds == null || e.rest_seconds === '' || !Number.isFinite(Number(e.rest_seconds)) ? null : Number(e.rest_seconds), sets: e.sets?.length ?? 0,
+      })),
+    });
+    if (page >= (r.page_count ?? 1)) break;
+  }
+  return out;
+}
+
+/** Une photo de ses séances, et rien d'autre : l'adresse doit être dans ce que Hevy nous a donné */
+export async function photo(space: string, url: string) {
+  const known = (await listWorkouts(space)).some(w => w.media?.some(m => m.url === url || m.thumbnail_url === url));
+  if (!known) throw new HevyError('Photo inconnue');
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+  const type = res.headers.get('content-type') ?? '', body = await res.arrayBuffer();
+  if (!res.ok || !type.startsWith('image/') || body.byteLength > 4_200_000) throw new HevyError('Photo indisponible');
+  return new Response(body, { headers: { 'Content-Type': type, 'Cache-Control': 'no-store' } });
 }
 
 export async function connect(space: string, apiKey: string, webhookBase: string) {
